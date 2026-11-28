@@ -161,16 +161,11 @@ func generateOverrideConfig(selected Profile, path string, mergeBytes []byte, cl
 			}
 		}
 	}
+	var standaloneBaseline map[string]overrideBaselineField
 	if selected.UID == "" && len(cleared) > 0 {
-		if root := topLevelMapping(raw); root != nil {
-			for i := len(root.Content) - 2; i >= 0; i -= 2 {
-				for _, key := range cleared {
-					if strings.EqualFold(root.Content[i].Value, key) {
-						root.Content = append(root.Content[:i], root.Content[i+2:]...)
-						break
-					}
-				}
-			}
+		standaloneBaseline, err = restoreStandaloneOverrides(raw, path, cleared)
+		if err != nil {
+			return nil, err
 		}
 	}
 	if selected.UID == "" && previousChains != nil {
@@ -196,6 +191,11 @@ func generateOverrideConfig(selected Profile, path string, mergeBytes []byte, cl
 	}
 	delete(fields, "log-level")
 	delete(fields, "allow-lan")
+	for _, field := range cleared {
+		if _, restored := standaloneBaseline[field]; restored {
+			delete(fields, field)
+		}
+	}
 	if managed && selected.UID != "" {
 		if fields == nil {
 			fields = make(map[string]*yaml.Node)

@@ -97,6 +97,8 @@ func TestCoreMihomoOverridesApplyDraftAndClearKeys(t *testing.T) {
 	require.NoError(t, err)
 	mergeBefore, err := profile.ReadMerge()
 	require.NoError(t, err)
+	originalRuntime, err := config.ReadMihomoYAML(path)
+	require.NoError(t, err)
 
 	for range 3 {
 		s, _ = s.Update(coreKey("down"))
@@ -155,7 +157,8 @@ func TestCoreMihomoOverridesApplyDraftAndClearKeys(t *testing.T) {
 	require.NotContains(t, merge, "log-level")
 	runtimeConfig, err = config.ReadMihomoYAML(path)
 	require.NoError(t, err)
-	require.NotContains(t, runtimeConfig, "log-level")
+	require.Equal(t, originalRuntime["log-level"], runtimeConfig["log-level"])
+	require.Equal(t, originalRuntime["allow-lan"], runtimeConfig["allow-lan"])
 
 	require.NoError(t, profile.WriteMerge([]byte("allow-lan: true\nlog-level: debug\n")))
 	s, _ = s.Update(preferences.FetchMihomoOverrides(nil)())

@@ -224,15 +224,15 @@ mode: rule
 	require.NoError(t, yaml.Unmarshal(out, &m))
 	assert.Equal(t, false, m["allow-lan"])
 
-	// 5. No active sub (uid == ""): cleared log-level/allow-lan are removed from current config file.
+	// 5. A legacy standalone config has no baseline. Keep its current values on clear.
 	out, err = GenerateOverrideConfigWithMerge(Profile{}, currentPath, []byte("mixed-port: 7899\n"), []string{"log-level", "allow-lan"}, false)
 	require.NoError(t, err)
 	m = nil
 	require.NoError(t, yaml.Unmarshal(out, &m))
 	assert.Equal(t, 7899, m["mixed-port"])
 	assert.Equal(t, "127.0.0.1:9090", m["external-controller"])
-	assert.NotContains(t, m, "log-level")
-	assert.NotContains(t, m, "allow-lan")
+	assert.Equal(t, "debug", m["log-level"])
+	assert.Equal(t, true, m["allow-lan"])
 
 	// 6. Remote-only (path == "") with active sub uses raw.yaml + merge.
 	out, err = GenerateOverrideConfigWithMerge(Profile{UID: uid}, "", []byte("allow-lan: false\nlog-level: silent\n"), nil, false)

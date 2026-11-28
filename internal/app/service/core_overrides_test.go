@@ -407,6 +407,30 @@ func TestLocalExternalOverridesApplyReloadRestartAndRollback(t *testing.T) {
 		assert.Equal(t, oldMerge, afterMerge)
 	})
 
+	t.Run("standalone clear restores original values without reverting file edits", func(t *testing.T) {
+		extPath, cfgSvc := setupExternal(t, false)
+		require.NoError(t, os.WriteFile(extPath, []byte("external-controller: 127.0.0.1:9090\nsecret: fixture-original\nmode: rule\n"), 0600))
+		res := cfgSvc.ApplyMihomoOverrides(context.Background(), nil, nil, map[string]string{
+			"secret": "fixture-override", "mixed-port": "7892",
+		})
+		require.NoError(t, res.Err)
+		require.True(t, res.WriteOK)
+		res = cfgSvc.ApplyMihomoOverrides(context.Background(), nil, nil, map[string]string{
+			"secret": "fixture-revised", "mixed-port": "7893",
+		})
+		require.NoError(t, res.Err)
+		require.NoError(t, config.WriteMihomoField(extPath, "mode", "global"))
+
+		res = cfgSvc.ApplyMihomoOverrides(context.Background(), nil, nil, nil)
+		require.NoError(t, res.Err)
+		require.True(t, res.WriteOK)
+		got, err := config.ReadMihomoYAML(extPath)
+		require.NoError(t, err)
+		assert.Equal(t, "fixture-original", got["secret"])
+		assert.Equal(t, "global", got["mode"])
+		assert.NotContains(t, got, "mixed-port")
+	})
+
 	t.Run("controller change tries service restart, falls back to NeedsRestart when unavailable", func(t *testing.T) {
 		extPath, cfgSvc := setupExternal(t, false)
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

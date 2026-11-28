@@ -18,6 +18,7 @@ type mergeMutation struct {
 
 type preparedMerge struct {
 	data       []byte
+	before     map[string]string
 	overrides  map[string]string
 	cleared    []string
 	candidate  []byte
@@ -48,7 +49,7 @@ func (change mergeMutation) prepare(old []byte, selected profile.Profile, path s
 		if err != nil {
 			return next, err
 		}
-		return preparedMerge{data: data, overrides: after, cleared: profile.ClearedOverrideKeys(before, after)}, nil
+		return preparedMerge{data: data, before: before, overrides: after, cleared: profile.ClearedOverrideKeys(before, after)}, nil
 	}
 	native, err := profile.NormalizeLegacyMerge(old, selected.UID, func() (string, error) {
 		if path == "" {
@@ -63,6 +64,7 @@ func (change mergeMutation) prepare(old []byte, selected profile.Profile, path s
 	if err != nil {
 		return next, err
 	}
+	next.before = before
 	next.cleared = profile.ClearedOverrideKeys(before, change.overrides)
 	next.data, err = profile.EncodeMihomoOverrides(native, change.overrides)
 	if err != nil {
@@ -184,6 +186,11 @@ func (next preparedMerge) restore(mergePath string, mergeExisted bool, oldMerge 
 func (next preparedMerge) generate(selected profile.Profile, path string, managed bool) ([]byte, error) {
 	if next.candidate != nil {
 		return next.candidate, nil
+	}
+	if selected.UID == "" && path != "" {
+		if err := profile.RememberStandaloneOverrides(path, next.before, next.overrides); err != nil {
+			return nil, err
+		}
 	}
 	return profile.GenerateOverrideConfigWithMerge(selected, path, next.data, next.cleared, managed)
 }
