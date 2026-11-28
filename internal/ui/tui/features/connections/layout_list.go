@@ -75,7 +75,7 @@ func layoutConnectionList(state PageState) connectionListLayout {
 	headerStyle := lipgloss.NewStyle().Bold(true).Foreground(common.TokyoBlue())
 	parts = append(parts, components.RenderTableHeader(headerStyle, state.Width),
 		common.TableBorderStyle().Render(strings.Repeat("─", max(state.Width-2, 1))))
-	conns := queryConnections(connectionsByViewMode(state), q, time.Now())
+	conns := state.queryCache.results(connectionsByViewMode(state), state.connGen, q, time.Now())
 	layout := resolveConnectionListLayout(state, len(conns))
 	layout.header = strings.Join(parts, "\n")
 	layout.connections = conns

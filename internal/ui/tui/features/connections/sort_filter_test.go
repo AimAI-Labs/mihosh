@@ -12,6 +12,29 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+func TestConnectionQueryCacheTracksGenerationAndQuery(t *testing.T) {
+	conns := []model.Connection{
+		{ID: "first", Start: "2026-11-28T12:00:00Z"},
+		{ID: "second", Start: "2026-11-28T13:00:00Z"},
+	}
+	cache := &connQueryCache{}
+	query := ConnQuery{SortBy: ConnSortStart}
+	now := time.Now()
+	initial := cache.results(conns, 1, query, now)
+	again := cache.results(conns, 1, query, now)
+	if &initial[0] != &again[0] || again[0].ID != "first" {
+		t.Fatal("unchanged data and query should reuse the sorted rows")
+	}
+	conns[0].Start = "2026-11-28T14:00:00Z"
+	if changed := cache.results(conns, 2, query, now); changed[0].ID != "second" {
+		t.Fatal("a new data generation must invalidate the sorted rows")
+	}
+	query.SortDesc = true
+	if changed := cache.results(conns, 2, query, now); changed[0].ID != "first" {
+		t.Fatal("changing order must invalidate the sorted rows")
+	}
+}
+
 func TestConnectionsSortActiveAndHistory(t *testing.T) {
 	i18n.Init()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)

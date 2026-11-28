@@ -49,6 +49,8 @@ type PageState struct {
 	Paused               bool // 是否暂停实时刷新
 	PausedUpdates        int  // 暂停期间收到的后台更新次数
 	Query                ConnQuery
+	queryCache           *connQueryCache
+	connGen              uint64
 	Unlock               unlockView
 	DNS                  dnsQueryView
 	CurrentIP            components.CurrentIPBarState

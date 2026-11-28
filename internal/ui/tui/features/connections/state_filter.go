@@ -111,7 +111,33 @@ func (s State) visibleSourceConnections() []model.Connection {
 // filteredConnections returns the visible connection list after applying the
 // active filters and sort order.
 func (s State) filteredConnections() []model.Connection {
-	return queryConnections(s.visibleSourceConnections(), s.currentQuery(), time.Now())
+	return s.queryCache.results(s.visibleSourceConnections(), s.connGen, s.currentQuery(), time.Now())
+}
+
+type connQueryCache struct {
+	query   ConnQuery
+	first   *model.Connection
+	count   int
+	gen     uint64
+	expires time.Time
+	sorted  []model.Connection
+}
+
+func (c *connQueryCache) results(conns []model.Connection, gen uint64, q ConnQuery, now time.Time) []model.Connection {
+	if c == nil || len(conns) == 0 || !q.HasActiveCriteria() {
+		return queryConnections(conns, q, now)
+	}
+	if c.first == &conns[0] && c.count == len(conns) && c.gen == gen && c.query == q &&
+		(c.expires.IsZero() || now.Before(c.expires)) {
+		return c.sorted
+	}
+	var expires time.Time
+	if q.SortBy == ConnSortDuration {
+		expires = now.Truncate(time.Second).Add(time.Second)
+	}
+	sorted := queryConnections(conns, q, now)
+	*c = connQueryCache{query: q, first: &conns[0], count: len(conns), gen: gen, expires: expires, sorted: sorted}
+	return sorted
 }
 
 // filteredConnCount 过滤后的连接数量
@@ -159,8 +185,17 @@ func queryConnections(conns []model.Connection, q ConnQuery, now time.Time) []mo
 		return result
 	}
 
+	var starts map[string]time.Time
+	if q.SortBy == ConnSortStart || q.SortBy == ConnSortDuration {
+		starts = make(map[string]time.Time, len(result))
+		for _, conn := range result {
+			if _, parsed := starts[conn.Start]; !parsed {
+				starts[conn.Start] = parseConnStart(conn.Start)
+			}
+		}
+	}
 	sort.SliceStable(result, func(i, j int) bool {
-		cmp := compareConnections(result[i], result[j], q.SortBy, now)
+		cmp := compareConnections(result[i], result[j], q.SortBy, now, starts)
 		if cmp == 0 {
 			return false
 		}
@@ -172,7 +207,7 @@ func queryConnections(conns []model.Connection, q ConnQuery, now time.Time) []mo
 	return result
 }
 
-func compareConnections(a, b model.Connection, by ConnSortField, now time.Time) int {
+func compareConnections(a, b model.Connection, by ConnSortField, now time.Time, starts map[string]time.Time) int {
 	switch by {
 	case ConnSortSpeed:
 		sa := a.DownloadSpeed + a.UploadSpeed
@@ -183,12 +218,12 @@ func compareConnections(a, b model.Connection, by ConnSortField, now time.Time) 
 		tb := b.Download + b.Upload
 		return compareInt64(ta, tb)
 	case ConnSortDuration:
-		da := connectionDuration(a, now)
-		db := connectionDuration(b, now)
+		da := durationFromConnStart(a, starts[a.Start], now)
+		db := durationFromConnStart(b, starts[b.Start], now)
 		return compareInt64(int64(da), int64(db))
 	case ConnSortStart:
-		ta := parseConnStart(a.Start)
-		tb := parseConnStart(b.Start)
+		ta := starts[a.Start]
+		tb := starts[b.Start]
 		switch {
 		case ta.Before(tb):
 			return -1
@@ -226,8 +261,7 @@ func parseConnStart(raw string) time.Time {
 	return time.Time{}
 }
 
-func connectionDuration(conn model.Connection, now time.Time) time.Duration {
-	start := parseConnStart(conn.Start)
+func durationFromConnStart(conn model.Connection, start, now time.Time) time.Duration {
 	if start.IsZero() {
 		return 0
 	}

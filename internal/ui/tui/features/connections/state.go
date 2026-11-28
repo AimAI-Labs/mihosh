@@ -69,8 +69,9 @@ type State struct {
 
 	doubleClickDetector common.DoubleClickDetector[MouseTarget]
 
-	connGen   uint64
-	topNCache *topNCache
+	connGen    uint64
+	topNCache  *topNCache
+	queryCache *connQueryCache
 
 	client         *service.Client
 	timeout        int
@@ -101,6 +102,7 @@ func NewState(proxyAddr string, siteTests []model.SiteTest, client *service.Clie
 		siteTests:      siteTests,
 		filterList:     fl,
 		topNCache:      &topNCache{},
+		queryCache:     &connQueryCache{},
 		client:         client,
 		timeout:        timeout,
 		chartData:      chartData,
@@ -304,6 +306,8 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		Paused:               s.paused,
 		PausedUpdates:        s.pausedUpdates,
 		Query:                s.currentQuery(),
+		queryCache:           s.queryCache,
+		connGen:              s.connGen,
 		Unlock:               s.unlock.unlockView,
 		DNS:                  s.dns,
 		CurrentIP:            s.currentIPBarState(),
