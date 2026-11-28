@@ -113,6 +113,9 @@ func promptUninstall(cmd *cobra.Command, plan service.UninstallPlan, keepConfig,
 	}
 	if plan.ConfigExists {
 		_, _ = fmt.Fprintf(out, "  - %s: %s\n", i18n.T("settings.uninstall.label_config"), plan.ConfigDir)
+		if !keepConfig && len(plan.ConfigEntries) > 0 {
+			_, _ = fmt.Fprintf(out, "    %s\n", i18n.Tf("settings.uninstall.value_config_delete", strings.Join(plan.ConfigEntries, ", ")))
+		}
 	}
 
 	_, _ = fmt.Fprint(out, i18n.T("cli.uninstall.prompt_confirm")+" ")
@@ -209,7 +212,11 @@ func writeUninstallTable(out io.Writer, res service.UninstallResult) error {
 	} else if res.ConfigPreserved {
 		cfgStatus = i18n.T("cli.uninstall.status_preserved")
 	}
-	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", i18n.T("settings.uninstall.label_config"), cfgStatus, res.ConfigDir)
+	cfgDetail := res.ConfigDir
+	if res.ConfigPreserved && len(res.ConfigEntriesRemoved) > 0 {
+		cfgDetail += " · " + strings.Join(res.ConfigEntriesRemoved, ", ")
+	}
+	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", i18n.T("settings.uninstall.label_config"), cfgStatus, cfgDetail)
 
 	binStatus := i18n.T("cli.uninstall.status_skipped")
 	binDetail := res.ExecutablePath

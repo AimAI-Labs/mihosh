@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,21 +26,23 @@ type UninstallOptions struct {
 
 // UninstallPlan describes what an uninstall operation will clean, preserve, or leave for manual removal.
 type UninstallPlan struct {
-	ExecutablePath    string   `json:"executable_path"`
-	ResolvedPath      string   `json:"resolved_path,omitempty"`
-	BinaryHomebrew    bool     `json:"binary_homebrew"`
-	BinaryWritable    bool     `json:"binary_writable"`
-	ServiceBinaryPath string   `json:"service_binary_path,omitempty"`
-	ConfigDir         string   `json:"config_dir"`
-	ConfigExists      bool     `json:"config_exists"`
-	KeepConfig        bool     `json:"keep_config"`
-	CoreRunning       bool     `json:"core_running"`
-	ServiceInstalled  bool     `json:"service_installed"`
-	ServiceRunning    bool     `json:"service_running"`
-	ServiceUnit       string   `json:"service_unit,omitempty"`
-	NetworkRecovery   bool     `json:"network_recovery"`
-	ShellFiles        []string `json:"shell_files,omitempty"`
-	ProxyScriptExists bool     `json:"proxy_script_exists"`
+	ExecutablePath     string   `json:"executable_path"`
+	ResolvedPath       string   `json:"resolved_path,omitempty"`
+	BinaryHomebrew     bool     `json:"binary_homebrew"`
+	BinaryWritable     bool     `json:"binary_writable"`
+	ServiceBinaryPath  string   `json:"service_binary_path,omitempty"`
+	ConfigDir          string   `json:"config_dir"`
+	ConfigExists       bool     `json:"config_exists"`
+	ConfigEntries      []string `json:"config_entries,omitempty"`
+	ConfigDirRemovable bool     `json:"config_dir_removable"`
+	KeepConfig         bool     `json:"keep_config"`
+	CoreRunning        bool     `json:"core_running"`
+	ServiceInstalled   bool     `json:"service_installed"`
+	ServiceRunning     bool     `json:"service_running"`
+	ServiceUnit        string   `json:"service_unit,omitempty"`
+	NetworkRecovery    bool     `json:"network_recovery"`
+	ShellFiles         []string `json:"shell_files,omitempty"`
+	ProxyScriptExists  bool     `json:"proxy_script_exists"`
 }
 
 // UninstallResult summarizes the executed (or simulated, when DryRun is true) uninstall steps.
@@ -52,6 +56,7 @@ type UninstallResult struct {
 	ShellFilesCleaned       []string `json:"shell_files_cleaned,omitempty"`
 	ProxyScriptRemoved      bool     `json:"proxy_script_removed"`
 	ConfigDir               string   `json:"config_dir"`
+	ConfigEntriesRemoved    []string `json:"config_entries_removed,omitempty"`
 	ConfigRemoved           bool     `json:"config_removed"`
 	ConfigPreserved         bool     `json:"config_preserved"`
 	ServiceBinaryRemoved    bool     `json:"service_binary_removed"`
@@ -155,8 +160,14 @@ func (s *UninstallService) Plan(ctx context.Context, keepConfig bool) (Uninstall
 		KeepConfig:     keepConfig,
 	}
 
-	if info, err := os.Stat(root); err == nil && info.IsDir() {
+	if info, err := os.Lstat(root); err == nil && info.IsDir() {
 		plan.ConfigExists = true
+		plan.ConfigEntries, plan.ConfigDirRemovable, err = uninstallConfigEntries(os.DirFS(root))
+		if err != nil {
+			return UninstallPlan{}, err
+		}
+	} else if err == nil && !keepConfig {
+		return UninstallPlan{}, fmt.Errorf("refusing to remove non-directory config path: %s", root)
 	}
 	svcBin := filepath.Join(root, "bin", "mihosh")
 	if _, err := os.Lstat(svcBin); err == nil {
@@ -207,6 +218,9 @@ func (s *UninstallService) Uninstall(ctx context.Context, opts UninstallOptions)
 	if err != nil {
 		return UninstallResult{}, err
 	}
+	if !opts.KeepConfig && plan.ConfigExists && !isSafeConfigDirForRemoval(plan.ConfigDir, s.lookupHome()) {
+		return UninstallResult{}, fmt.Errorf("refusing to remove unsafe config directory path: %s", plan.ConfigDir)
+	}
 
 	result := UninstallResult{
 		DryRun:         opts.DryRun,
@@ -227,7 +241,9 @@ func (s *UninstallService) Uninstall(ctx context.Context, opts UninstallOptions)
 			if opts.KeepConfig {
 				result.ConfigPreserved = true
 			} else {
-				result.ConfigRemoved = true
+				result.ConfigEntriesRemoved = plan.ConfigEntries
+				result.ConfigRemoved = plan.ConfigDirRemovable
+				result.ConfigPreserved = !result.ConfigRemoved
 			}
 		}
 		if plan.ExecutablePath != "" {
@@ -355,13 +371,11 @@ func (s *UninstallService) Uninstall(ctx context.Context, opts UninstallOptions)
 			ownsTempCore = false
 		}
 		if plan.ConfigExists {
-			if !isSafeConfigDirForRemoval(root, home) {
-				return result, fmt.Errorf("refusing to remove unsafe config directory path: %s", root)
+			result.ConfigEntriesRemoved, result.ConfigRemoved, err = removeUninstallConfig(root)
+			if err != nil {
+				return result, err
 			}
-			if rmErr := os.RemoveAll(root); rmErr != nil {
-				return result, fmt.Errorf("remove config directory %s: %w", root, rmErr)
-			}
-			result.ConfigRemoved = true
+			result.ConfigPreserved = !result.ConfigRemoved
 			if plan.ServiceBinaryPath != "" {
 				result.ServiceBinaryRemoved = true
 			}
@@ -424,6 +438,91 @@ func waitForNetworkGuardExit(lockPath string) {
 	}
 }
 
+var uninstallConfigDirs = []string{".sync-restore", "config-backups", "core", "history", "profiles", "raw", "runtime"}
+
+func uninstallConfigEntries(root fs.FS) (owned []string, allOwned bool, err error) {
+	entries, err := fs.ReadDir(root, ".")
+	if err != nil {
+		return nil, false, err
+	}
+	allOwned = true
+	for _, entry := range entries {
+		switch entry.Name() {
+		case "bin":
+			if !entry.IsDir() {
+				allOwned = false
+				continue
+			}
+			binaries, err := fs.ReadDir(root, "bin")
+			if err != nil {
+				return nil, false, err
+			}
+			for _, binary := range binaries {
+				if binary.Name() == "mihosh" && !binary.IsDir() {
+					owned = append(owned, filepath.Join("bin", "mihosh"))
+				} else {
+					allOwned = false
+				}
+			}
+		case ".config.lock", "config.yaml", "merge.yaml", "rule-edits.yaml", "chain-edits.yaml", "proxy.sh":
+			if entry.IsDir() {
+				allOwned = false
+				continue
+			}
+			owned = append(owned, entry.Name())
+		default:
+			if entry.IsDir() && slices.Contains(uninstallConfigDirs, entry.Name()) {
+				owned = append(owned, entry.Name())
+			} else {
+				allOwned = false
+			}
+		}
+	}
+	return owned, allOwned, nil
+}
+
+func removeUninstallConfig(path string) ([]string, bool, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, false, err
+	}
+	if !info.IsDir() {
+		return nil, false, fmt.Errorf("refusing to remove non-directory config path: %s", path)
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, false, err
+	}
+	defer root.Close()
+	entries, _, err := uninstallConfigEntries(root.FS())
+	if err != nil {
+		return nil, false, err
+	}
+	for _, entry := range entries {
+		var err error
+		if slices.Contains(uninstallConfigDirs, entry) {
+			err = root.RemoveAll(entry)
+		} else {
+			err = root.Remove(entry)
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return nil, false, err
+		}
+	}
+	if bin, err := root.Lstat("bin"); err == nil && bin.IsDir() {
+		_ = root.Remove("bin") // Directory removal succeeds only when it is empty.
+	}
+	remaining, err := fs.ReadDir(root.FS(), ".")
+	if err != nil || len(remaining) > 0 {
+		return entries, false, err
+	}
+	if err := root.Close(); err != nil {
+		return entries, false, err
+	}
+	err = os.Remove(path)
+	return entries, err == nil, err
+}
+
 func isSafeConfigDirForRemoval(root, home string) bool {
 	if strings.TrimSpace(root) == "" || !filepath.IsAbs(root) {
 		return false
@@ -479,6 +578,13 @@ func FormatUninstallSummary(res UninstallResult) string {
 	if res.ConfigRemoved {
 		lines = append(lines, "- "+i18n.Tf("uninstall.summary.config_removed", res.ConfigDir))
 	} else if res.ConfigPreserved {
+		if len(res.ConfigEntriesRemoved) > 0 {
+			key := "uninstall.summary.config_entries_removed"
+			if res.DryRun {
+				key = "settings.uninstall.value_config_delete"
+			}
+			lines = append(lines, "- "+i18n.Tf(key, strings.Join(res.ConfigEntriesRemoved, ", ")))
+		}
 		lines = append(lines, "- "+i18n.Tf("uninstall.summary.config_preserved", res.ConfigDir))
 	}
 	switch {

@@ -1439,6 +1439,7 @@
   "uninstall.summary.proxy_script_removed": "Removed terminal proxy script (proxy.sh)",
   "uninstall.summary.service_binary_removed": "Removed background service binary copy",
   "uninstall.summary.config_removed": "Removed configuration directory: %s",
+  "uninstall.summary.config_entries_removed": "Removed configuration entries: %s",
   "uninstall.summary.config_preserved": "Preserved configuration directory: %s",
   "uninstall.summary.binary_removed": "Removed executable: %s",
   "uninstall.summary.binary_deferred": "Scheduled executable removal after exit: %s",

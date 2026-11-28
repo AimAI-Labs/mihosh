@@ -1439,6 +1439,7 @@
   "uninstall.summary.proxy_script_removed": "已移除终端代理脚本 (proxy.sh)",
   "uninstall.summary.service_binary_removed": "已移除后台服务副本可执行文件",
   "uninstall.summary.config_removed": "已删除配置目录: %s",
+  "uninstall.summary.config_entries_removed": "已删除配置条目: %s",
   "uninstall.summary.config_preserved": "已保留配置目录: %s",
   "uninstall.summary.binary_removed": "已移除可执行文件: %s",
   "uninstall.summary.binary_deferred": "已安排在进程退出后移除可执行文件: %s",

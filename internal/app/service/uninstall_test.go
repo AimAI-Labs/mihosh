@@ -141,6 +141,30 @@ func TestUninstallRemoveConfigDeletesConfigDirAndBinary(t *testing.T) {
 	require.Empty(t, FindShellProxyStartupFiles(home))
 }
 
+func TestUninstallPreservesUnownedFilesInCustomDirectory(t *testing.T) {
+	svc, root, _, _ := setupUninstallFixture(t, &stubUninstallServices{}, false)
+	marker := filepath.Join(root, "notes.txt")
+	otherBinary := filepath.Join(root, "bin", "unrelated")
+	require.NoError(t, os.WriteFile(marker, []byte("keep"), 0600))
+	require.NoError(t, os.WriteFile(otherBinary, []byte("keep"), 0600))
+
+	dry, err := svc.Uninstall(context.Background(), UninstallOptions{DryRun: true})
+	require.NoError(t, err)
+	require.True(t, dry.ConfigPreserved)
+	require.Contains(t, dry.ConfigEntriesRemoved, "config.yaml")
+	require.NotContains(t, dry.ConfigEntriesRemoved, "notes.txt")
+	require.FileExists(t, filepath.Join(root, "config.yaml"))
+
+	res, err := svc.Uninstall(context.Background(), UninstallOptions{})
+	require.NoError(t, err)
+	require.True(t, res.ConfigPreserved)
+	require.False(t, res.ConfigRemoved)
+	require.NoFileExists(t, filepath.Join(root, "config.yaml"))
+	require.NoFileExists(t, filepath.Join(root, "bin", "mihosh"))
+	require.FileExists(t, marker)
+	require.FileExists(t, otherBinary)
+}
+
 func TestUninstallHomebrewAndPermissionFallback(t *testing.T) {
 	t.Run("homebrew leaves binary and outputs brew command", func(t *testing.T) {
 		stub := &stubUninstallServices{}

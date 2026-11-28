@@ -95,8 +95,12 @@ func buildUninstallModal(state PageState, width, height int) uninstallDialog {
 			appendItem(i18n.T("settings.uninstall.label_config"), i18n.T("settings.uninstall.value_config_missing"), mutedStyle)
 		case m.KeepConfig:
 			appendItem(i18n.T("settings.uninstall.label_config"), i18n.Tf("settings.uninstall.value_config_keep", p.ConfigDir), successStyle)
-		default:
+		case p.ConfigDirRemovable:
 			appendItem(i18n.T("settings.uninstall.label_config"), i18n.Tf("settings.uninstall.value_config_delete", p.ConfigDir), dangerStyle)
+		case len(p.ConfigEntries) > 0:
+			appendItem(i18n.T("settings.uninstall.label_config"), i18n.Tf("settings.uninstall.value_config_delete", strings.Join(p.ConfigEntries, ", ")), dangerStyle)
+		default:
+			appendItem(i18n.T("settings.uninstall.label_config"), i18n.Tf("settings.uninstall.value_config_keep", p.ConfigDir), normalStyle)
 		}
 	}
 
