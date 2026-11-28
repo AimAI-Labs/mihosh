@@ -123,10 +123,8 @@ func BuildBundle(cfg *config.Config, mergeYAML, ruleEdits, chainEdits []byte, re
 		}
 		if redact {
 			if cloned.Source.URL != "" {
-				if cleaned, did := RedactURL(cloned.Source.URL); did {
-					cloned.Source.URL = cleaned
-					redactedCount++
-				}
+				cloned.Source.URL = RedactSubscriptionURL(cloned.Source.URL)
+				redactedCount++
 			}
 			// Do not leak host-specific local absolute path outside the machine when redacting.
 			if cloned.Source.Kind == profile.SourceLocal && filepath.IsAbs(cloned.Source.Path) {

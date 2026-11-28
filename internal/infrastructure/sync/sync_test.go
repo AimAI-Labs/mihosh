@@ -7,12 +7,34 @@ import (
 	"compress/gzip"
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 	"github.com/stretchr/testify/require"
 )
+
+func TestBuildBundleRedactsSubscriptionURLs(t *testing.T) {
+	for _, address := range []string{
+		"https://sub.example.com/link/AbCdE9",
+		"https://sub.example.com/s/12345678",
+		"https://user:pass@sub.example.com/?id=abc123#opaque",
+		"https://sub.example.com/%",
+	} {
+		cfg := &config.Config{Subs: []profile.Profile{{
+			UID: "fixture", Source: profile.SubSource{Kind: profile.SourceRemote, URL: address},
+		}}}
+		bundle, err := BuildBundle(cfg, nil, nil, nil, true)
+		require.NoError(t, err)
+		want := "https://sub.example.com/" + RedactedPlaceholder
+		if strings.HasSuffix(address, "/%") {
+			want = RedactedPlaceholder
+		}
+		require.Equal(t, want, bundle.Config.Subs[0].Source.URL)
+		require.Equal(t, address, cfg.Subs[0].Source.URL)
+	}
+}
 
 func TestRedactURLAndDSN(t *testing.T) {
 	// URL with userinfo + sensitive query param + UUID path segment + benign param

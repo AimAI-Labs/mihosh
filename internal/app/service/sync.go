@@ -273,12 +273,9 @@ func (s *SyncService) RestoreBundle(bundle syncinfra.Bundle, source, profileKey 
 			}
 			mergedSub := incoming
 			if local, ok := existingByUID[incoming.UID]; ok {
-				if syncinfra.ContainsRedacted(mergedSub.Source.URL) && !syncinfra.ContainsRedacted(local.Source.URL) {
-					redactedLocal, _ := syncinfra.RedactURL(local.Source.URL)
-					if redactedLocal == mergedSub.Source.URL {
-						mergedSub.Source.URL = local.Source.URL
-						res.PreservedSecrets++
-					}
+				if syncinfra.MatchesRedactedSubscriptionURL(local.Source.URL, mergedSub.Source.URL) {
+					mergedSub.Source.URL = local.Source.URL
+					res.PreservedSecrets++
 				}
 				if mergedSub.Source.Kind == profile.SourceLocal && local.Source.Kind == profile.SourceLocal &&
 					filepath.IsAbs(local.Source.Path) && mergedSub.Source.Path == filepath.Base(local.Source.Path) {

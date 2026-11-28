@@ -40,6 +40,29 @@ func ContainsRedacted(s string) bool {
 	return strings.Contains(s, RedactedPlaceholder)
 }
 
+// RedactSubscriptionURL retains only the HTTP origin. Any part of the remaining
+// URL may act as a subscription credential, including short path or query values.
+func RedactSubscriptionURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return RedactedPlaceholder
+	}
+	return u.Scheme + "://" + u.Host + "/" + RedactedPlaceholder
+}
+
+// MatchesRedactedSubscriptionURL also recognizes archives using the old redactor.
+func MatchesRedactedSubscriptionURL(local, incoming string) bool {
+	if local == "" || !ContainsRedacted(incoming) || ContainsRedacted(local) {
+		return false
+	}
+	current := RedactSubscriptionURL(local)
+	if current != RedactedPlaceholder && incoming == current {
+		return true
+	}
+	legacy, changed := RedactURL(local)
+	return changed && incoming == legacy
+}
+
 // RedactURL strips credentials from URL userinfo, sensitive query params, and opaque token path segments.
 func RedactURL(raw string) (string, bool) {
 	trimmed := strings.TrimSpace(raw)
