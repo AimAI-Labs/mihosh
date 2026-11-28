@@ -1,9 +1,11 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -108,4 +110,45 @@ func TestSavePersistsAutoRefreshInterval(t *testing.T) {
 
 	got := reader.GetInt("auto_refresh_interval")
 	assert.Equal(t, cfg.AutoRefreshInterval, got, "auto_refresh_interval not persisted")
+}
+
+func TestSavePreservesCoreAcceleratorStates(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", dir)
+	configFile := filepath.Join(dir, "config.yaml")
+
+	// 1. nil Accelerators omits the key so DefaultAccelerators() remains active.
+	cfg := DefaultConfig
+	require.NoError(t, Save(&cfg))
+	raw, err := os.ReadFile(configFile)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "accelerators:")
+	loaded, err := Load()
+	require.NoError(t, err)
+	require.Nil(t, loaded.Core.Accelerators)
+
+	// 2. Non-nil empty slice persists `accelerators: []` to explicitly disable accelerators.
+	cfg.Core.Accelerators = []core.Accelerator{}
+	require.NoError(t, Save(&cfg))
+	loaded, err = Load()
+	require.NoError(t, err)
+	require.NotNil(t, loaded.Core.Accelerators)
+	require.Empty(t, loaded.Core.Accelerators)
+
+	// 3. Custom list preserves URL and capability flags.
+	cfg.Core.Accelerators = []core.Accelerator{{URL: "https://mirror.example", Metadata: true, Asset: true}}
+	require.NoError(t, Save(&cfg))
+	loaded, err = Load()
+	require.NoError(t, err)
+	require.Len(t, loaded.Core.Accelerators, 1)
+	require.Equal(t, "https://mirror.example", loaded.Core.Accelerators[0].URL)
+	require.True(t, loaded.Core.Accelerators[0].Metadata)
+	require.True(t, loaded.Core.Accelerators[0].Asset)
+
+	// 4. Resetting back to nil removes the key from existing config.yaml.
+	cfg.Core.Accelerators = nil
+	require.NoError(t, Save(&cfg))
+	loaded, err = Load()
+	require.NoError(t, err)
+	require.Nil(t, loaded.Core.Accelerators)
 }

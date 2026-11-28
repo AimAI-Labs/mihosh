@@ -74,6 +74,8 @@ func TestCoreNetworkPreferencesCanBeSavedDuringDownload(t *testing.T) {
 	cfg, err := config.Load()
 	require.NoError(t, err)
 	require.Equal(t, "https://mirror.example", cfg.Core.Accelerators[0].URL)
+	require.True(t, cfg.Core.Accelerators[0].Metadata)
+	require.True(t, cfg.Core.Accelerators[0].Asset)
 }
 
 func TestCoreExternalConnectionRoundTripDoesNotResolveLocalFiles(t *testing.T) {
