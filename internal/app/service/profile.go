@@ -98,29 +98,66 @@ func (s *ProfileService) AddProfile(name string, src profile.SubSource) (profile
 		src.UpdateInterval = 0
 	}
 
-	uid, err := newUID()
-	if err != nil {
-		return profile.Profile{}, fmt.Errorf("生成订阅 ID 失败: %w", err)
-	}
+	return saveNewProfile(profile.Profile{Name: name, Source: src}, nil, false, nil)
+}
 
-	// 预创建目录，避免后续 fetch/merge 时才发现权限问题。
-	if _, err := profile.RawPath(uid); err != nil {
-		return profile.Profile{}, err
-	}
-
-	p := profile.Profile{
-		UID:    uid,
-		Name:   name,
-		Source: src,
-	}
-
-	if err := s.persistMutation(func(cfg *config.Config) {
+func saveNewProfile(p profile.Profile, raw []byte, useRawAsSource bool, validate func(*config.Config) error) (profile.Profile, error) {
+	var reserved string
+	err := config.Update(func(cfg *config.Config) error {
+		if validate != nil {
+			if err := validate(cfg); err != nil {
+				return err
+			}
+		}
+		uid, path, err := reserveProfileUID(cfg.Subs, newUID)
+		if err != nil {
+			return err
+		}
+		reserved = uid
+		p.UID = uid
+		if useRawAsSource {
+			p.Source.Path = path
+		}
+		if raw != nil {
+			if err := profile.WriteRawForSource(p, raw); err != nil {
+				return err
+			}
+		}
 		cfg.Subs = append(cfg.Subs, p)
-	}); err != nil {
-		_ = profile.DeleteProfileDir(uid) // 回滚：清理空目录
+		return nil
+	})
+	if err != nil {
+		if reserved != "" {
+			err = errors.Join(err, profile.DeleteProfileDir(reserved))
+		}
 		return profile.Profile{}, err
 	}
 	return p, nil
+}
+
+func reserveProfileUID(existing []profile.Profile, generate func() (string, error)) (string, string, error) {
+	for range 16 {
+		uid, err := generate()
+		if err != nil {
+			return "", "", fmt.Errorf("生成订阅 ID 失败: %w", err)
+		}
+		collision := false
+		for _, current := range existing {
+			if strings.EqualFold(current.UID, uid) {
+				collision = true
+				break
+			}
+		}
+		if collision {
+			continue
+		}
+		path, err := profile.ReserveRawPath(uid)
+		if os.IsExist(err) {
+			continue
+		}
+		return uid, path, err
+	}
+	return "", "", errors.New("unable to reserve a unique subscription ID")
 }
 
 // DeleteProfile 删除订阅：移除元数据 + 删除 raw/merge 目录。
@@ -585,32 +622,13 @@ func (s *ProfileService) AutoImportLocalSub() (*profile.Profile, error) {
 		return nil, nil // 文件不可读或为空，静默跳过
 	}
 
-	// 生成 UID 并创建目录
-	uid, err := newUID()
-	if err != nil {
-		return nil, fmt.Errorf("生成订阅 ID 失败: %w", err)
-	}
-	rawPath, err := profile.RawPath(uid)
-	if err != nil {
-		return nil, err
-	}
 	// 构建 Profile 元数据（Source.Path 指向复制后的 raw.yaml，而非原始 mihomo 配置路径）
-	p := profile.Profile{
-		UID:       uid,
+	p, err := saveNewProfile(profile.Profile{
 		Name:      i18nLocalSubName,
-		Source:    profile.SubSource{Kind: profile.SourceLocal, Path: rawPath},
+		Source:    profile.SubSource{Kind: profile.SourceLocal},
 		UpdatedAt: time.Now().Unix(),
-	}
-	if err := profile.WriteRawForSource(p, data); err != nil {
-		_ = profile.DeleteProfileDir(uid)
-		return nil, fmt.Errorf("写入本地订阅配置失败: %w", err)
-	}
-
-	// 持久化元数据
-	if err := s.persistMutation(func(cfg *config.Config) {
-		cfg.Subs = append(cfg.Subs, p)
-	}); err != nil {
-		_ = profile.DeleteProfileDir(uid)
+	}, data, true, nil)
+	if err != nil {
 		return nil, err
 	}
 

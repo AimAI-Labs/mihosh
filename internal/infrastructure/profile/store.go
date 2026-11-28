@@ -69,6 +69,33 @@ func RawPath(uid string) (string, error) {
 	return path, nil
 }
 
+// ReserveRawPath creates the directory for a new subscription without reusing
+// an existing data or legacy profile directory.
+func ReserveRawPath(uid string) (string, error) {
+	path, err := rawStoragePath(uid)
+	if err != nil {
+		return "", err
+	}
+	root, err := mihoshConfigDir()
+	if err != nil {
+		return "", err
+	}
+	for _, previous := range []string{filepath.Join(root, "profiles", uid), filepath.Join(root, "history", "raw", uid)} {
+		if _, err := os.Lstat(previous); err == nil {
+			return "", os.ErrExist
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(filepath.Dir(path)), 0700); err != nil {
+		return "", err
+	}
+	if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
 // MergePath 返回全局 merge.yaml 的完整路径。
 func MergePath() (string, error) {
 	root, err := mihoshConfigDir()
@@ -272,7 +299,7 @@ func WriteMerge(data []byte) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
 		return fmt.Errorf("创建配置目录失败: %w", err)
 	}
 	previous, err := ReadMerge()

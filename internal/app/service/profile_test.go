@@ -538,6 +538,23 @@ func TestNewUID(t *testing.T) {
 	}
 }
 
+func TestReserveProfileUIDSkipsMetadataAndExistingRawDirectory(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	require.NoError(t, profile.WriteRaw("cafebabe", []byte("proxies: []\n")))
+	candidates := []string{"deadbeef", "cafebabe", "abc01234"}
+	uid, path, err := reserveProfileUID([]profile.Profile{{UID: "DEADBEEF"}}, func() (string, error) {
+		next := candidates[0]
+		candidates = candidates[1:]
+		return next, nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, "abc01234", uid)
+	require.DirExists(t, filepath.Dir(path))
+	old, err := profile.ReadRawFile("cafebabe")
+	require.NoError(t, err)
+	require.Equal(t, []byte("proxies: []\n"), old)
+}
+
 func TestProfileService_FirstStartup(t *testing.T) {
 	viper.Reset()
 	t.Cleanup(viper.Reset)

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -63,30 +64,23 @@ func hasLocalSource(profiles []profile.Profile, path string) bool {
 }
 
 func importRawFile(path, name string) error {
-	uid, err := newUID()
+	src := profile.SubSource{Kind: profile.SourceLocal, Path: path}
+	raw, _, err := profile.Download(context.Background(), src)
 	if err != nil {
 		return err
 	}
 	entry := profile.Profile{
-		UID: uid, Name: name, UpdatedAt: time.Now().Unix(),
-		Source: profile.SubSource{Kind: profile.SourceLocal, Path: path},
-	}
-	if err = profile.Fetch(entry); err != nil {
-		return err
+		Name: name, UpdatedAt: time.Now().Unix(), Source: src,
 	}
 	alreadyImported := errors.New("profile is already imported")
-	err = config.Update(func(cfg *config.Config) error {
+	_, err = saveNewProfile(entry, raw, false, func(cfg *config.Config) error {
 		if hasLocalSource(cfg.Subs, path) {
 			return alreadyImported
 		}
-		cfg.Subs = append(cfg.Subs, entry)
 		return nil
 	})
 	if errors.Is(err, alreadyImported) {
-		return profile.DeleteProfileDir(uid)
-	}
-	if err != nil {
-		return errors.Join(err, profile.DeleteProfileDir(uid))
+		return nil
 	}
 	return err
 }
