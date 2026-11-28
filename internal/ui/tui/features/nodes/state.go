@@ -41,9 +41,8 @@ const (
 	SortOrderNameAsc                         // A-Z 升序
 	SortOrderDelayAsc                        // 延迟升序
 	SortOrderAvailable                       // 可用性过滤
+	sortOrderCount
 )
-
-var sortOrderLabels = []string{"默认顺序", "按名称排序", "按延迟排序", "仅可用节点"}
 
 // NodesLayout is the node page's presentation mode.
 type NodesLayout int
@@ -228,8 +227,7 @@ func (s State) ToPageState(width, height int) PageState {
 		TestResults:      s.sortedTestResults(),
 		ShowTestDetail:   s.ShowTestDetail,
 		DetailScrollTop:  s.DetailScrollTop,
-		SortOrderLabels:  sortOrderLabels,
-		CurrentSortOrder: int(s.ProxySortOrder),
+		CurrentSortOrder: s.ProxySortOrder,
 		Width:            width,
 		Height:           height,
 		FilterText:       s.NodeFilter,
@@ -366,10 +364,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return s.OpenChainModal()
 
 		case msg.String() == "s":
-			s.ProxySortOrder = (s.ProxySortOrder + 1) % ProxySortOrder(len(sortOrderLabels))
-			s.applySortOrder()
-			s.updateFilteredProxies()
-			s.SelectedProxy, s.ProxyScrollTop = 0, 0
+			s.cycleSortOrder()
 
 		case msg.String() == "/":
 			s.NodeFilterMode = true
@@ -502,6 +497,10 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 		groupName := s.GroupNames[s.SelectedGroup]
 		proxyName := display[s.SelectedProxy]
 		return s, SelectProxy(s.client, groupName, proxyName)
+
+	case MouseTargetSort:
+		s.cycleSortOrder()
+		return s, nil
 
 	case MouseTargetLayout:
 		s.selectLayout(NodesLayout(hit.Index))
@@ -688,58 +687,50 @@ func (s *State) updateCurrentProxies() {
 	if s.SelectedGroup >= 0 && s.SelectedGroup < len(s.GroupNames) {
 		group := s.Groups[s.GroupNames[s.SelectedGroup]]
 		s.OriginalProxies = append([]string(nil), group.All...)
-		s.CurrentProxies = s.OriginalProxies
 		s.applySortOrder()
 	}
 	s.updateFilteredProxies()
 }
 
+func (s *State) cycleSortOrder() {
+	display := s.displayProxies()
+	var selected string
+	if s.SelectedProxy >= 0 && s.SelectedProxy < len(display) {
+		selected = display[s.SelectedProxy]
+	}
+	s.ProxySortOrder = (s.ProxySortOrder + 1) % sortOrderCount
+	s.applySortOrder()
+	s.updateFilteredProxies()
+	s.SelectedProxy = max(0, slices.Index(s.displayProxies(), selected))
+	s.ProxyScrollTop = min(s.ProxyScrollTop, s.SelectedProxy)
+	s.doubleClickDetector = common.DoubleClickDetector[MouseTarget]{}
+}
+
 // applySortOrder 根据当前排序模式重新排列 CurrentProxies
 func (s *State) applySortOrder() {
+	s.CurrentProxies = s.OriginalProxies
 	switch s.ProxySortOrder {
-	case SortOrderOriginal:
-		// 恢复原始顺序
-		if len(s.OriginalProxies) > 0 {
-			copied := make([]string, len(s.OriginalProxies))
-			copy(copied, s.OriginalProxies)
-			s.CurrentProxies = copied
-		}
 	case SortOrderNameAsc:
-		if len(s.OriginalProxies) > 0 {
-			copied := make([]string, len(s.OriginalProxies))
-			copy(copied, s.OriginalProxies)
-			sort.Slice(copied, func(i, j int) bool {
-				return strings.ToLower(copied[i]) < strings.ToLower(copied[j])
-			})
-			s.CurrentProxies = copied
-		}
-	case SortOrderDelayAsc:
-		if len(s.OriginalProxies) > 0 {
-			copied := make([]string, len(s.OriginalProxies))
-			copy(copied, s.OriginalProxies)
-			sort.Slice(copied, func(i, j int) bool {
-				delayI, delayJ := s.getProxyDelayUnsafe(copied[i]), s.getProxyDelayUnsafe(copied[j])
-				rank := func(d int) int {
-					if d <= 0 {
-						return 9999999 - d
-					}
-					return d
-				}
-				return rank(delayI) < rank(delayJ)
-			})
-			s.CurrentProxies = copied
-		}
-	case SortOrderAvailable:
-		var filtered []string
-		for _, name := range s.OriginalProxies {
-			if s.getProxyDelayUnsafe(name) > 0 {
-				filtered = append(filtered, name)
-			}
-		}
-		sort.Slice(filtered, func(i, j int) bool {
-			return s.getProxyDelayUnsafe(filtered[i]) < s.getProxyDelayUnsafe(filtered[j])
+		s.CurrentProxies = slices.Clone(s.OriginalProxies)
+		sort.SliceStable(s.CurrentProxies, func(i, j int) bool {
+			return strings.ToLower(s.CurrentProxies[i]) < strings.ToLower(s.CurrentProxies[j])
 		})
-		s.CurrentProxies = filtered
+	case SortOrderDelayAsc, SortOrderAvailable:
+		s.CurrentProxies = slices.Clone(s.OriginalProxies)
+		if s.ProxySortOrder == SortOrderAvailable {
+			s.CurrentProxies = slices.DeleteFunc(s.CurrentProxies, func(name string) bool {
+				return s.getProxyDelayUnsafe(name) <= 0
+			})
+		}
+		sort.SliceStable(s.CurrentProxies, func(i, j int) bool {
+			a := s.getProxyDelayUnsafe(s.CurrentProxies[i])
+			b := s.getProxyDelayUnsafe(s.CurrentProxies[j])
+			if a > 0 && b > 0 {
+				return a < b
+			}
+			// 测速成功的节点优先，其次是未测速和失败的节点。
+			return a > b
+		})
 	}
 }
 

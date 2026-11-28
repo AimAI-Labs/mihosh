@@ -30,10 +30,9 @@ type PageState struct {
 	Testing          bool
 	TestingTarget    string
 	TestResults      []TestResultEntry
-	ShowTestDetail   bool     // 是否显示测速结果弹窗
-	DetailScrollTop  int      // 测速结果弹窗滚动偏移
-	SortOrderLabels  []string // 排序选项文本
-	CurrentSortOrder int      // 当前排序模式
+	ShowTestDetail   bool           // 是否显示测速结果弹窗
+	DetailScrollTop  int            // 测速结果弹窗滚动偏移
+	CurrentSortOrder ProxySortOrder // 当前排序模式
 	Width            int
 	Height           int    // 终端高度
 	FilterText       string // 节点搜索关键词
@@ -73,7 +72,7 @@ func RenderNodesPage(state PageState) string {
 		bodyArea = clampToLines(renderCardArea(state, areaHeight), areaHeight)
 	}
 
-	mainContent := lipgloss.JoinVertical(lipgloss.Left, topBar, "", bodyArea, footerLine)
+	mainContent := lipgloss.JoinVertical(lipgloss.Left, topBar, renderSortLabel(state), bodyArea, footerLine)
 
 	if state.ChainModal.Open {
 		modal := buildChainModal(state)

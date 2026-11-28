@@ -329,6 +329,11 @@
 
   "cli.output.unsupported_format": "Unsupported output format: %q (Available: json|table|plain)",
 
+  "nodes.sort_label": "Sort · %s",
+  "nodes.sort_original": "Original",
+  "nodes.sort_name": "Name A–Z",
+  "nodes.sort_delay": "Lowest latency",
+  "nodes.sort_available": "Available by latency",
   "nodes.search": "Search: ",
   "nodes.search_hint": " Node name",
   "nodes.search_hint_regex": " Type a regex",

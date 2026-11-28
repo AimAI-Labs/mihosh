@@ -329,6 +329,11 @@
 
   "cli.output.unsupported_format": "不支持的输出格式: %q (可选: json|table|plain)",
 
+  "nodes.sort_label": "排序 · %s",
+  "nodes.sort_original": "默认顺序",
+  "nodes.sort_name": "名称升序",
+  "nodes.sort_delay": "延迟升序",
+  "nodes.sort_available": "仅可用（按延迟）",
   "nodes.search": "搜索: ",
   "nodes.search_hint": " 输入节点名",
   "nodes.search_hint_regex": " 输入正则表达式",

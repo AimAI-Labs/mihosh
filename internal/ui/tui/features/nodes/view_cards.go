@@ -244,6 +244,11 @@ func ResolveMouseHit(state PageState, pageX, pageY int) MouseHit {
 		return resolveModeBarMouseHit(state.Width, pageX, pageY)
 	}
 
+	if pageY == cardsModeSwitchHeight && pageX < state.Width &&
+		pageX >= state.Width-common.DisplayWidth(sortLabel(state)) {
+		return MouseHit{Target: MouseTargetSort, Index: -1}
+	}
+
 	if state.Layout == LayoutColumns {
 		return resolveColumnsMouseHit(state, pageX, pageY)
 	}

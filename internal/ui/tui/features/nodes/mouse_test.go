@@ -301,3 +301,35 @@ func TestNodesClickModeBarBlankEntersSearchAndToggleFocus(t *testing.T) {
 		t.Fatalf("expected mode/layout bar restored after clearing search:\n%s", restored)
 	}
 }
+
+func TestNodesSortLabelAndControls(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("en-US")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+
+	for _, layout := range []NodesLayout{LayoutCards, LayoutColumns} {
+		const width, height = 40, 24
+		state := State{
+			Layout:     layout,
+			Groups:     map[string]model.Group{"group": {All: []string{"Zulu", "Alpha"}}},
+			GroupNames: []string{"group"},
+		}
+		state.updateCurrentProxies()
+		state, _ = state.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+		if state.CurrentProxies[0] != "Alpha" || state.displayProxies()[state.SelectedProxy] != "Zulu" {
+			t.Fatalf("sort must reorder nodes and keep the selected node: %+v", state.CurrentProxies)
+		}
+		state.NodeFilter = "Alpha"
+		state.updateFilteredProxies()
+		if view := ansi.Strip(RenderNodesPage(state.ToPageState(width, height))); !strings.Contains(view, "Sort · Name A–Z") {
+			t.Fatal("active sorting policy missing while search is applied")
+		}
+		state, _ = state.HandleMouseLeft(width-1, cardsModeSwitchHeight, width, height)
+		if state.ProxySortOrder != SortOrderDelayAsc {
+			t.Fatalf("click should advance sort mode: %v", state.ProxySortOrder)
+		}
+		if state.CurrentProxies[0] != "Zulu" {
+			t.Fatal("latency ties should retain the original order")
+		}
+	}
+}

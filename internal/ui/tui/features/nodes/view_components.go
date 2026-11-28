@@ -31,6 +31,7 @@ const (
 	MouseTargetMode
 	MouseTargetLayout
 	MouseTargetSearch
+	MouseTargetSort
 )
 
 // MouseHit 是 nodes 页面鼠标命中结果
@@ -176,6 +177,21 @@ func resolveModeBarMouseHit(width, pageX, pageY int) MouseHit {
 		return MouseHit{Target: MouseTargetSearch, Index: -1}
 	}
 	return none
+}
+
+func sortLabel(state PageState) string {
+	keys := [...]string{"nodes.sort_original", "nodes.sort_name", "nodes.sort_delay", "nodes.sort_available"}
+	order := state.CurrentSortOrder
+	if order < 0 || order >= sortOrderCount {
+		order = SortOrderOriginal
+	}
+	return common.TruncateDisplay(i18n.Tf("nodes.sort_label", i18n.T(keys[order])), max(1, state.Width))
+}
+
+func renderSortLabel(state PageState) string {
+	label := sortLabel(state)
+	return strings.Repeat(" ", max(0, state.Width-common.DisplayWidth(label))) +
+		lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoCyan())).Render(label)
 }
 
 func renderNodeSearchBar(state PageState) string {
