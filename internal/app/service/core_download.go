@@ -272,7 +272,15 @@ func (s *CoreService) Import(ctx context.Context, source, tag, digest string) er
 }
 
 func rememberInstalledVersion(root, version string) error {
+	unlock, err := coreinfra.LockRuntime(filepath.Join(root, "core", "install.lock"))
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	return config.Update(func(latest *config.Config) error {
+		if err := recoverVersionRemovals(root, latest); err != nil {
+			return err
+		}
 		if latest.Core.Version == "" {
 			path, err := coreinfra.BinaryPath(root, version, runtime.GOOS)
 			if err != nil {

@@ -239,10 +239,22 @@ func TestDeleteVersionProtectsSelectedAndPendingVersions(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(path), "installation.json"), []byte("{}"), 0600))
 		paths[version] = path
 	}
+	versions := filepath.Dir(filepath.Dir(paths[previous]))
+	stage, err := os.MkdirTemp(versions, ".remove-")
+	require.NoError(t, err)
+	require.NoError(t, os.Rename(filepath.Dir(paths[previous]), filepath.Join(stage, previous)))
+	stale, err := os.MkdirTemp(versions, ".remove-")
+	require.NoError(t, err)
+	staleVersion := filepath.Join(stale, "v1.16.0")
+	require.NoError(t, os.Mkdir(staleVersion, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(staleVersion, filepath.Base(paths[previous])), []byte("fixture"), 0700))
 	for _, version := range []string{"../v1.20.0", selected, pending} {
 		require.Error(t, svc.DeleteVersion(ctx, version), version)
 	}
 	require.ErrorIs(t, svc.DeleteVersion(ctx, "v1.1.0"), os.ErrNotExist)
+	require.FileExists(t, paths[previous])
+	require.NoDirExists(t, stage)
+	require.NoDirExists(t, stale)
 	require.NoError(t, svc.DeleteVersion(ctx, previous))
 	require.NoDirExists(t, filepath.Dir(paths[previous]))
 	require.NoError(t, svc.DeleteVersion(ctx, other))

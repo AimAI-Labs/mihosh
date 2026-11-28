@@ -119,7 +119,7 @@ func (s *CoreService) DeleteVersion(ctx context.Context, version string) error {
 	installed := filepath.Dir(binary)
 	// Refuse symlinked version stores and version directories.
 	versionsDir := filepath.Dir(installed)
-	for _, dir := range []string{filepath.Dir(versionsDir), versionsDir, installed} {
+	for _, dir := range []string{filepath.Dir(versionsDir), versionsDir} {
 		info, err := os.Lstat(dir)
 		if err != nil {
 			return err
@@ -139,10 +139,20 @@ func (s *CoreService) DeleteVersion(ctx context.Context, version string) error {
 	var staging string
 	var rollback bool
 	err = config.WithLockedConfig(func(cfg *config.Config) error {
+		if err := recoverVersionRemovals(root, cfg); err != nil {
+			return err
+		}
 		if version == cfg.Core.Version || version == cfg.Core.PendingVersion {
 			return errors.New("the selected core version and any pending recovery version are protected")
 		}
-		info, err := os.Lstat(binary)
+		info, err := os.Lstat(installed)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return errors.New("managed core version path is not a directory")
+		}
+		info, err = os.Lstat(binary)
 		if err != nil {
 			return err
 		}
@@ -181,6 +191,54 @@ func (s *CoreService) DeleteVersion(ctx context.Context, version string) error {
 		}
 	}
 	return os.RemoveAll(staging)
+}
+
+// recoverVersionRemovals runs while the install lock is held. A staged copy
+// still named in configuration may be the only retained rollback binary.
+func recoverVersionRemovals(root string, cfg *config.Config) error {
+	versions := filepath.Join(root, "core", "versions")
+	entries, err := os.ReadDir(versions)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), ".remove-") {
+			continue
+		}
+		stage := filepath.Join(versions, entry.Name())
+		children, err := os.ReadDir(stage)
+		if err != nil {
+			return err
+		}
+		if len(children) == 1 && children[0].IsDir() {
+			version := children[0].Name()
+			binary, err := coreinfra.BinaryPath(root, version, runtime.GOOS)
+			if err != nil {
+				continue
+			}
+			stagedVersion := filepath.Join(stage, version)
+			binInfo, err := os.Lstat(filepath.Join(stagedVersion, filepath.Base(binary)))
+			if err != nil || !binInfo.Mode().IsRegular() {
+				continue
+			}
+			if version == cfg.Core.Version || version == cfg.Core.PendingVersion || version == cfg.Core.PreviousVersion {
+				installed := filepath.Dir(binary)
+				if _, err := os.Lstat(installed); os.IsNotExist(err) {
+					if err := os.Rename(stagedVersion, installed); err != nil {
+						return err
+					}
+				} else if info, err := os.Lstat(binary); err != nil || !info.Mode().IsRegular() {
+					continue
+				}
+			}
+		} else if len(children) != 0 {
+			continue
+		}
+		if err := os.RemoveAll(stage); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type versionReplacement struct {
