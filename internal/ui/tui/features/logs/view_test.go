@@ -1,6 +1,7 @@
 package logs
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -99,7 +100,7 @@ func TestRenderLogEntry_MaxWidthNarrow(t *testing.T) {
 
 func TestRenderLogList_EmptyLogs(t *testing.T) {
 	i18n.SetLanguageOverride("zh-CN")
-	result := renderLogList(nil, 0, 0, 10, 80, 0)
+	result := renderLogList(PageState{Width: 80, Height: 20})
 	if !strings.Contains(result, "暂无日志") {
 		t.Fatalf("expected placeholder for empty logs, got %q", result)
 	}
@@ -111,20 +112,33 @@ func TestRenderLogList_SelectedVisible(t *testing.T) {
 		{Type: "info", Payload: "Log 1", Timestamp: time.Now()},
 		{Type: "info", Payload: "Log 2", Timestamp: time.Now()},
 	}
-	result := renderLogList(logs, 1, 0, 10, 80, 0)
+	result := renderLogList(PageState{
+		Logs: logs, FilteredLogIndices: []int{1, 2}, Width: 80, Height: 20,
+	})
 	if !strings.Contains(result, "Log 1") {
 		t.Fatalf("expected selected log visible, got %q", result)
+	}
+	if strings.Contains(result, "Log 0") {
+		t.Fatalf("expected filtered log to be excluded, got %q", result)
 	}
 }
 
 func TestRenderLogList_ScrollToSelected(t *testing.T) {
 	logs := make([]model.LogEntry, 20)
-	for i := 0; i < 20; i++ {
-		logs[i] = model.LogEntry{Type: "info", Payload: "Log", Timestamp: time.Now()}
+	var indices []int
+	for i := range logs {
+		logs[i] = model.LogEntry{Type: "info", Payload: "Log " + strconv.Itoa(i), Timestamp: time.Now()}
+		indices = append(indices, i)
 	}
-	result := renderLogList(logs, 15, 0, 5, 80, 0)
+	result := renderLogList(PageState{
+		Logs: logs, FilteredLogIndices: indices, SelectedLog: 15,
+		Width: 80, Height: logsFixedLines + 5,
+	})
 	if strings.Contains(result, "Log 0") {
 		t.Fatal("expected first entries scrolled away when selected is far down")
+	}
+	if !strings.Contains(result, "Log 15") {
+		t.Fatal("expected selected log to remain visible after scrolling")
 	}
 }
 

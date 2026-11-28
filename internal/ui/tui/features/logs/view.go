@@ -47,7 +47,7 @@ type logLevelTabStyle struct {
 // PageState 日志页面状态
 type PageState struct {
 	Logs               []model.LogEntry    // 日志列表
-	FilteredLogIndices []int               // 过滤后的日志索引
+	FilteredLogIndices []int               // Logs 中匹配的有效索引
 	LogLevel           int                 // 当前级别索引
 	FilterText         string              // 搜索关键词
 	FilterMode         bool                // 是否处于过滤输入模式
@@ -73,18 +73,12 @@ type PageState struct {
 func RenderLogsPage(state PageState) string {
 	var sections []string
 
-	// 过滤日志 (使用缓存的索引)
-	var filteredLogs []model.LogEntry
-	for _, idx := range state.FilteredLogIndices {
-		if idx >= 0 && idx < len(state.Logs) {
-			filteredLogs = append(filteredLogs, state.Logs[idx])
-		}
-	}
+	matched := len(state.FilteredLogIndices)
 
 	// 顶部栏：级别/暂停栏与搜索栏互斥切换
 	var topBar string
 	if state.FilterMode || state.FilterText != "" {
-		topBar = renderLogSearchBar(state, len(filteredLogs))
+		topBar = renderLogSearchBar(state, matched)
 	} else {
 		topBar = renderLevelBar(state.LogLevel, state.Width, state.Paused, state.PausedNewCount)
 	}
@@ -92,7 +86,7 @@ func RenderLogsPage(state PageState) string {
 	sections = append(sections, "")
 
 	// 渲染统计信息
-	stats := common.MutedStyle().Render(i18n.Tf("logs.stats", len(filteredLogs), logLevels[state.LogLevel]))
+	stats := common.MutedStyle().Render(i18n.Tf("logs.stats", matched, logLevels[state.LogLevel]))
 	if state.DroppedLogs != 0 {
 		dropped := lipgloss.NewStyle().Foreground(theme.Resolve(theme.Current().Warning)).
 			Render(i18n.Tf("logs.dropped", state.DroppedLogs))
@@ -113,12 +107,7 @@ func RenderLogsPage(state PageState) string {
 	sections = append(sections, stats)
 	sections = append(sections, "")
 
-	// 计算可显示的日志行数 (级别栏 + 搜索框 + 统计 + 间隔)
-	availableHeight := logListHeight(state.Height)
-
-	// 渲染日志列表
-	logList := renderLogList(filteredLogs, state.SelectedLog, state.ScrollTop, availableHeight, state.Width, state.HScrollOffset)
-	sections = append(sections, logList)
+	sections = append(sections, renderLogList(state))
 
 	base := strings.Join(sections, "\n")
 
@@ -340,18 +329,17 @@ func logListHeight(pageHeight int) int {
 }
 
 // renderLogList 渲染日志列表
-func renderLogList(logs []model.LogEntry, selectedIdx, scrollTop, maxLines, width, hOffset int) string {
-	if len(logs) == 0 {
+func renderLogList(state PageState) string {
+	if len(state.FilteredLogIndices) == 0 {
 		return common.MutedStyle().Render(i18n.T("logs.empty"))
 	}
 
-	var lines []string
-
-	window := common.ResolveListWindow(len(logs), selectedIdx, scrollTop, maxLines)
+	window := common.ResolveListWindow(len(state.FilteredLogIndices), state.SelectedLog, state.ScrollTop, logListHeight(state.Height))
+	lines := make([]string, 0, window.End-window.Start)
 
 	for i := window.Start; i < window.End; i++ {
-		log := logs[i]
-		line := RenderLogEntry(log, i == window.Selected, width, hOffset)
+		log := state.Logs[state.FilteredLogIndices[i]]
+		line := RenderLogEntry(log, i == window.Selected, state.Width, state.HScrollOffset)
 		lines = append(lines, line)
 	}
 

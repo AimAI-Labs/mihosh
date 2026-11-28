@@ -231,7 +231,6 @@ type LogIPResolvedMsg struct {
 // ========= UI Ticks =========
 
 type ConnTickMsg time.Time
-type LogsTickMsg time.Time
 
 type AutoRefreshTickMsg time.Time
 

@@ -14,7 +14,6 @@ func (s State) ApplyWSConnections(data service.ConnectionsData) State {
 }
 
 func (s State) applyWSConnectionsAt(data service.ConnectionsData, now time.Time) State {
-	s.connGen++
 	dt := 0.0
 	if !s.lastWSAt.IsZero() {
 		dt = now.Sub(s.lastWSAt).Seconds()
@@ -76,23 +75,22 @@ func (s State) applyWSConnectionsAt(data service.ConnectionsData, now time.Time)
 	}
 	s.PrevConnIDs = currentIDs
 	s.lastWSAt = now
-	s.Connections = &model.ConnectionsResponse{
+	return s.ApplyConnections(&model.ConnectionsResponse{
 		DownloadTotal: data.DownloadTotal,
 		UploadTotal:   data.UploadTotal,
 		Connections:   conns,
-	}
-	if s.paused {
-		s.pausedUpdates++
-	} else {
-		s.filterList.SetItemCount(s.filteredConnCount())
-	}
-	return s
+	})
 }
 
-// ApplyConnections 应用 REST API 返回的连接数据
+// ApplyConnections 替换活跃连接快照
 func (s State) ApplyConnections(resp *model.ConnectionsResponse) State {
 	s.connGen++
 	s.Connections = resp
+	// 页面不可见时也要释放缓存对旧快照的引用。
+	s.queryCache.reset()
+	if s.topNCache != nil {
+		*s.topNCache = topNCache{}
+	}
 	if s.paused {
 		s.pausedUpdates++
 	} else {

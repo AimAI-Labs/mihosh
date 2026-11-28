@@ -123,8 +123,15 @@ type connQueryCache struct {
 	sorted  []model.Connection
 }
 
+func (c *connQueryCache) reset() {
+	if c != nil {
+		*c = connQueryCache{}
+	}
+}
+
 func (c *connQueryCache) results(conns []model.Connection, gen uint64, q ConnQuery, now time.Time) []model.Connection {
 	if c == nil || len(conns) == 0 || !q.HasActiveCriteria() {
+		c.reset()
 		return queryConnections(conns, q, now)
 	}
 	if c.first == &conns[0] && c.count == len(conns) && c.gen == gen && c.query == q &&

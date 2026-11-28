@@ -44,7 +44,6 @@ type Model struct {
 	autoRefreshSyncedTTL  int
 	uiTickPending         bool
 	connTickActive        bool
-	logsTickActive        bool
 	placeholderTickActive bool
 
 	// 共享图表数据（Connections 页面和 StatusBar 共用）

@@ -175,6 +175,7 @@ func (s State) visibleClosedConnections() []model.Connection {
 
 // TogglePause 切换连接列表实时刷新暂停状态（冻结时复制快照，后台继续接收 WS）
 func (s State) TogglePause() State {
+	s.queryCache.reset()
 	if !s.paused {
 		s.paused = true
 		s.pausedUpdates = 0

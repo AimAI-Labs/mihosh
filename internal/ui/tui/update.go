@@ -149,8 +149,6 @@ func (m *Model) onPageChange() tea.Cmd {
 			cmd = m.ensureConnTick()
 		}
 		cmd = tea.Batch(cmd, ipCmd)
-	case layout.PageLogs:
-		cmd = tea.Batch(cmd, m.ensureLogsTick())
 	case layout.PageSettings:
 		cmd = tea.Batch(cmd, m.settingsState.StartBranding())
 	case layout.PageSub:

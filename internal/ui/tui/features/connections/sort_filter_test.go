@@ -35,6 +35,31 @@ func TestConnectionQueryCacheTracksGenerationAndQuery(t *testing.T) {
 	}
 }
 
+func TestReplacingActiveConnectionsReleasesRenderCaches(t *testing.T) {
+	for _, source := range []string{"REST", "WebSocket"} {
+		t.Run(source, func(t *testing.T) {
+			s := NewState("", nil, nil, 0, nil)
+			s.connViewMode = ConnViewActive
+			s.sortField = ConnSortTraffic
+			s = s.ApplyConnections(&model.ConnectionsResponse{Connections: []model.Connection{
+				{ID: "previous", Metadata: model.Metadata{Host: "previous.test"}, Download: 1},
+			}})
+			if len(s.filteredConnections()) != 1 || len(s.CalculateTopN(0, time.Minute)) != 1 {
+				t.Fatal("expected both caches to be populated")
+			}
+			s.connViewMode = ConnViewTraffic
+			if source == "REST" {
+				s = s.ApplyConnections(&model.ConnectionsResponse{})
+			} else {
+				s = s.ApplyWSConnections(api.ConnectionsData{})
+			}
+			if s.queryCache.first != nil || s.queryCache.sorted != nil || s.topNCache.items != nil {
+				t.Fatal("retained data from the previous snapshot without another render")
+			}
+		})
+	}
+}
+
 func TestConnectionsSortActiveAndHistory(t *testing.T) {
 	i18n.Init()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)

@@ -37,21 +37,6 @@ func (m *Model) ensureConnTick() tea.Cmd {
 	return connTick()
 }
 
-// logsTick 创建日志页面定时器
-func logsTick() tea.Cmd {
-	return tea.Tick(time.Second, func(t time.Time) tea.Msg {
-		return messages.LogsTickMsg(t)
-	})
-}
-
-func (m *Model) ensureLogsTick() tea.Cmd {
-	if m.logsTickActive {
-		return nil
-	}
-	m.logsTickActive = true
-	return logsTick()
-}
-
 func autoRefreshTick() tea.Cmd {
 	return tea.Tick(time.Second, func(t time.Time) tea.Msg {
 		return messages.AutoRefreshTickMsg(t)
@@ -203,12 +188,6 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 			var cmd tea.Cmd
 			m.connsState, cmd = m.connsState.Update(msg)
 			return m, tea.Batch(m.ensureConnTick(), cmd)
-		}
-
-	case messages.LogsTickMsg:
-		m.logsTickActive = false
-		if m.currentPage == layout.PageLogs {
-			return m, m.ensureLogsTick()
 		}
 
 	case messages.AutoRefreshTickMsg:
