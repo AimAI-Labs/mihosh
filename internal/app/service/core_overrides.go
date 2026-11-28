@@ -602,7 +602,7 @@ func restoreMergeFile(mergePath string, existed bool, oldData []byte) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(mergePath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(mergePath), 0700); err != nil {
 		return err
 	}
 	return privateWrite(mergePath, oldData)

@@ -1,13 +1,56 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSavePreservesCommentsAndMappingOrder(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+	path := filepath.Join(root, "config.yaml")
+	const original = "# app header\ntheme: nord # selected theme\ncustom-key: keep # local metadata\ncore:\n  # existing core flag\n  tun: false\ntimeout: 5000 # request budget\n"
+	require.NoError(t, os.WriteFile(path, []byte(original), 0600))
+
+	require.NoError(t, Update(func(cfg *Config) error {
+		cfg.Timeout = 7000
+		return nil
+	}))
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	got := string(data)
+	for _, comment := range []string{"# app header", "# selected theme", "# local metadata", "# existing core flag", "# request budget"} {
+		require.Contains(t, got, comment)
+	}
+	last := -1
+	for _, key := range []string{"theme:", "custom-key:", "core:", "timeout:"} {
+		next := strings.Index(got, key)
+		require.Greater(t, next, last, "original key order changed")
+		last = next
+	}
+	require.Contains(t, got, "timeout: 7000")
+	require.Contains(t, got, "custom-key: keep")
+}
+
+func TestSaveCreatesPrivateConfigDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permission bits are unavailable")
+	}
+	root := filepath.Join(t.TempDir(), "new-config")
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+	cfg := DefaultConfig
+	require.NoError(t, Save(&cfg))
+	dir, err := os.Stat(root)
+	require.NoError(t, err)
+	require.Zero(t, dir.Mode().Perm()&0077)
+}
 
 // TestSavePersistsTestURL 验证 test_url 经 Save→磁盘后保持完整。
 // （取代已删除的 TestSavePersistsProxyAddress：proxy_address 已迁移至 mihomo 配置文件。）

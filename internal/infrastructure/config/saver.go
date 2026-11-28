@@ -1,12 +1,16 @@
 package config
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/fsutil"
 	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
 )
 
 // Save 保存配置文件
@@ -27,21 +31,19 @@ func saveLocked(cfg *Config) error {
 		return err
 	}
 
-	// 确保配置目录存在
-	if err := os.MkdirAll(configDir, 0755); err != nil {
-		return err
-	}
-
 	return writeConfigFile(cfg, configDir, filepath.Join(configDir, "config.yaml"))
 }
 
 func writeConfigFile(cfg *Config, configDir, destination string) error {
 	configFile := filepath.Join(configDir, "config.yaml")
 	writer := viper.New()
-	writer.SetConfigFile(configFile)
 	writer.SetConfigType("yaml")
-	if _, err := os.Stat(configFile); err == nil {
-		if err = writer.ReadInConfig(); err != nil {
+	existing, err := os.ReadFile(configFile)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if len(bytes.TrimSpace(existing)) > 0 {
+		if err = writer.ReadConfig(bytes.NewReader(existing)); err != nil {
 			return err
 		}
 	}
@@ -78,13 +80,110 @@ func writeConfigFile(cfg *Config, configDir, destination string) error {
 		writer.Set("sync_revisions", cfg.SyncRevisions)
 	}
 
-	return writeConfigAtomically(destination, 0600, writer.WriteConfigTo)
+	return writeConfigAtomically(destination, 0600, func(out io.Writer) error {
+		if len(bytes.TrimSpace(existing)) == 0 {
+			return writer.WriteConfigTo(out)
+		}
+		var values bytes.Buffer
+		if err := writer.WriteConfigTo(&values); err != nil {
+			return err
+		}
+		var before, after yaml.Node
+		if err := yaml.Unmarshal(existing, &before); err != nil {
+			return err
+		}
+		if err := yaml.Unmarshal(values.Bytes(), &after); err != nil {
+			return err
+		}
+		if len(before.Content) == 0 {
+			if _, err := out.Write(append(bytes.TrimSpace(existing), '\n')); err != nil {
+				return err
+			}
+			_, err := values.WriteTo(out)
+			return err
+		}
+		if len(before.Content) == 1 && len(after.Content) == 1 {
+			preserveConfigNode(before.Content[0], after.Content[0], "")
+			after.HeadComment, after.FootComment = before.HeadComment, before.FootComment
+		}
+		encoder := yaml.NewEncoder(out)
+		encoder.SetIndent(2)
+		if err := encoder.Encode(&after); err != nil {
+			return err
+		}
+		return encoder.Close()
+	})
+}
+
+// preserveConfigNode keeps comments and mapping order while using the newly
+// serialized values. Subscription comments follow their UID when rows move.
+func preserveConfigNode(before, after *yaml.Node, field string) {
+	after.HeadComment, after.LineComment, after.FootComment = before.HeadComment, before.LineComment, before.FootComment
+	if before.Kind == after.Kind && before.ShortTag() == after.ShortTag() {
+		after.Style = before.Style
+	}
+	switch {
+	case before.Kind == yaml.MappingNode && after.Kind == yaml.MappingNode:
+		values := make(map[string]int, len(after.Content)/2)
+		for i := 0; i < len(after.Content); i += 2 {
+			values[strings.ToLower(after.Content[i].Value)] = i
+		}
+		ordered := make([]*yaml.Node, 0, len(after.Content))
+		for i := 0; i < len(before.Content); i += 2 {
+			key := before.Content[i]
+			name := strings.ToLower(key.Value)
+			j, ok := values[name]
+			if !ok {
+				continue
+			}
+			delete(values, name)
+			preserveConfigNode(before.Content[i+1], after.Content[j+1], name)
+			ordered = append(ordered, key, after.Content[j+1])
+		}
+		for i := 0; i < len(after.Content); i += 2 {
+			if _, ok := values[strings.ToLower(after.Content[i].Value)]; ok {
+				ordered = append(ordered, after.Content[i], after.Content[i+1])
+			}
+		}
+		after.Content = ordered
+	case field == "subs" && before.Kind == yaml.SequenceNode && after.Kind == yaml.SequenceNode:
+		byUID := make(map[string]*yaml.Node, len(before.Content))
+		for _, entry := range before.Content {
+			if uid := subscriptionNodeUID(entry); uid != "" {
+				byUID[uid] = entry
+			}
+		}
+		for _, entry := range after.Content {
+			if previous := byUID[subscriptionNodeUID(entry)]; previous != nil {
+				preserveConfigNode(previous, entry, "")
+			}
+		}
+	case before.Kind == yaml.SequenceNode && after.Kind == yaml.SequenceNode:
+		for i := range min(len(before.Content), len(after.Content)) {
+			var oldValue, newValue any
+			if before.Content[i].Decode(&oldValue) == nil && after.Content[i].Decode(&newValue) == nil &&
+				reflect.DeepEqual(oldValue, newValue) {
+				preserveConfigNode(before.Content[i], after.Content[i], "")
+			}
+		}
+	}
+}
+
+func subscriptionNodeUID(entry *yaml.Node) string {
+	if entry.Kind == yaml.MappingNode {
+		for i := 0; i < len(entry.Content); i += 2 {
+			if strings.EqualFold(entry.Content[i].Value, "uid") {
+				return entry.Content[i+1].Value
+			}
+		}
+	}
+	return ""
 }
 
 func writeConfigAtomically(path string, mode os.FileMode, write func(io.Writer) error) error {
 	return fsutil.WriteStreamAtomic(path, fsutil.WriteOptions{
 		Perm:          mode,
-		DirPerm:       0755,
+		DirPerm:       0700,
 		EnsureDir:     true,
 		FollowSymlink: true,
 		TempPattern:   ".mihosh-config-*",

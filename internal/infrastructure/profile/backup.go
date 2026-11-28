@@ -65,7 +65,7 @@ func configBackupsDir() (string, error) {
 		return "", err
 	}
 	dir := filepath.Join(mihoshDir, "config-backups")
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", fmt.Errorf("创建备份目录失败: %w", err)
 	}
 	return dir, nil

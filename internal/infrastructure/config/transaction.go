@@ -46,7 +46,7 @@ func lockAppConfig() (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = os.MkdirAll(root, 0755); err != nil {
+	if err = os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
 	if runtime.GOOS != "linux" && runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
