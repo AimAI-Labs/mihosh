@@ -98,7 +98,7 @@ func configuredProxyAddress() (string, error) {
 	// 先确保配置目录存在（首次运行）：on 是"开关"型命令，不应因缺配置卡住。
 	if _, err := config.Load(); err != nil {
 		if !errors.Is(err, config.ErrConfigNotFound) {
-			return "", wrapConfigError(fmt.Errorf(i18n.T("cli.proxy.err_load_config")+": %w", err))
+			return "", wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.proxy.err_load_config"), err))
 		}
 	}
 
@@ -110,7 +110,7 @@ func configuredProxyAddress() (string, error) {
 		if strings.TrimSpace(addr) == "" {
 			return "", wrapParameterError(fmt.Errorf("%s", i18n.T("cli.proxy.empty_address")))
 		}
-		return "", wrapParameterError(fmt.Errorf(i18n.T("cli.proxy.invalid_address"), addr))
+		return "", wrapParameterError(fmt.Errorf("%s", i18n.Tf("cli.proxy.invalid_address", addr)))
 	}
 	return parsed.String(), nil
 }

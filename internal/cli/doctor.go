@@ -43,7 +43,7 @@ var doctorCmd = &cobra.Command{
 				defaults := config.DefaultConfig
 				cfg = &defaults
 			} else {
-				return wrapConfigError(fmt.Errorf(i18n.T("cli.doctor.err_load_config")+": %w", err))
+				return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.doctor.err_load_config"), err))
 			}
 		}
 
@@ -51,7 +51,7 @@ var doctorCmd = &cobra.Command{
 		endpoint := config.ResolveMihomoEndpoint()
 		report := runDoctorChecks(cfg, endpoint)
 		if err := renderDoctorReport(os.Stdout, report, format); err != nil {
-			return fmt.Errorf(i18n.T("cli.doctor.err_render")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.doctor.err_render"), err)
 		}
 		return doctorErrorForReport(report)
 	},
@@ -215,7 +215,7 @@ func renderDoctorReport(w io.Writer, report doctorReport, format outputFormat) e
 	case outputFormatPlain:
 		return renderDoctorPlain(w, report)
 	default:
-		return fmt.Errorf(i18n.T("cli.doctor.unsupported_format"), format)
+		return fmt.Errorf("%s", i18n.Tf("cli.doctor.unsupported_format", format))
 	}
 }
 

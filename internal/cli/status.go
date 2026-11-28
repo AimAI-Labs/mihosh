@@ -26,34 +26,34 @@ var statusCmd = &cobra.Command{
 
 		cfg, err := loadConfigOrDefault()
 		if err != nil {
-			return wrapConfigError(fmt.Errorf(i18n.T("cli.status.err_load_config")+": %w", err))
+			return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.status.err_load_config"), err))
 		}
 
 		client := loadClient(cfg)
 
 		configs, err := client.GetConfigs()
 		if err != nil {
-			return wrapNetworkError(fmt.Errorf(i18n.T("cli.status.err_get_configs")+": %w", err))
+			return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.status.err_get_configs"), err))
 		}
 
 		conns, err := client.GetConnections()
 		if err != nil {
-			return wrapNetworkError(fmt.Errorf(i18n.T("cli.status.err_get_conns")+": %w", err))
+			return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.status.err_get_conns"), err))
 		}
 
 		mem, err := client.GetMemory()
 		if err != nil {
-			return wrapNetworkError(fmt.Errorf(i18n.T("cli.status.err_get_memory")+": %w", err))
+			return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.status.err_get_memory"), err))
 		}
 
 		proxies, err := client.GetProxies()
 		if err != nil {
-			return wrapNetworkError(fmt.Errorf(i18n.T("cli.status.err_get_proxies")+": %w", err))
+			return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.status.err_get_proxies"), err))
 		}
 
 		snapshot := buildStatusSnapshot(configs.Mode, *conns, *mem, proxies)
 		if err := renderStatus(os.Stdout, snapshot, format); err != nil {
-			return fmt.Errorf(i18n.T("cli.status.err_render")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.status.err_render"), err)
 		}
 		return nil
 	},
@@ -128,7 +128,7 @@ func renderStatus(w io.Writer, snapshot statusSnapshot, format outputFormat) err
 		renderStatusPlain(w, snapshot)
 		return nil
 	default:
-		return fmt.Errorf(i18n.T("cli.status.unsupported_format"), format)
+		return fmt.Errorf("%s", i18n.Tf("cli.status.unsupported_format", format))
 	}
 }
 

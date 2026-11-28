@@ -48,7 +48,7 @@ var testCmd = &cobra.Command{
 
 		cfg, err := loadConfigOrDefault()
 		if err != nil {
-			return wrapConfigError(fmt.Errorf(i18n.T("cli.test.err_load_config")+": %w", err))
+			return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.test.err_load_config"), err))
 		}
 
 		client := loadClient(cfg)
@@ -79,7 +79,7 @@ var testGroupCmd = &cobra.Command{
 
 		cfg, err := loadConfigOrDefault()
 		if err != nil {
-			return wrapConfigError(fmt.Errorf(i18n.T("cli.test.err_load_config")+": %w", err))
+			return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.test.err_load_config"), err))
 		}
 
 		client := loadClient(cfg)
@@ -120,7 +120,7 @@ func runTestAction(w io.Writer, proxySvc *service.ProxyService, proxyAddress str
 	case actionCurrent:
 		proxies, err := proxySvc.GetProxies()
 		if err != nil {
-			return fmt.Errorf(i18n.T("cli.test.err_get_current")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.test.err_get_current"), err)
 		}
 		node, chain, found := resolveCurrentSelectedNode(proxies)
 		if !found {
@@ -130,12 +130,12 @@ func runTestAction(w io.Writer, proxySvc *service.ProxyService, proxyAddress str
 		// 先验证当前选中节点可测速，再保留原本的链路/IP信息输出格式。
 		_, err = proxySvc.TestProxyDelay(node)
 		if err != nil {
-			return fmt.Errorf(i18n.T("cli.test.err_test_delay")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.test.err_test_delay"), err)
 		}
 
 		ipInfo, err := proxySvc.GetIPInfo(proxyAddress)
 		if err != nil {
-			return fmt.Errorf(i18n.T("cli.test.err_get_ip")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.test.err_get_ip"), err)
 		}
 
 		return renderCurrentTestOutput(w, node, chain, ipInfo, format)
@@ -143,18 +143,18 @@ func runTestAction(w io.Writer, proxySvc *service.ProxyService, proxyAddress str
 	case actionNode:
 		delay, err := proxySvc.TestProxyDelay(target)
 		if err != nil {
-			return fmt.Errorf(i18n.T("cli.test.err_test_delay")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.test.err_test_delay"), err)
 		}
 		return renderNodeTestOutput(w, target, delay, format)
 
 	case actionGroup:
 		if err := proxySvc.TestGroupDelay(target); err != nil {
-			return fmt.Errorf(i18n.T("cli.test.err_group_delay")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.test.err_group_delay"), err)
 		}
 		return renderGroupTestOutput(w, target, format)
 	}
 
-	return fmt.Errorf(i18n.T("cli.test.unsupported_action"), action)
+	return fmt.Errorf("%s", i18n.Tf("cli.test.unsupported_action", action))
 }
 
 func renderNoCurrentTestOutput(w io.Writer, format outputFormat) error {
@@ -182,19 +182,25 @@ func renderNoCurrentTestOutput(w io.Writer, format outputFormat) error {
 		}
 		return nil
 	default:
-		return fmt.Errorf(i18n.T("cli.test.unsupported_format"), format)
+		return fmt.Errorf("%s", i18n.Tf("cli.test.unsupported_format", format))
 	}
 }
 
 func renderCurrentTestOutput(w io.Writer, node string, chain []string, ipInfo *model.IPInfo, format outputFormat) error {
+	group := ""
+	if len(chain) > 0 {
+		group = chain[0]
+	}
 	switch format {
 	case outputFormatJSON:
 		return writeJSON(w, map[string]interface{}{
-			"action":  "current",
-			"found":   true,
-			"node":    node,
-			"chain":   chain,
-			"ip_info": ipInfo,
+			"action":          "current",
+			"found":           true,
+			"selection_group": group,
+			"node":            node,
+			"chain":           chain,
+			"ip_info":         ipInfo,
+			"ip_scope":        "mixed_port",
 		})
 	case outputFormatTable:
 		tw := newTabWriter(w)
@@ -204,13 +210,16 @@ func renderCurrentTestOutput(w io.Writer, node string, chain []string, ipInfo *m
 		if _, err := fmt.Fprintf(tw, "ACTION\t%s\n", actionCurrent); err != nil {
 			return err
 		}
+		if _, err := fmt.Fprintf(tw, "SELECTION_GROUP\t%s\n", group); err != nil {
+			return err
+		}
 		if _, err := fmt.Fprintf(tw, "NODE\t%s\n", node); err != nil {
 			return err
 		}
 		if _, err := fmt.Fprintf(tw, "CHAIN\t%s\n", strings.Join(chain, " -> ")); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(tw, "IP\t%s\n", ipInfo.IP); err != nil {
+		if _, err := fmt.Fprintf(tw, "IP\t%s\nIP_SCOPE\tmixed_port\n", ipInfo.IP); err != nil {
 			return err
 		}
 		if _, err := fmt.Fprintf(tw, "COUNTRY\t%s (%s)\n", ipInfo.Country, ipInfo.CountryCode); err != nil {
@@ -228,13 +237,16 @@ func renderCurrentTestOutput(w io.Writer, node string, chain []string, ipInfo *m
 		return tw.Flush()
 	case outputFormatPlain:
 		const contentWidth = 50
-		labels := []string{i18n.T("cli.test.label_node"), i18n.T("cli.test.label_chain"), i18n.T("cli.test.label_ip"), i18n.T("cli.test.label_country"), i18n.T("cli.test.label_city"), i18n.T("cli.test.label_asn"), i18n.T("cli.test.label_org")}
+		labels := []string{i18n.T("cli.test.label_selection_group"), i18n.T("cli.test.label_node"), i18n.T("cli.test.label_chain"), i18n.T("cli.test.label_ip"), i18n.T("cli.test.label_country"), i18n.T("cli.test.label_city"), i18n.T("cli.test.label_asn"), i18n.T("cli.test.label_org")}
 		labelWidth := maxDisplayWidth(labels)
 		if labelWidth < 8 {
 			labelWidth = 8
 		}
 
 		if _, err := fmt.Fprintln(w, "┌"+strings.Repeat("─", contentWidth+2)+"┐"); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(w, boxLine(i18n.T("cli.test.label_selection_group"), group, labelWidth, contentWidth)); err != nil {
 			return err
 		}
 		if _, err := fmt.Fprintln(w, boxLine(i18n.T("cli.test.label_node"), node, labelWidth, contentWidth)); err != nil {
@@ -263,7 +275,7 @@ func renderCurrentTestOutput(w io.Writer, node string, chain []string, ipInfo *m
 		}
 		return nil
 	default:
-		return fmt.Errorf(i18n.T("cli.test.unsupported_format"), format)
+		return fmt.Errorf("%s", i18n.Tf("cli.test.unsupported_format", format))
 	}
 }
 
@@ -296,7 +308,7 @@ func renderNodeTestOutput(w io.Writer, node string, delay int, format outputForm
 		}
 		return nil
 	default:
-		return fmt.Errorf(i18n.T("cli.test.unsupported_format"), format)
+		return fmt.Errorf("%s", i18n.Tf("cli.test.unsupported_format", format))
 	}
 }
 
@@ -329,7 +341,7 @@ func renderGroupTestOutput(w io.Writer, group string, format outputFormat) error
 		}
 		return nil
 	default:
-		return fmt.Errorf(i18n.T("cli.test.unsupported_format"), format)
+		return fmt.Errorf("%s", i18n.Tf("cli.test.unsupported_format", format))
 	}
 }
 

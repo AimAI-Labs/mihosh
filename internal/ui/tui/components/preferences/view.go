@@ -169,7 +169,7 @@ func buildSettingsLayoutBase(state PageState, width int) (parts []string, descRo
 			listContent = "\n  " + i18n.T("settings.mihomo.loading") + "\n"
 			settingsPanel = common.RenderTokyoPanel(i18n.T("settings.panel_title"), listContent, width)
 		} else if state.MihomoLoadErr != nil && state.MihomoConfig == nil {
-			listContent = "\n  " + fmt.Sprintf(i18n.T("settings.mihomo.load_error"), state.MihomoLoadErr) + "\n"
+			listContent = "\n  " + i18n.Tf("settings.mihomo.load_error", state.MihomoLoadErr) + "\n"
 			settingsPanel = common.RenderTokyoPanel(i18n.T("settings.panel_title"), listContent, width)
 		} else if state.MihomoFromFile && state.MihomoLoadErr != nil {
 			warningText = "⚠ " + i18n.T("settings.mihomo.offline_warning")

@@ -139,6 +139,9 @@ func TestRenderCurrentTestOutputTable(t *testing.T) {
 	assert.Contains(t, output, "VALUE")
 	assert.Contains(t, output, "NODE")
 	assert.Contains(t, output, "HK")
+	assert.Contains(t, output, "SELECTION_GROUP")
+	assert.Contains(t, output, "IP_SCOPE")
+	assert.Contains(t, output, "mixed_port")
 }
 
 func TestResolveCurrentSelectedNode(t *testing.T) {

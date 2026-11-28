@@ -24,14 +24,14 @@ func newSelectCommand() *cobra.Command {
 			}
 			cfg, err := loadConfigOrDefault()
 			if err != nil {
-				return wrapConfigError(fmt.Errorf(i18n.T("cli.select.err_load_config")+": %w", err))
+				return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.select.err_load_config"), err))
 			}
 
 			client := loadClient(cfg)
 			proxySvc := service.NewProxyService(client, cfg.TestURL, cfg.Timeout)
 
 			if err := proxySvc.SelectProxy(args[0], args[1]); err != nil {
-				return wrapNetworkError(fmt.Errorf(i18n.T("cli.select.err_select")+": %w", err))
+				return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.select.err_select"), err))
 			}
 
 			return writeFieldResult(cmd.OutOrStdout(), format, i18n.Tf("cli.select.success", args[0], args[1]),

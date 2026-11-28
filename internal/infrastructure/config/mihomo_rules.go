@@ -36,7 +36,7 @@ func InsertRule(configPath, rule string, index int) error {
 
 	data, err := os.ReadFile(configPath)
 	if err != nil {
-		return fmt.Errorf(i18n.T("config.rules.err_read_config"), err)
+		return fmt.Errorf("%s: %w", i18n.T("config.rules.err_read_config"), err)
 	}
 
 	var doc yaml.Node
@@ -49,7 +49,7 @@ func InsertRule(configPath, rule string, index int) error {
 			},
 		}
 	} else if err := yaml.Unmarshal(data, &doc); err != nil {
-		return fmt.Errorf(i18n.T("config.rules.err_parse_config"), err)
+		return fmt.Errorf("%s: %w", i18n.T("config.rules.err_parse_config"), err)
 	}
 
 	root := mappingRoot(&doc)
@@ -75,7 +75,7 @@ func InsertRule(configPath, rule string, index int) error {
 
 	out, err := marshalYAML(&doc)
 	if err != nil {
-		return fmt.Errorf(i18n.T("config.rules.err_serialize"), err)
+		return fmt.Errorf("%s: %w", i18n.T("config.rules.err_serialize"), err)
 	}
 
 	return atomicWriteFile(configPath, out, 0644)
@@ -99,7 +99,7 @@ func DeleteRule(configPath, ruleType, payload, proxy string, noResolve bool) err
 	defer release()
 	data, err := os.ReadFile(configPath)
 	if err != nil {
-		return fmt.Errorf(i18n.T("config.rules.err_read_config"), err)
+		return fmt.Errorf("%s: %w", i18n.T("config.rules.err_read_config"), err)
 	}
 	if len(bytesTrimSpace(data)) == 0 {
 		return errRuleNotFound
@@ -107,7 +107,7 @@ func DeleteRule(configPath, ruleType, payload, proxy string, noResolve bool) err
 
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return fmt.Errorf(i18n.T("config.rules.err_parse_config"), err)
+		return fmt.Errorf("%s: %w", i18n.T("config.rules.err_parse_config"), err)
 	}
 	root := mappingRoot(&doc)
 	if root == nil {
@@ -144,7 +144,7 @@ func DeleteRule(configPath, ruleType, payload, proxy string, noResolve bool) err
 
 	out, err := marshalYAML(&doc)
 	if err != nil {
-		return fmt.Errorf(i18n.T("config.rules.err_serialize"), err)
+		return fmt.Errorf("%s: %w", i18n.T("config.rules.err_serialize"), err)
 	}
 	return atomicWriteFile(configPath, out, 0644)
 }
@@ -170,7 +170,7 @@ func ReplaceRule(configPath, oldType, oldPayload, oldProxy string, oldNoResolve 
 
 	data, err := os.ReadFile(configPath)
 	if err != nil {
-		return fmt.Errorf(i18n.T("config.rules.err_read_config"), err)
+		return fmt.Errorf("%s: %w", i18n.T("config.rules.err_read_config"), err)
 	}
 	if len(bytesTrimSpace(data)) == 0 {
 		return errRuleNotFound
@@ -178,7 +178,7 @@ func ReplaceRule(configPath, oldType, oldPayload, oldProxy string, oldNoResolve 
 
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return fmt.Errorf(i18n.T("config.rules.err_parse_config"), err)
+		return fmt.Errorf("%s: %w", i18n.T("config.rules.err_parse_config"), err)
 	}
 	root := mappingRoot(&doc)
 	if root == nil {
@@ -234,7 +234,7 @@ func ReplaceRule(configPath, oldType, oldPayload, oldProxy string, oldNoResolve 
 
 	out, err := marshalYAML(&doc)
 	if err != nil {
-		return fmt.Errorf(i18n.T("config.rules.err_serialize"), err)
+		return fmt.Errorf("%s: %w", i18n.T("config.rules.err_serialize"), err)
 	}
 	return atomicWriteFile(configPath, out, 0644)
 }
@@ -257,7 +257,7 @@ func canonicalRuleLine(ruleType, payload, proxy string, noResolve bool) string {
 func CountRules(configPath string) (int, error) {
 	data, err := os.ReadFile(configPath)
 	if err != nil {
-		return 0, fmt.Errorf(i18n.T("config.rules.err_read_config"), err)
+		return 0, fmt.Errorf("%s: %w", i18n.T("config.rules.err_read_config"), err)
 	}
 	if len(bytesTrimSpace(data)) == 0 {
 		return 0, nil
@@ -265,7 +265,7 @@ func CountRules(configPath string) (int, error) {
 
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return 0, fmt.Errorf(i18n.T("config.rules.err_parse_config"), err)
+		return 0, fmt.Errorf("%s: %w", i18n.T("config.rules.err_parse_config"), err)
 	}
 	root := mappingRoot(&doc)
 	if root == nil {

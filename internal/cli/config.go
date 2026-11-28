@@ -38,14 +38,14 @@ var configShowCmd = &cobra.Command{
 
 		cfg, err := loadConfigOrDefault()
 		if err != nil {
-			return wrapConfigError(fmt.Errorf(i18n.T("cli.config.show.err_load")+": %w", err))
+			return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.config.show.err_load"), err))
 		}
 
 		configDir, _ := config.GetConfigDir()
 		configPath := filepath.Join(configDir, "config.yaml")
 
 		if err := renderConfigShow(os.Stdout, cfg, configPath, format); err != nil {
-			return fmt.Errorf(i18n.T("cli.config.show.err_render")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.config.show.err_render"), err)
 		}
 		return nil
 	},
@@ -68,10 +68,10 @@ func newConfigSetCommand() *cobra.Command {
 
 			configSvc := service.NewConfigService()
 			if err := configSvc.SetConfigValue(key, value); err != nil {
-				if isConfigSetValidationError(err) {
-					return wrapParameterError(fmt.Errorf(i18n.T("cli.config.set.err_set")+": %w", err))
+				if errors.Is(err, service.ErrInvalidConfigValue) {
+					return wrapParameterError(fmt.Errorf("%s: %w", i18n.T("cli.config.set.err_set"), err))
 				}
-				return wrapConfigError(fmt.Errorf(i18n.T("cli.config.set.err_set")+": %w", err))
+				return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.config.set.err_set"), err))
 			}
 
 			return writeFieldResult(cmd.OutOrStdout(), format, i18n.Tf("cli.config.set.success", key, value),
@@ -92,10 +92,13 @@ var configEditCmd = &cobra.Command{
 		p := tea.NewProgram(initialSelectorModel())
 		m, err := p.Run()
 		if err != nil {
-			return fmt.Errorf(i18n.T("cli.config.edit.err_selector")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.config.edit.err_selector"), err)
 		}
 
-		sel := m.(selectorModel)
+		sel, ok := m.(selectorModel)
+		if !ok {
+			return fmt.Errorf("%s", i18n.T("cli.config.edit.err_selector"))
+		}
 		switch sel.choice {
 		case choiceMihosh:
 			return runMihoshConfigEdit()
@@ -110,7 +113,7 @@ var configEditCmd = &cobra.Command{
 func runMihoshConfigEdit() error {
 	configDir, err := config.GetConfigDir()
 	if err != nil {
-		return wrapConfigError(fmt.Errorf(i18n.T("cli.config.edit.err_get_dir")+": %w", err))
+		return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.config.edit.err_get_dir"), err))
 	}
 
 	// 按优先级查找配置文件
@@ -128,7 +131,7 @@ func runMihoshConfigEdit() error {
 	if configPath == "" {
 		configPath = filepath.Join(configDir, "config.yaml")
 		if _, err := os.Stat(configPath); os.IsNotExist(err) {
-			return wrapConfigError(fmt.Errorf(i18n.T("cli.config.edit.err_not_found"), configPath))
+			return wrapConfigError(fmt.Errorf("%s", i18n.Tf("cli.config.edit.err_not_found", configPath)))
 		}
 	}
 
@@ -144,9 +147,12 @@ func runMihomoConfigEdit() error {
 		return wrapConfigError(err)
 	}
 
+	if err := checkConfigFileSize(path); err != nil {
+		return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.config.edit.err_stat_config"), err))
+	}
 	before, err := os.ReadFile(path)
 	if err != nil {
-		return wrapConfigError(fmt.Errorf(i18n.T("cli.config.edit.err_stat_config")+": %w", err))
+		return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.config.edit.err_stat_config"), err))
 	}
 
 	if err := editConfigFileWithEditor(path, configEditEditor); err != nil {
@@ -208,7 +214,7 @@ func checkConfigFileSize(path string) error {
 		return err
 	}
 	if info.Size() > 1024*1024 {
-		return fmt.Errorf(i18n.T("cli.config.edit.err_file_too_large"), info.Size())
+		return fmt.Errorf("%s", i18n.Tf("cli.config.edit.err_file_too_large", info.Size()))
 	}
 	return nil
 }
@@ -255,7 +261,7 @@ func validateConfigFile(path string) error {
 		v.SetConfigType("toml")
 		return v.ReadInConfig()
 	default:
-		return fmt.Errorf(i18n.T("cli.config.edit.unsupported_format"), ext)
+		return fmt.Errorf("%s", i18n.Tf("cli.config.edit.unsupported_format", ext))
 	}
 }
 
@@ -270,7 +276,7 @@ func resolveMihomoConfigTarget(input string) (string, error) {
 	path := filepath.Clean(strings.TrimSpace(input))
 	info, err := os.Stat(path)
 	if err != nil {
-		return "", fmt.Errorf(i18n.T("cli.config.edit.err_path_not_found"), path)
+		return "", fmt.Errorf("%s", i18n.Tf("cli.config.edit.err_path_not_found", path))
 	}
 
 	if info.IsDir() {
@@ -280,12 +286,12 @@ func resolveMihomoConfigTarget(input string) (string, error) {
 				return configPath, nil
 			}
 		}
-		return "", fmt.Errorf(i18n.T("cli.config.edit.err_no_default"), path)
+		return "", fmt.Errorf("%s", i18n.Tf("cli.config.edit.err_no_default", path))
 	}
 
 	ext := strings.ToLower(filepath.Ext(path))
 	if ext != ".yaml" && ext != ".yml" {
-		return "", fmt.Errorf(i18n.T("cli.config.edit.unsupported_mihomo"), ext)
+		return "", fmt.Errorf("%s", i18n.Tf("cli.config.edit.unsupported_mihomo", ext))
 	}
 
 	return path, nil
@@ -308,7 +314,7 @@ func editConfigFileWithEditor(path, preferredEditor string) error {
 		return fmt.Errorf("%w: %s: %w", errEditorLaunch, i18n.T("cli.config.edit.err_launch_editor"), err)
 	}
 	if err := validateConfigFile(path); err != nil {
-		return fmt.Errorf(i18n.T("cli.config.edit.err_syntax")+": %w", err)
+		return fmt.Errorf("%s: %w", i18n.T("cli.config.edit.err_syntax"), err)
 	}
 
 	successStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("42")).Bold(true)
@@ -332,17 +338,6 @@ func wrapGeneralError(err error) error {
 		return nil
 	}
 	return &commandError{kind: commandErrorGeneral, err: err}
-}
-
-func isConfigSetValidationError(err error) bool {
-	if errors.Is(err, service.ErrInvalidConfigValue) {
-		return true
-	}
-	msg := strings.TrimSpace(err.Error())
-	return strings.Contains(msg, "未知的配置项:") ||
-		strings.Contains(msg, "timeout 必须是数字:") ||
-		strings.Contains(msg, "auto_refresh_interval 必须是数字:") ||
-		strings.Contains(msg, "auto_refresh_interval 不能小于 0")
 }
 
 func renderConfigShow(w io.Writer, cfg *config.Config, configPath string, format outputFormat) error {
@@ -441,7 +436,7 @@ func renderConfigShow(w io.Writer, cfg *config.Config, configPath string, format
 		}
 		return nil
 	default:
-		return fmt.Errorf(i18n.T("cli.config.show.unsupported_format"), format)
+		return fmt.Errorf("%s", i18n.Tf("cli.config.show.unsupported_format", format))
 	}
 }
 

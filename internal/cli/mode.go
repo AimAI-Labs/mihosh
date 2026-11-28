@@ -23,7 +23,7 @@ func newModeCommand() *cobra.Command {
 			}
 			cfg, err := loadConfigOrDefault()
 			if err != nil {
-				return wrapConfigError(fmt.Errorf(i18n.T("cli.mode.err_load_config")+": %w", err))
+				return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.mode.err_load_config"), err))
 			}
 
 			client := loadClient(cfg)
@@ -32,7 +32,7 @@ func newModeCommand() *cobra.Command {
 				// Get configs
 				configs, err := client.GetConfigs()
 				if err != nil {
-					return wrapNetworkError(fmt.Errorf(i18n.T("cli.mode.err_get")+": %w", err))
+					return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.mode.err_get"), err))
 				}
 				return writeFieldResult(cmd.OutOrStdout(), format, i18n.Tf("cli.mode.current", configs.Mode),
 					outputField{"mode", configs.Mode})
@@ -41,12 +41,12 @@ func newModeCommand() *cobra.Command {
 			// Set mode
 			mode := strings.ToLower(args[0])
 			if mode != "rule" && mode != "global" && mode != "direct" {
-				return wrapParameterError(fmt.Errorf(i18n.T("cli.mode.err_unknown"), mode))
+				return wrapParameterError(fmt.Errorf("%s", i18n.Tf("cli.mode.err_unknown", mode)))
 			}
 
 			err = client.UpdateConfig(model.UpdateConfigRequest{Mode: mode})
 			if err != nil {
-				return wrapNetworkError(fmt.Errorf(i18n.T("cli.mode.err_set")+": %w", err))
+				return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.mode.err_set"), err))
 			}
 
 			return writeFieldResult(cmd.OutOrStdout(), format, i18n.Tf("cli.mode.switched", mode),

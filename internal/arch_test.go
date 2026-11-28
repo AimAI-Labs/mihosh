@@ -1,6 +1,7 @@
 package internal_test
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -10,6 +11,45 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestTranslatedStringsAreNotFmtFormats(t *testing.T) {
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok || len(call.Args) == 0 || !selectorNamed(call.Fun, "fmt", "Errorf", "Sprintf") {
+				return true
+			}
+			ast.Inspect(call.Args[0], func(format ast.Node) bool {
+				if tr, ok := format.(*ast.CallExpr); ok && selectorNamed(tr.Fun, "i18n", "T", "Tf") {
+					t.Errorf("%s uses localized text as a fmt format", fset.Position(call.Pos()))
+				}
+				return true
+			})
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func selectorNamed(expr ast.Expr, packageName, first, second string) bool {
+	selector, ok := expr.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := selector.X.(*ast.Ident)
+	return ok && pkg.Name == packageName && (selector.Sel.Name == first || selector.Sel.Name == second)
+}
 
 const modulePrefix = "github.com/AimAI-Labs/mihosh/"
 

@@ -28,7 +28,7 @@ var listCmd = &cobra.Command{
 
 		cfg, err := loadConfigOrDefault()
 		if err != nil {
-			return wrapConfigError(fmt.Errorf(i18n.T("cli.list.err_load_config")+": %w", err))
+			return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.list.err_load_config"), err))
 		}
 
 		client := loadClient(cfg)
@@ -36,12 +36,12 @@ var listCmd = &cobra.Command{
 
 		proxiesMap, err := proxySvc.GetProxies()
 		if err != nil {
-			return wrapNetworkError(fmt.Errorf(i18n.T("cli.list.err_get_groups")+": %w", err))
+			return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.list.err_get_groups"), err))
 		}
 		groups, orderedNames := model.ProxySnapshot(proxiesMap).Groups()
 
 		if err := renderGroupList(os.Stdout, groups, orderedNames, proxiesMap, format); err != nil {
-			return fmt.Errorf(i18n.T("cli.list.err_render")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.list.err_render"), err)
 		}
 		return nil
 	},
@@ -61,7 +61,7 @@ func renderGroupList(w io.Writer, groups map[string]model.Group, orderedNames []
 		renderGroupListPlain(w, groups, orderedNames, proxiesMap)
 		return nil
 	default:
-		return fmt.Errorf(i18n.T("cli.list.unsupported_format"), format)
+		return fmt.Errorf("%s", i18n.Tf("cli.list.unsupported_format", format))
 	}
 }
 

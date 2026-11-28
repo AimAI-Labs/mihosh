@@ -47,7 +47,7 @@ var rootCmd = &cobra.Command{
 			m.Close()
 		}
 		if err != nil {
-			return fmt.Errorf(i18n.T("cli.root.err_start")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.root.err_start"), err)
 		}
 		return nil
 	},

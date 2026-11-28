@@ -130,7 +130,7 @@ func fetchRemoteContext(ctx context.Context, source SubSource, opts DownloadOpti
 			}
 			parsedProxy, err := url.Parse(proxyRaw)
 			if err != nil {
-				return nil, nil, fmt.Errorf(i18n.T("profile.fetcher.err_build_req"), errors.New(i18n.T("profile.fetcher.err_invalid_address")))
+				return nil, nil, fmt.Errorf("%s: %w", i18n.T("profile.fetcher.err_build_req"), errors.New(i18n.T("profile.fetcher.err_invalid_address")))
 			}
 			transport.Proxy = http.ProxyURL(parsedProxy)
 		} else {
@@ -147,7 +147,7 @@ func fetchRemoteContext(ctx context.Context, source SubSource, opts DownloadOpti
 	client := &http.Client{Timeout: fetchTimeout, Transport: transport}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, subURL, nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf(i18n.T("profile.fetcher.err_build_req"), errors.New(i18n.T("profile.fetcher.err_invalid_address")))
+		return nil, nil, fmt.Errorf("%s: %w", i18n.T("profile.fetcher.err_build_req"), errors.New(i18n.T("profile.fetcher.err_invalid_address")))
 	}
 	ua := strings.TrimSpace(source.UserAgent)
 	if ua == "" {
@@ -157,12 +157,12 @@ func fetchRemoteContext(ctx context.Context, source SubSource, opts DownloadOpti
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, nil, fmt.Errorf(i18n.T("profile.fetcher.err_fetch"), subscriptionTransportError(err))
+		return nil, nil, fmt.Errorf("%s: %w", i18n.T("profile.fetcher.err_fetch"), subscriptionTransportError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, nil, fmt.Errorf(i18n.T("profile.fetcher.err_status_code"), resp.StatusCode)
+		return nil, nil, fmt.Errorf("%s", i18n.Tf("profile.fetcher.err_status_code", resp.StatusCode))
 	}
 
 	if resp.ContentLength > MaxRemoteSubscriptionBytes {
@@ -170,7 +170,7 @@ func fetchRemoteContext(ctx context.Context, source SubSource, opts DownloadOpti
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxRemoteSubscriptionBytes+1))
 	if err != nil {
-		return nil, nil, fmt.Errorf(i18n.T("profile.fetcher.err_read_resp"), subscriptionTransportError(err))
+		return nil, nil, fmt.Errorf("%s: %w", i18n.T("profile.fetcher.err_read_resp"), subscriptionTransportError(err))
 	}
 	if len(body) > MaxRemoteSubscriptionBytes {
 		return nil, nil, fmt.Errorf("%s", i18n.Tf("profile.fetcher.err_size_limit", MaxRemoteSubscriptionBytes>>20))
@@ -244,7 +244,7 @@ func fetchLocal(path string) ([]byte, error) {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf(i18n.T("profile.fetcher.err_read_local"), err)
+		return nil, fmt.Errorf("%s: %w", i18n.T("profile.fetcher.err_read_local"), err)
 	}
 	return data, nil
 }

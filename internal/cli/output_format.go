@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -12,6 +11,11 @@ import (
 )
 
 type outputFormat string
+type invalidOutputFormat string
+
+func (e invalidOutputFormat) Error() string {
+	return i18n.Tf("cli.output.unsupported_format", string(e))
+}
 
 const (
 	outputFormatJSON  outputFormat = "json"
@@ -28,7 +32,7 @@ func parseOutputFormat(raw string) (outputFormat, error) {
 	case outputFormatPlain:
 		return outputFormatPlain, nil
 	default:
-		return "", errors.New(i18n.Tf("cli.output.unsupported_format", raw))
+		return "", invalidOutputFormat(raw)
 	}
 }
 

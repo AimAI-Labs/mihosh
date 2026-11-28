@@ -82,13 +82,13 @@ func newServiceActionCommand(action, short string, sudo bool, opts *serviceOptio
 			unit := normalizeSystemdUnit(opts.unit)
 			if sudo {
 				if err := runSystemCommandFn("sudo", "systemctl", action, unit); err != nil {
-					return wrapGeneralError(fmt.Errorf(i18n.Tf("cli.service.err_systemctl", action)+": %w", err))
+					return wrapGeneralError(fmt.Errorf("%s: %w", i18n.Tf("cli.service.err_systemctl", action), err))
 				}
 				return nil
 			}
 
 			if err := runSystemCommandFn("systemctl", action, unit, "--no-pager"); err != nil {
-				return wrapGeneralError(fmt.Errorf(i18n.T("cli.service.err_systemctl_status")+": %w", err))
+				return wrapGeneralError(fmt.Errorf("%s: %w", i18n.T("cli.service.err_systemctl_status"), err))
 			}
 			return nil
 		},
@@ -126,7 +126,7 @@ func newServiceLogsCommand(opts *serviceOptions) *cobra.Command {
 			}
 
 			if err := runSystemCommandFn("journalctl", journalArgs...); err != nil {
-				return wrapGeneralError(fmt.Errorf(i18n.T("cli.service.err_journalctl")+": %w", err))
+				return wrapGeneralError(fmt.Errorf("%s: %w", i18n.T("cli.service.err_journalctl"), err))
 			}
 			return nil
 		},

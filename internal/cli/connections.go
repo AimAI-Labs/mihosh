@@ -28,7 +28,7 @@ var connectionsCmd = &cobra.Command{
 
 		cfg, err := loadConfigOrDefault()
 		if err != nil {
-			return wrapConfigError(fmt.Errorf(i18n.T("cli.connections.err_load_config")+": %w", err))
+			return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.connections.err_load_config"), err))
 		}
 
 		client := loadClient(cfg)
@@ -36,11 +36,11 @@ var connectionsCmd = &cobra.Command{
 
 		conns, err := connSvc.GetConnections()
 		if err != nil {
-			return wrapNetworkError(fmt.Errorf(i18n.T("cli.connections.err_get_conns")+": %w", err))
+			return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.connections.err_get_conns"), err))
 		}
 
 		if err := renderConnections(os.Stdout, *conns, format); err != nil {
-			return fmt.Errorf(i18n.T("cli.connections.err_render")+": %w", err)
+			return fmt.Errorf("%s: %w", i18n.T("cli.connections.err_render"), err)
 		}
 		return nil
 	},
@@ -60,7 +60,7 @@ func renderConnections(w io.Writer, conns model.ConnectionsResponse, format outp
 		renderConnectionsPlain(w, conns)
 		return nil
 	default:
-		return fmt.Errorf(i18n.T("cli.connections.unsupported_format"), format)
+		return fmt.Errorf("%s", i18n.Tf("cli.connections.unsupported_format", format))
 	}
 }
 
