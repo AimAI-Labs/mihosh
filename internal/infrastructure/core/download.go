@@ -247,6 +247,9 @@ func (f *Fetcher) request(ctx context.Context, raw string, metadata bool, consum
 	defer cancel()
 	var failures []string
 	attemptedGateways := map[string]bool{}
+	allLimited := true
+	var nextRoute Route
+	var retryAt time.Time
 	for _, route := range routes {
 		if route.Gateway != "" && attemptedGateways[route.Gateway] {
 			continue
@@ -254,111 +257,145 @@ func (f *Fetcher) request(ctx context.Context, raw string, metadata bool, consum
 		if err := ctx.Err(); err != nil {
 			return Route{}, err
 		}
-		if f.Notify != nil {
-			f.Notify(Progress{Route: route.Name, Total: -1})
+		result := f.requestRoute(ctx, raw, metadata, route, consume)
+		if result.gateway != "" {
+			attemptedGateways[result.gateway] = true
 		}
-		target := raw
-		if route.Gateway != "" {
-			target = route.Gateway + raw
-		}
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-		req.Header.Set("User-Agent", "mihosh-core-installer")
-		req.Header.Set("Accept", "application/octet-stream")
-		if metadata {
-			req.Header.Set("Accept", "application/vnd.github+json")
-		}
-		client := f.client(route, metadata)
-		routeCtx := ctx
-		routeCancel := func() {}
-		if client.Timeout > 0 {
-			routeCtx, routeCancel = context.WithTimeout(ctx, client.Timeout)
-		}
-		attemptCtx, attemptCancel := context.WithCancel(routeCtx)
-		req = req.WithContext(attemptCtx)
-		resp, requestErr := client.Do(req)
-		// One retry shares this route's deadline; it cannot consume the time reserved
-		// for later proxy/gateway stages. Only idempotent public GETs are issued here.
-		retry := requestErr != nil
-		if resp != nil {
-			status := resp.StatusCode
-			retry = requestErr == nil && (status == 408 || status == 429 || status >= 500 || (status == 403 && (route.Gateway != "" || resp.Header.Get("X-RateLimit-Remaining") == "0")))
-		}
-		if retry && routeCtx.Err() == nil {
-			wait := time.Second
-			if resp != nil {
-				wait = max(wait, retryDelay(resp.Header.Get("Retry-After")))
-				_ = resp.Body.Close()
-				resp = nil
-			}
-			attemptCancel()
-			timer := time.NewTimer(wait)
-			select {
-			case <-routeCtx.Done():
-				timer.Stop()
-			case <-timer.C:
-				attemptCtx, attemptCancel = context.WithCancel(routeCtx)
-				resp, requestErr = client.Do(req.Clone(attemptCtx))
-			}
-		}
-		if routeCtx.Err() != nil {
-			requestErr = routeCtx.Err()
-		}
-		fatal := false
-		detail := "network request failed" // Transport errors can contain proxy credentials or signed URLs.
-		if requestErr == nil {
-			if route.Gateway != "" && resp.Request != nil {
-				final := resp.Request.URL
-				attemptedGateways[final.Scheme+"://"+final.Host+"/"] = true
-			}
-			if resp.StatusCode == http.StatusOK {
-				requestErr = consume(resp, route, attemptCancel)
-				if requestErr != nil {
-					detail = requestErr.Error()
-				}
-			} else {
-				detail = fmt.Sprintf("HTTP %d", resp.StatusCode)
-				requestErr = errors.New(detail)
-				fatal = route.Trusted() && (resp.StatusCode == 404 || resp.StatusCode == 401 || resp.StatusCode == 400 || resp.StatusCode == 422)
-				if resp.StatusCode == 429 || resp.StatusCode == 403 && resp.Header.Get("X-RateLimit-Remaining") == "0" {
-					// Do not immediately issue the same upstream request through another route.
-					wait := retryDelay(resp.Header.Get("Retry-After"))
-					if wait > 0 {
-						_ = resp.Body.Close()
-						resp = nil
-						timer := time.NewTimer(wait)
-						select {
-						case <-routeCtx.Done():
-							timer.Stop()
-							if ctx.Err() != nil {
-								attemptCancel()
-								routeCancel()
-								client.CloseIdleConnections()
-								return Route{}, ctx.Err()
-							}
-						case <-timer.C:
-						}
-					}
-				}
-			}
-		}
-		if resp != nil {
-			_ = resp.Body.Close()
-		}
-		attemptCancel()
-		client.CloseIdleConnections()
-		routeCancel()
-		if requestErr == nil {
+		if result.err == nil {
 			return route, nil
 		}
 		if err := ctx.Err(); err != nil {
 			return Route{}, err
 		}
-		failures = append(failures, route.Name+": "+detail)
-		if fatal {
+		failures = append(failures, route.Name+": "+result.detail)
+		allLimited = allLimited && !result.retryAt.IsZero()
+		if !result.retryAt.IsZero() && (retryAt.IsZero() || result.retryAt.Before(retryAt)) {
+			retryAt, nextRoute = result.retryAt, route
+		}
+		if result.fatal {
 			break
 		}
 	}
+	if allLimited && !retryAt.IsZero() {
+		if err := waitDownloadRetry(ctx, time.Until(retryAt)); err != nil {
+			return Route{}, err
+		}
+		result := f.requestRoute(ctx, raw, metadata, nextRoute, consume)
+		if result.err == nil {
+			return nextRoute, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return Route{}, err
+		}
+		failures = append(failures, nextRoute.Name+": "+result.detail)
+	}
 	return Route{}, errors.New(strings.Join(failures, "; "))
+}
+
+type routeResponse struct {
+	err     error
+	detail  string
+	gateway string
+	retryAt time.Time
+	fatal   bool
+}
+
+func (f *Fetcher) requestRoute(ctx context.Context, raw string, metadata bool, route Route, consume func(*http.Response, Route, context.CancelFunc) error) routeResponse {
+	if f.Notify != nil {
+		f.Notify(Progress{Route: route.Name, Total: -1})
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, route.Gateway+raw, nil)
+	if err != nil {
+		return routeResponse{err: err, detail: "invalid download route"}
+	}
+	req.Header.Set("User-Agent", "mihosh-core-installer")
+	req.Header.Set("Accept", "application/octet-stream")
+	if metadata {
+		req.Header.Set("Accept", "application/vnd.github+json")
+	}
+	client := f.client(route, metadata)
+	defer client.CloseIdleConnections()
+	if client.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, client.Timeout)
+		defer cancel()
+	}
+
+	attemptCtx, cancelAttempt := context.WithCancel(ctx)
+	defer cancelAttempt()
+	resp, err := client.Do(req.Clone(attemptCtx))
+	retry := err != nil
+	if resp != nil && err == nil {
+		retry = !downloadRateLimited(resp) && (resp.StatusCode == 408 || resp.StatusCode >= 500 ||
+			resp.StatusCode == 403 && route.Gateway != "")
+	}
+	if retry && ctx.Err() == nil {
+		wait := time.Second
+		if resp != nil {
+			wait = max(wait, retryDelay(resp.Header.Get("Retry-After")))
+			_ = resp.Body.Close()
+			resp = nil
+		}
+		cancelAttempt()
+		if err = waitDownloadRetry(ctx, wait); err == nil {
+			retryCtx, cancelRetry := context.WithCancel(ctx)
+			defer cancelRetry()
+			cancelAttempt = cancelRetry
+			resp, err = client.Do(req.Clone(retryCtx))
+		}
+	}
+	if resp != nil {
+		defer resp.Body.Close()
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		err = ctxErr
+	}
+	if err != nil {
+		// Transport errors can include proxy credentials or signed URLs.
+		return routeResponse{err: err, detail: "network request failed"}
+	}
+	result := routeResponse{}
+	if route.Gateway != "" && resp.Request != nil {
+		uri := resp.Request.URL
+		result.gateway = uri.Scheme + "://" + uri.Host + "/"
+	}
+	if resp.StatusCode == http.StatusOK {
+		result.err = consume(resp, route, cancelAttempt)
+		if result.err != nil {
+			result.detail = result.err.Error()
+		}
+		return result
+	}
+
+	result.detail = fmt.Sprintf("HTTP %d", resp.StatusCode)
+	result.err = errors.New(result.detail)
+	result.fatal = route.Trusted() && (resp.StatusCode == 404 || resp.StatusCode == 401 ||
+		resp.StatusCode == 400 || resp.StatusCode == 422)
+	if downloadRateLimited(resp) {
+		wait := max(time.Second, retryDelay(resp.Header.Get("Retry-After")))
+		result.retryAt = time.Now().Add(wait)
+	}
+	return result
+}
+
+func downloadRateLimited(resp *http.Response) bool {
+	return resp.StatusCode == 429 || resp.StatusCode == 403 &&
+		(resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "") ||
+		resp.StatusCode == 503 && resp.Header.Get("Retry-After") != ""
+}
+
+func waitDownloadRetry(ctx context.Context, delay time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func retryDelay(value string) time.Duration {

@@ -22,6 +22,59 @@ func (fn roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { ret
 
 const testAssetURL = "https://github.com/MetaCubeX/mihomo/releases/download/v1.2.3/test.gz"
 
+func TestDownloadRateLimitTriesOtherRoutesFirst(t *testing.T) {
+	f := NewFetcher()
+	f.envProxy = nil
+	var attempts []string
+	f.clientFor = func(route Route, _ bool) *http.Client {
+		return &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			attempts = append(attempts, route.Name)
+			response := &http.Response{Request: req, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("fixture"))}
+			if route.Trusted() {
+				response.StatusCode = http.StatusTooManyRequests
+				response.Header.Set("Retry-After", "600")
+			} else {
+				response.StatusCode = http.StatusOK
+			}
+			return response, nil
+		})}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	_, route, err := f.Metadata(ctx, testAssetURL, func([]byte) error { return nil })
+	if err != nil || route.Trusted() || len(attempts) != 2 || attempts[0] != "direct" {
+		t.Fatalf("expected immediate failover, got route %v, attempts %v, error %v", route, attempts, err)
+	}
+}
+
+func TestDownloadUsesEarliestRetryWhenAllRoutesAreLimited(t *testing.T) {
+	f := NewFetcher()
+	f.envProxy = nil
+	var attempts []string
+	f.clientFor = func(route Route, _ bool) *http.Client {
+		return &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			attempts = append(attempts, route.Name)
+			response := &http.Response{Request: req, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("fixture"))}
+			if len(attempts) == 3 {
+				response.StatusCode = http.StatusOK
+			} else {
+				response.StatusCode = http.StatusTooManyRequests
+				response.Header.Set("Retry-After", "1")
+				if route.Trusted() {
+					response.Header.Set("Retry-After", "600")
+				}
+			}
+			return response, nil
+		})}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	_, route, err := f.Metadata(ctx, testAssetURL, func([]byte) error { return nil })
+	if err != nil || route.Trusted() || len(attempts) != 3 || attempts[2] != attempts[1] {
+		t.Fatalf("expected fallback to the earlier retry time, got route %v, attempts %v, error %v", route, attempts, err)
+	}
+}
+
 func TestDefaultAcceleratorRoutes(t *testing.T) {
 	f := NewFetcher()
 	f.envProxy = nil
