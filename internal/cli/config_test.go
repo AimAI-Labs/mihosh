@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	configpkg "github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -294,6 +295,36 @@ func TestRunMihomoConfigEditUsesExternalEditorFlow(t *testing.T) {
 	err = runMihomoConfigEdit()
 	require.NoError(t, err)
 	assert.True(t, called)
+}
+
+func TestMihomoConfigEditReloadsChangedContentsAtSameMTime(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	var reloads atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reloads.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	cfg := configpkg.DefaultConfig
+	cfg.Core.Mode, cfg.Core.ExternalController = "external", server.URL
+	require.NoError(t, configpkg.Save(&cfg))
+
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("mixed-port: 7890\n"), 0600))
+	stamp := time.Unix(1_000_000, 0)
+	require.NoError(t, os.Chtimes(path, stamp, stamp))
+	originalPath, originalRunner := configEditPath, runEditorFn
+	t.Cleanup(func() { configEditPath, runEditorFn = originalPath, originalRunner })
+	configEditPath = path
+	runEditorFn = func(_, target string) error {
+		if err := os.WriteFile(target, []byte("mixed-port: 7891\n"), 0600); err != nil {
+			return err
+		}
+		return os.Chtimes(target, stamp, stamp)
+	}
+	require.NoError(t, runMihomoConfigEdit())
+	require.NoError(t, runMihomoConfigEdit())
+	require.EqualValues(t, 1, reloads.Load(), "reload only when content changes")
 }
 
 func TestConfigEditRunsEditorWithQuotedPathAndArguments(t *testing.T) {

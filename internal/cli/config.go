@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -143,23 +144,21 @@ func runMihomoConfigEdit() error {
 		return wrapConfigError(err)
 	}
 
-	// 记录编辑前的文件修改时间
-	beforeInfo, err := os.Stat(path)
+	before, err := os.ReadFile(path)
 	if err != nil {
 		return wrapConfigError(fmt.Errorf(i18n.T("cli.config.edit.err_stat_config")+": %w", err))
 	}
-	beforeModTime := beforeInfo.ModTime()
 
 	if err := editConfigFileWithEditor(path, configEditEditor); err != nil {
 		return classifyConfigEditError(err)
 	}
 
 	// 检测文件是否被修改
-	afterInfo, err := os.Stat(path)
+	after, err := os.ReadFile(path)
 	if err != nil {
 		return nil // 编辑成功但无法检测变更，跳过重载
 	}
-	if !afterInfo.ModTime().After(beforeModTime) {
+	if bytes.Equal(before, after) {
 		return nil // 文件未修改，无需重载
 	}
 
