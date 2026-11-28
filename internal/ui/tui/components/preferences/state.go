@@ -50,6 +50,7 @@ type State struct {
 
 	brandingFrame       int
 	brandingTickPending bool
+	brandingRipples     brandingRipples
 
 	activeTab         int // 0=Mihosh, 1=Mihomo
 	mihomoConfig      *model.MihomoConfig
@@ -216,12 +217,16 @@ func (s State) ToPageState(cfg *service.Config, sysLogs []model.LogEntry) PageSt
 		ThemeModal:      s.themeModal,
 		UninstallModal:  s.uninstallModal,
 		brandingFrame:   s.brandingFrame,
+		brandingRipples: s.brandingRipples,
 	}
 }
 
 // Update 处理设置页面按键，返回：(新状态, 更新后的s.Config, cmd)
 func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	switch msg := msg.(type) {
+	case messages.PageResizeMsg:
+		s.ClearBrandingRipples()
+		return s, nil
 	case messages.PageMouseScrollMsg:
 		if s.uninstallModal.Open {
 			return s, nil
@@ -381,6 +386,7 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 	}
 
 	if settingIdx < 0 || settingIdx >= len(s.activeKeys()) {
+		s.addBrandingRipple(pageX, pageY, pageWidth, pageHeight)
 		return s, nil
 	}
 

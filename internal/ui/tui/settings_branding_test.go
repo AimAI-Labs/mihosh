@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 )
@@ -33,4 +35,53 @@ func TestSettingsBrandingTicksOnlyOnSettingsPage(t *testing.T) {
 	m.currentPage = layout.PageSettings
 	require.NotNil(t, m.onPageChange())
 	require.Nil(t, m.settingsState.StartBranding(), "re-entry schedules a single tick")
+}
+
+func TestSettingsBrandingClickRipples(t *testing.T) {
+	i18n.Init()
+	m := Model{currentPage: layout.PageSettings, config: &config.Config{}, width: 100, height: 34}
+	m.onPageChange()
+	width, height := m.getPageSize()
+	const crest = "◦"
+	view := func(m Model) string { return ansi.Strip(m.renderPage(width, height)) }
+	click := func(m Model, x, y int) Model {
+		next, _ := m.Update(tea.MouseMsg{X: x, Y: pageTop + y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+		return next.(Model)
+	}
+
+	base := view(m)
+	row := 0
+	for y, line := range strings.Split(base, "\n") {
+		if strings.ContainsAny(line, "·∘") {
+			row = y
+			break
+		}
+	}
+	require.Positive(t, row, "the branding backdrop must be visible")
+	require.NotContains(t, view(click(m, 0, row)), crest, "the margin is outside the animation")
+	require.NotContains(t, view(click(m, 16, height-1)), crest, "the footer is outside the animation")
+
+	clicked := click(click(m, 16, row), 83, row)
+	line := strings.Split(view(clicked), "\n")[row]
+	require.Equal(t, crest, ansi.Cut(line, 16, 17))
+	require.Equal(t, crest, ansi.Cut(line, 83, 84))
+	require.Contains(t, view(clicked), "Mihomo ...")
+	require.Contains(t, clicked.renderPage(width, height), "\x1b]8;;https://github.com/MetaCubeX/mihomo\x1b\\")
+	next, _ := clicked.Update(messages.BrandingTickMsg{})
+	advanced := next.(Model)
+	line = strings.Split(view(advanced), "\n")[row]
+	require.Equal(t, crest, ansi.Cut(line, 18, 19), "the crest should expand from the click")
+	for range 20 {
+		next, _ = advanced.Update(messages.BrandingTickMsg{})
+		advanced = next.(Model)
+	}
+	require.False(t, strings.ContainsAny(view(advanced), "◦∙⠄"), "the ripple should fade away")
+
+	next, _ = clicked.Update(tea.WindowSizeMsg{Width: 100, Height: 35})
+	require.NotContains(t, view(next.(Model)), crest, "resizing invalidates click coordinates")
+	clicked.onPageLeave()
+	require.NotContains(t, view(clicked), crest, "leaving settings clears old ripples")
+
+	m.showHelp = true
+	require.NotContains(t, view(click(m, 16, row)), crest, "a modal intercepts the click")
 }

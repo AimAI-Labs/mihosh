@@ -2,9 +2,10 @@ package preferences
 
 import (
 	"fmt"
-	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"image"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
@@ -84,6 +85,7 @@ type PageState struct {
 	ThemeModal      ThemeModalState
 	UninstallModal  UninstallModalState
 	brandingFrame   int
+	brandingRipples brandingRipples
 }
 
 func (p PageState) activeKeys() []string {
@@ -221,7 +223,7 @@ func RenderEmbedded(state PageState, width int) string {
 	return renderSettingsPage(state, width, 0, false)
 }
 
-func renderSettingsPage(state PageState, width, height int, standalone bool) string {
+func renderSettingsPageBase(state PageState, width int, standalone bool) string {
 	parts, descRow := buildSettingsLayoutBase(state, width)
 	if !standalone {
 		parts = parts[2:] // Core already supplies the section header.
@@ -239,14 +241,18 @@ func renderSettingsPage(state PageState, width, height int, standalone bool) str
 	if (standalone && state.ActiveTab == 1) || strings.TrimSpace(ansi.Strip(descRow)) != "" {
 		parts = append(parts, descRow)
 	}
-	mainContent := lipgloss.JoinVertical(lipgloss.Left, parts...)
+	return lipgloss.JoinVertical(lipgloss.Left, parts...)
+}
+
+func renderSettingsPage(state PageState, width, height int, standalone bool) string {
+	mainContent := renderSettingsPageBase(state, width, standalone)
 
 	// 填充至页面高度，使右下角帮助提示浮层能正确定位到底部
 	if standalone {
 		if state.ActiveTab == 0 {
 			space := height - lipgloss.Height(mainContent) - 1
 			if space >= 2 && width >= len("mihosh") {
-				mainContent += "\n" + renderMihoshBranding(state.MihomoVersion, width, space, state.brandingFrame)
+				mainContent += "\n" + renderMihoshBranding(state.MihomoVersion, width, space, state.brandingFrame, state.brandingRipples)
 			}
 		}
 		mainContent = lipgloss.PlaceVertical(height, lipgloss.Top, mainContent)
@@ -271,7 +277,13 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 	})
 }
 
-func renderMihoshBranding(mihomoVersion string, width, height, frame int) string {
+type brandingLayout struct {
+	content         string
+	indent, padding int
+	field           image.Rectangle
+}
+
+func layoutMihoshBranding(mihomoVersion string, width, height, frame int) brandingLayout {
 	const versionRows = 3
 	logo := mihoshLogo
 	if lipgloss.Width(logo) > width || lipgloss.Height(logo)+versionRows > height {
@@ -296,11 +308,25 @@ func renderMihoshBranding(mihomoVersion string, width, height, frame int) string
 			style.Render(utils.CreateHyperlink("https://github.com/MetaCubeX/mihomo", mihomo)),
 		}, "\n")
 	}
-	padding := (height - lipgloss.Height(content)) / 2
+	rows := lipgloss.Height(content)
+	padding := max(0, (height-rows)/2)
+	layout := brandingLayout{content: content, indent: indent, padding: padding}
 	if frame > 0 && width >= 24 && height >= 4 {
-		return renderBrandingBackdrop(content, width, height, indent, padding, frame-1)
+		fieldWidth := min(width, 76)
+		left := (width - fieldWidth) / 2
+		top := max(0, padding-3)
+		bottom := min(height, padding+rows+2)
+		layout.field = image.Rect(left, top, left+fieldWidth, bottom)
 	}
-	return strings.Repeat("\n", padding) + lipgloss.NewStyle().PaddingLeft(indent).Render(content)
+	return layout
+}
+
+func renderMihoshBranding(mihomoVersion string, width, height, frame int, ripples brandingRipples) string {
+	layout := layoutMihoshBranding(mihomoVersion, width, height, frame)
+	if !layout.field.Empty() {
+		return renderBrandingBackdrop(layout, frame-1, ripples)
+	}
+	return strings.Repeat("\n", layout.padding) + lipgloss.NewStyle().PaddingLeft(layout.indent).Render(layout.content)
 }
 
 // ============================================================

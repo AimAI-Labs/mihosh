@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"image"
 	"math"
 	"math/rand/v2"
 	"strings"
@@ -16,7 +17,35 @@ const (
 	brandingFrameInterval = 125 * time.Millisecond
 	brandingSceneFrames   = 96
 	brandingCycleFrames   = 3 * brandingSceneFrames
+	brandingRippleFrames  = 14
 )
+
+type brandingRipple struct {
+	origin     image.Point
+	framesLeft int
+}
+
+type brandingRipples [4]brandingRipple
+
+func (s *State) addBrandingRipple(x, y, width, height int) {
+	if s.brandingFrame == 0 || width < 24 {
+		return
+	}
+	base := renderSettingsPageBase(s.ToPageState(s.Config, nil), width, true)
+	baseHeight := lipgloss.Height(base)
+	area := layoutMihoshBranding(s.mihomoVersion, width, height-baseHeight-1, s.brandingFrame)
+	point := image.Pt(x, y-baseHeight)
+	if !point.In(area.field) {
+		return
+	}
+	ripples := &s.brandingRipples
+	copy(ripples[:], ripples[1:])
+	ripples[len(ripples)-1] = brandingRipple{origin: point.Sub(area.field.Min), framesLeft: brandingRippleFrames}
+}
+
+func (s *State) ClearBrandingRipples() {
+	s.brandingRipples = brandingRipples{}
+}
 
 func (s *State) StartBranding() tea.Cmd {
 	if s.brandingTickPending {
@@ -32,7 +61,15 @@ func (s *State) StartBranding() tea.Cmd {
 func (s *State) AdvanceBranding(visible bool) tea.Cmd {
 	s.brandingTickPending = false
 	if !visible {
+		s.ClearBrandingRipples()
 		return nil
+	}
+	for i, ripple := range s.brandingRipples {
+		if ripple.framesLeft > 1 {
+			s.brandingRipples[i].framesLeft--
+		} else {
+			s.brandingRipples[i] = brandingRipple{}
+		}
 	}
 	s.brandingFrame = s.brandingFrame%brandingCycleFrames + 1
 	return s.StartBranding()
@@ -96,30 +133,65 @@ func brandingBackdrop(width, height, frame int) []rune {
 	return grid
 }
 
-func renderBrandingBackdrop(content string, width, height, indent, padding, frame int) string {
-	lines := strings.Split(content, "\n")
-	top := min(padding, 3)
-	bottom := min(height-padding-len(lines), 2)
-	fieldWidth := min(width, 76)
-	fieldHeight := top + len(lines) + bottom
-	left := (width - fieldWidth) / 2
+func (r brandingRipple) strengthAt(x, y int) int {
+	if r.framesLeft == 0 {
+		return 0
+	}
+	// Terminal cells are roughly twice as tall as they are wide.
+	distance := math.Hypot(float64(x-r.origin.X), 2*float64(y-r.origin.Y))
+	radius := float64(2 * (brandingRippleFrames - r.framesLeft))
+	strength := (r.framesLeft + 3) / 4
+	switch {
+	case math.Abs(distance-radius) <= 0.7:
+		return min(3, strength)
+	case radius >= 6 && math.Abs(distance-(radius-6)) <= 0.7:
+		return min(2, strength)
+	}
+	return 0
+}
+
+func overlayBrandingRipples(grid []rune, width int, ripples brandingRipples) {
+	if ripples == (brandingRipples{}) {
+		return
+	}
+	glyphs := [...]rune{0, '⠄', '∙', '◦'}
+	for i := range grid {
+		x, y := i%width, i/width
+		strength := 0
+		for _, ripple := range ripples {
+			strength = max(strength, ripple.strengthAt(x, y))
+		}
+		if strength > 0 {
+			grid[i] = glyphs[strength]
+		}
+	}
+}
+
+func renderBrandingBackdrop(layout brandingLayout, frame int, ripples brandingRipples) string {
+	lines := strings.Split(layout.content, "\n")
+	fieldWidth, fieldHeight := layout.field.Dx(), layout.field.Dy()
+	left, top := layout.field.Min.X, layout.field.Min.Y
+	indent := layout.indent
 	grid := brandingBackdrop(fieldWidth, fieldHeight, frame)
+	overlayBrandingRipples(grid, fieldWidth, ripples)
 	t := theme.Current()
 	dim := lipgloss.NewStyle().Foreground(theme.Resolve(t.Dim))
 	muted := lipgloss.NewStyle().Foreground(theme.Resolve(t.Muted))
 	glyphs := map[rune]string{
 		'·': dim.Render("·"), '∘': muted.Render("∘"),
 		'⠂': dim.Render("⠂"), '⠆': dim.Render("⠆"), '⠒': muted.Render("⠒"),
+		'⠄': dim.Render("⠄"), '∙': muted.Render("∙"),
+		'◦': lipgloss.NewStyle().Foreground(theme.Resolve(t.Info)).Render("◦"),
 	}
 	var out strings.Builder
-	out.WriteString(strings.Repeat("\n", padding-top))
+	out.WriteString(strings.Repeat("\n", top))
 	for y := range fieldHeight {
 		if y > 0 {
 			out.WriteByte('\n')
 		}
 		out.WriteString(strings.Repeat(" ", left))
 		var label string
-		if row := y - top; row >= 0 && row < len(lines) {
+		if row := y + top - layout.padding; row >= 0 && row < len(lines) {
 			label = lines[row]
 		}
 		labelEnd := indent + lipgloss.Width(label)

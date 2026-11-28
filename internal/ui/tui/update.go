@@ -189,6 +189,8 @@ func (m *Model) onPageLeave() {
 	switch m.currentPage {
 	case layout.PageCore:
 		m.coreState = m.coreState.Leave()
+	case layout.PageSettings:
+		m.settingsState.ClearBrandingRipples()
 	case layout.PageConnections:
 		m.connsState.CancelTest()
 	}
