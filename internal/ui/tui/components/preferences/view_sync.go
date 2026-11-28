@@ -129,7 +129,7 @@ func buildSyncModal(state PageState, width, height int) syncDialog {
 			l0 = mutedLabelStyle.Render("  " + dsnLabel)
 			l1 = activeLabelStyle.Render("▸ " + keyLabel)
 		}
-		f0 := renderModalInputLine(m.DSNValue, m.FormCursor, innerWidth, m.PGField == 0)
+		f0 := renderModalInputLine(maskedSyncDSN(m.DSNValue), m.FormCursor, innerWidth, m.PGField == 0)
 		f1 := renderModalInputLine(m.KeyValue, m.FormCursor, innerWidth, m.PGField == 1)
 		sections = append(sections, l0, f0, l1, f1)
 	}

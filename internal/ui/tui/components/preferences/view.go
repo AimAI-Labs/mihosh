@@ -79,8 +79,6 @@ type PageState struct {
 	MihomoLoaded    bool
 	MihomoLoadErr   error
 	MihomoFromFile  bool // API 不可达时从 YAML 文件降级读取
-	SysStatus       SysStatusState
-	SysLogs         []model.LogEntry
 	SyncModal       SyncModalState
 	ThemeModal      ThemeModalState
 	UninstallModal  UninstallModalState
@@ -207,13 +205,6 @@ func buildSettingsLayoutBase(state PageState, width int) (parts []string, descRo
 	return parts, descRow
 }
 
-// CalculateViewportHeight 计算系统状态面板的剩余高度
-func CalculateViewportHeight(state PageState, width, height int) int {
-	parts, descRow := buildSettingsLayoutBase(state, width)
-	usedHeight := lipgloss.Height(lipgloss.JoinVertical(lipgloss.Left, append(parts, descRow)...))
-	return height - usedHeight - 7
-}
-
 // RenderSettingsPage 渲染设置页面
 func RenderSettingsPage(state PageState, width, height int) string {
 	return renderSettingsPage(state, width, height, true)
@@ -227,15 +218,6 @@ func renderSettingsPageBase(state PageState, width int, standalone bool) string 
 	parts, descRow := buildSettingsLayoutBase(state, width)
 	if !standalone {
 		parts = parts[2:] // Core already supplies the section header.
-	}
-
-	if standalone && state.ActiveTab == 1 && state.SysStatus.Supported && state.SysStatus.Viewport.Height > 0 {
-		statusView := lipgloss.NewStyle().MarginTop(1).Render(common.RenderTokyoPanel(
-			i18n.T("settings.sys_status.panel_title"),
-			"\n"+state.SysStatus.Viewport.View()+"\n",
-			width,
-		))
-		parts = append(parts, statusView)
 	}
 
 	if (standalone && state.ActiveTab == 1) || strings.TrimSpace(ansi.Strip(descRow)) != "" {

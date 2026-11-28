@@ -6,7 +6,6 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
-	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/preferences"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections"
@@ -213,14 +212,19 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		}
 
 	case messages.AutoRefreshTickMsg:
+		m.uiTickPending = false
 		m.syncProcessLogs()
+		var sysStatus tea.Cmd
+		if m.showsExternalSystemStatus() {
+			m.coreState, sysStatus = m.coreState.PollExternalSystemStatus()
+		}
 		interval := m.autoRefreshInterval()
 		m.advanceAutoRefreshTransientState()
 		if interval <= 0 {
 			m.autoRefreshRemaining = 0
 			m.autoRefreshSynced = false
 			m.autoRefreshSyncedTTL = 0
-			return m, autoRefreshTick()
+			return m, sysStatus
 		}
 		if m.autoRefreshRemaining <= 0 || m.autoRefreshRemaining > interval {
 			m.autoRefreshRemaining = interval
@@ -229,11 +233,11 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		if m.autoRefreshRemaining <= 0 {
 			m.autoRefreshRemaining = interval
 			if !m.connectionReady {
-				return m, autoRefreshTick()
+				return m, sysStatus
 			}
-			return m, tea.Batch(autoRefreshTick(), fetchAutoRefresh(m.client, m.nodesState))
+			return m, tea.Batch(sysStatus, fetchAutoRefresh(m.client, m.nodesState))
 		}
-		return m, autoRefreshTick()
+		return m, sysStatus
 
 	case messages.AutoRefreshMsg:
 		m.nodesState = m.nodesState.ApplyGroups(msg.Result.Groups, msg.Result.OrderedNames)
@@ -285,10 +289,7 @@ func (m *Model) applyStreamLogs(entries []model.LogEntry, dropped uint64) {
 	if !m.usesProcessLogs() {
 		m.logsState = m.logsState.AppendLogs(entries, dropped)
 	}
-	if m.currentPage == layout.PageCore && m.coreState.IsMihomoPage() {
-		pw, ph := m.getPageSize()
-		m.coreState, _ = m.coreState.HandleEditorMsg(nil, pw, ph, m.logsState.GetSysLogs())
-	}
+
 }
 
 func (m *Model) advanceAutoRefreshTransientState() {
@@ -298,6 +299,20 @@ func (m *Model) advanceAutoRefreshTransientState() {
 			m.autoRefreshSynced = false
 		}
 	}
+}
+
+func (m *Model) showsExternalSystemStatus() bool {
+	return m.currentPage == layout.PageCore && m.coreState.ShowsExternalSystemStatus() &&
+		(m.config == nil || m.config.Core.ExternalController == "")
+}
+
+func (m *Model) ensureUITick() tea.Cmd {
+	if m.uiTickPending || !(m.autoRefreshInterval() > 0 || m.autoRefreshSyncedTTL > 0 ||
+		m.usesProcessLogs() || m.showsExternalSystemStatus()) {
+		return nil
+	}
+	m.uiTickPending = true
+	return autoRefreshTick()
 }
 
 func (m *Model) autoRefreshInterval() int {
@@ -357,7 +372,6 @@ func (m *Model) applyStoredConfig(cfg *service.Config) {
 	m.connsState = m.connsState.UpdateTimeout(cfg.Timeout)
 	if cfg.Language != previousLanguage {
 		i18n.SetLanguageOverride(cfg.Language)
-		common.InitKeyBindings()
 	}
 	if cfg.Theme != "" && cfg.Theme != previousTheme {
 		theme.SetTheme(cfg.Theme)

@@ -66,6 +66,10 @@ func (s State) ReloadChains() State {
 	if err != nil {
 		return s
 	}
+	return s.ApplyChains(edits)
+}
+
+func (s State) ApplyChains(edits service.ChainEdits) State {
 	chains := make(map[string]service.ProxyChain, len(edits.Chains))
 	for _, c := range edits.Chains {
 		if c.Enabled && len(c.Nodes) >= 2 {

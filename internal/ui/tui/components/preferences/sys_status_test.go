@@ -6,36 +6,12 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/host"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/stretchr/testify/require"
 )
-
-func TestSysStatusState_Update(t *testing.T) {
-	state := NewSysStatusState()
-	state.Supported = true
-	state.Viewport.Width = 80
-	state.Viewport.Height = 20
-
-	// Test TickMsg triggers Cmd
-	cmd := state.Update(messages.SysStatusTickMsg(time.Now()))
-	if cmd == nil {
-		t.Error("expected cmd to be returned on TickMsg")
-	}
-
-	// Test ResultMsg updates viewport and returns new tick
-	resultMsg := messages.SysStatusResultMsg{Output: "active (running)", Err: nil}
-	cmd = state.Update(resultMsg)
-	if cmd == nil {
-		t.Error("expected new tick cmd on ResultMsg")
-	}
-	if state.LastOutput == "" {
-		t.Error("expected LastOutput to be updated")
-	}
-}
 
 func TestParseSystemctlStatusCompact(t *testing.T) {
 	input := `● mihomo.service - mihomo Daemon, Another Clash Kernel.

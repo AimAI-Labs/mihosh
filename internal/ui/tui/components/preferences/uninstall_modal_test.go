@@ -63,8 +63,8 @@ func TestUninstallModalKeyboardFlowKeepAndDelete(t *testing.T) {
 
 		for _, lang := range []string{"en-US", "zh-CN"} {
 			i18n.SetLanguageOverride(lang)
-			wide := ansi.Strip(RenderSettingsPage(s.ToPageState(s.Config, nil), 100, 30))
-			narrow := ansi.Strip(RenderSettingsPage(s.ToPageState(s.Config, nil), 44, 16))
+			wide := ansi.Strip(RenderSettingsPage(s.ToPageState(s.Config), 100, 30))
+			narrow := ansi.Strip(RenderSettingsPage(s.ToPageState(s.Config), 44, 16))
 			require.Contains(t, wide, i18n.T("settings.uninstall.modal_title"))
 			require.Contains(t, narrow, i18n.T("settings.uninstall.modal_title"))
 		}
@@ -118,7 +118,7 @@ func TestUninstallModalMouseInteractions(t *testing.T) {
 
 	click := func(state State, label string) (State, tea.Cmd) {
 		t.Helper()
-		view := ansi.Strip(RenderSettingsPage(state.ToPageState(state.Config, nil), 100, 30))
+		view := ansi.Strip(RenderSettingsPage(state.ToPageState(state.Config), 100, 30))
 		for y, line := range strings.Split(view, "\n") {
 			if x := strings.Index(line, label); x >= 0 {
 				return state.Update(messages.PageMouseClickMsg{X: lipgloss.Width(line[:x]), Y: y, Width: 100, Height: 30})

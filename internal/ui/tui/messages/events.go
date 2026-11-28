@@ -159,10 +159,16 @@ type ProxyChainAppliedMsg struct {
 }
 
 type SyncDoneMsg struct {
-	Action   string
-	Summary  string
-	Reloaded bool
-	Err      error
+	Action  string
+	Summary string
+	Config  *service.Config
+	Chains  *service.ChainEdits
+	Err     error
+}
+
+type SyncSettingsLoadedMsg struct {
+	DSN string
+	Key string
 }
 
 type UninstallPlanMsg struct {
@@ -423,10 +429,10 @@ type SubFileViewerClosedMsg struct {
 
 // ========= System Status Messages =========
 
-type SysStatusTickMsg time.Time
 type SysStatusResultMsg struct {
-	Output string
-	Err    error
+	Generation uint64
+	Output     string
+	Err        error
 }
 
 // ========= Auto Update Messages =========

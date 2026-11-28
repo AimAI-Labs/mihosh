@@ -42,6 +42,7 @@ type Model struct {
 	autoRefreshRemaining  int
 	autoRefreshSynced     bool
 	autoRefreshSyncedTTL  int
+	uiTickPending         bool
 	connTickActive        bool
 	logsTickActive        bool
 	placeholderTickActive bool
@@ -89,7 +90,6 @@ type Model struct {
 
 // NewModel 创建新的 TUI 模型
 func NewModel(app *bootstrap.App) Model {
-	common.InitKeyBindings()
 	cfg := app.Config
 	client, testURL, timeout := app.Client, cfg.TestURL, cfg.Timeout
 
@@ -127,5 +127,6 @@ func NewModel(app *bootstrap.App) Model {
 		subState:             sub.NewState(app.ProfileSvc),
 		settingsState:        settings.NewState(app.ConfigSvc, client).SetCoreService(app.CoreSvc),
 		autoRefreshRemaining: cfg.AutoRefreshInterval,
+		uiTickPending:        cfg.AutoRefreshInterval > 0,
 	}
 }

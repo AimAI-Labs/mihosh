@@ -216,7 +216,6 @@ func (m Model) dispatchToPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.config = newCfg
 			if newCfg.Language != oldLanguage {
 				i18n.SetLanguageOverride(newCfg.Language)
-				common.InitKeyBindings()
 				cmd = tea.Batch(cmd, tea.ClearScreen)
 			}
 			if newCfg.AutoRefreshInterval != oldInterval {

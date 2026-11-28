@@ -37,7 +37,7 @@ func TestSettingsSyncModalInteractionExportAndPGConfig(t *testing.T) {
 	require.True(t, s.InputCapture().Active)
 
 	// Render modal cleanly on wide and narrow viewports.
-	rendered := RenderSettingsPage(s.ToPageState(s.Config, nil), 100, 30)
+	rendered := RenderSettingsPage(s.ToPageState(s.Config), 100, 30)
 	require.Contains(t, rendered, "Backup & Cloud Sync")
 	require.Contains(t, rendered, "Export Local Archive")
 
@@ -63,12 +63,23 @@ func TestSettingsSyncModalInteractionExportAndPGConfig(t *testing.T) {
 
 	// Navigate to PG Config (index 5), open form, save DSN + profile key, and verify masked display.
 	s.syncModal.Cursor = 5
-	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	s, cmd = s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	require.True(t, s.syncModal.Busy)
+	s = s.OpenSyncSettings(cmd().(messages.SyncSettingsLoadedMsg))
 	require.Equal(t, syncModePGConfig, s.syncModal.Mode)
 	s.syncModal.DSNValue = "postgres://alice:secretpwd@db.example.com:5432/mihosh"
 	s.syncModal.KeyValue = "my-laptop"
-	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	form := RenderSettingsPage(s.ToPageState(s.Config), 100, 30)
+	require.NotContains(t, form, "secretpwd")
+	require.Contains(t, form, "*****")
+	s, cmd = s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	require.True(t, s.syncModal.Busy)
+	beforeSave, err := config.Load()
+	require.NoError(t, err)
+	require.Empty(t, beforeSave.Sync.DSN)
+	s = s.CompleteSync(cmd().(messages.SyncDoneMsg))
 	require.Equal(t, syncModeMenu, s.syncModal.Mode)
+	require.Empty(t, s.syncModal.DSNValue)
 
 	reloaded, err := config.Load()
 	require.NoError(t, err)
@@ -76,7 +87,7 @@ func TestSettingsSyncModalInteractionExportAndPGConfig(t *testing.T) {
 	require.Equal(t, "postgres://alice:secretpwd@db.example.com:5432/mihosh", reloaded.Sync.DSN)
 
 	// Rendered summary must mask PG password!
-	renderedAfter := RenderSettingsPage(s.ToPageState(s.Config, nil), 100, 30)
+	renderedAfter := RenderSettingsPage(s.ToPageState(s.Config), 100, 30)
 	require.NotContains(t, renderedAfter, "secretpwd")
 	require.Contains(t, renderedAfter, "my-laptop")
 
@@ -96,7 +107,7 @@ func TestSettingsSyncModalMouseControls(t *testing.T) {
 	initial := State{Config: &cfg}
 	click := func(s State, width, height int, label string) (State, tea.Cmd) {
 		t.Helper()
-		view := ansi.Strip(RenderSettingsPage(s.ToPageState(s.Config, nil), width, height))
+		view := ansi.Strip(RenderSettingsPage(s.ToPageState(s.Config), width, height))
 		for y, line := range strings.Split(view, "\n") {
 			if x := strings.Index(line, label); x >= 0 {
 				return s.Update(messages.PageMouseClickMsg{X: lipgloss.Width(line[:x]), Y: y, Width: width, Height: height})
@@ -126,12 +137,14 @@ func TestSettingsSyncModalMouseControls(t *testing.T) {
 	for range syncMenuItemCount - 1 {
 		s, _ = s.Update(messages.PageMouseScrollMsg{Width: 44, Height: 8})
 	}
-	s, _ = click(s, 44, 8, "Configure PostgreSQL")
+	s, cmd = click(s, 44, 8, "Configure PostgreSQL")
+	s = s.OpenSyncSettings(cmd().(messages.SyncSettingsLoadedMsg))
 	require.Equal(t, syncModePGConfig, s.syncModal.Mode)
 	s, _ = click(s, 44, 8, "Sync Profile Key")
 	require.Equal(t, 1, s.syncModal.PGField)
 	s.syncModal.KeyValue = "mouse-device"
-	s, _ = click(s, 44, 8, "Enter Save")
+	s, cmd = click(s, 44, 8, "Enter Save")
+	s = s.CompleteSync(cmd().(messages.SyncDoneMsg))
 	require.Equal(t, syncModeMenu, s.syncModal.Mode)
 	require.Equal(t, "mouse-device", s.Config.Sync.ProfileKey)
 	s, _ = click(s, 44, 8, "Esc Close")

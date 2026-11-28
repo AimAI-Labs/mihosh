@@ -16,7 +16,7 @@ func TestSyncInputKeepsCursorVisibleAndMapsMouseToText(t *testing.T) {
 	require.Contains(t, line, "tail▏")
 	const width, height = 40, 24
 	s := State{syncModal: SyncModalState{Open: true, Mode: syncModePGConfig, DSNValue: value, FormCursor: len([]rune(value))}}
-	modal := buildSyncModal(s.ToPageState(nil, nil), width, height)
+	modal := buildSyncModal(s.ToPageState(nil), width, height)
 	left, top, _, _ := modal.Bounds()
 	next, _ := s.handleSyncModalClick(left+3, top+modal.bodyTop+1, width, height)
 	require.Greater(t, next.syncModal.FormCursor, 0, "the click should hit the visible end of the field")

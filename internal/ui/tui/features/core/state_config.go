@@ -1,7 +1,6 @@
 package core
 
 import (
-	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -163,11 +162,5 @@ func (s State) updateEditorMouse(msg tea.Msg, top int) (State, tea.Cmd) {
 	}
 	var cmd tea.Cmd
 	s.editor, cmd = s.editor.Update(msg)
-	return s, cmd
-}
-
-func (s State) HandleEditorMsg(msg tea.Msg, width, height int, sysLogs []model.LogEntry) (State, tea.Cmd) {
-	var cmd tea.Cmd
-	s.editor, cmd = s.editor.HandleMsg(msg, width, max(1, height-footerHeight), s.editor.Config, sysLogs)
 	return s, cmd
 }

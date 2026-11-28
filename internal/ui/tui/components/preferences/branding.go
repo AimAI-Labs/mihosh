@@ -31,7 +31,7 @@ func (s *State) addBrandingRipple(x, y, width, height int) {
 	if s.brandingFrame == 0 || width < 24 {
 		return
 	}
-	base := renderSettingsPageBase(s.ToPageState(s.Config, nil), width, true)
+	base := renderSettingsPageBase(s.ToPageState(s.Config), width, true)
 	baseHeight := lipgloss.Height(base)
 	area := layoutMihoshBranding(s.mihomoVersion, width, height-baseHeight-1, s.brandingFrame)
 	point := image.Pt(x, y-baseHeight)

@@ -220,8 +220,8 @@ func (s State) coreDetails(width int) string {
 			}
 			appendDetail("core.autostart", i18n.T(autoStart), autoColor)
 		}
-	} else if s.editor.SysStatus.LastOutput != "" {
-		rows = append(rows, "", wrap(s.editor.SysStatus.LastOutput, innerWidth))
+	} else if s.externalSystemStatus != "" {
+		rows = append(rows, "", wrap(s.externalSystemStatus, innerWidth))
 	}
 	warning := lipgloss.NewStyle().Foreground(theme.Resolve(t.Warning))
 	hasWarning := s.controllerUnavailable() || s.Status.RecoveryPending
@@ -258,7 +258,7 @@ func (s State) layout(width, height int) pageLayout {
 	}
 	top := lipgloss.Height(strings.Join(parts, "\n"))
 	if s.tab == 4 {
-		editorState := s.editor.ToPageState(s.editor.Config, nil)
+		editorState := s.editor.ToPageState(s.editor.Config)
 		if s.serviceFocus && s.hasServiceCard() {
 			editorState.SelectedSetting = -1
 		}

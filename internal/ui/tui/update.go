@@ -39,6 +39,10 @@ func checkInitialConnectionCmd(client *service.Client) tea.Cmd {
 
 // Init 初始化
 func (m Model) Init() tea.Cmd {
+	var tick tea.Cmd
+	if m.uiTickPending {
+		tick = autoRefreshTick()
+	}
 	return tea.Batch(
 		m.coreState.Refresh(),
 		m.listenCoreOwner(),
@@ -55,7 +59,7 @@ func (m Model) Init() tea.Cmd {
 			}
 			return messages.CoreConnectionMsg{Epoch: m.connectionEpoch, Version: version.Version}
 		},
-		autoRefreshTick(),
+		tick,
 		subAutoUpdateTick(),
 		listenWSMessages(m.wsCtx, m.wsInbox),
 		func() tea.Msg {
@@ -96,12 +100,20 @@ func (m Model) Close() {
 func (m Model) ExitNotice() string { return m.exitNotice }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	if updated, ok := next.(Model); ok {
+		tick := updated.ensureUITick()
+		return updated, tea.Batch(cmd, tick)
+	}
+	return next, cmd
+}
+
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
 		pw, ph := m.getPageSize()
-		m.coreState, _ = m.coreState.HandleEditorMsg(nil, pw, ph, m.logsState.GetSysLogs())
 		resizeMsg := messages.PageResizeMsg{Width: pw, Height: ph}
 		if m.currentPage != layout.PageCore {
 			m.coreState, _ = m.coreState.Update(resizeMsg)

@@ -17,46 +17,49 @@ import (
 )
 
 type State struct {
-	serviceLog          messages.CoreServiceLogMsg
-	serviceScroll       int
-	serviceFocus        bool
-	pendingServiceFocus bool
-	serviceActionIdx    int
-	svc                 *service.CoreService
-	Status              service.CoreStatus
-	Release             service.Release
-	Progress            service.Progress
-	Err                 error
-	Busy                bool
-	Editing             bool
-	form                string
-	formErr             error
-	args                []string
-	fields              []textinput.Model
-	focus               int
-	choice              int
-	formSelection       int
-	formScroll          int
-	dialogScroll        int
-	formFollowFocus     bool
-	viewWidth           int
-	viewHeight          int
-	scroll              int
-	tab                 int
-	selected            int
-	followSelection     bool
-	connected           bool
-	externalVersion     string
-	connectionChecked   bool
-	task                string
-	cancel              context.CancelFunc
-	updates             chan service.Progress
-	generation          uint64
-	catalog             releaseCatalog
-	geoFiles            []service.GeoDataFile
-	geoErr              error
-	shellPath           string
-	editor              preferences.State
+	serviceLog           messages.CoreServiceLogMsg
+	serviceScroll        int
+	serviceFocus         bool
+	pendingServiceFocus  bool
+	serviceActionIdx     int
+	svc                  *service.CoreService
+	Status               service.CoreStatus
+	Release              service.Release
+	Progress             service.Progress
+	Err                  error
+	Busy                 bool
+	Editing              bool
+	form                 string
+	formErr              error
+	args                 []string
+	fields               []textinput.Model
+	focus                int
+	choice               int
+	formSelection        int
+	formScroll           int
+	dialogScroll         int
+	formFollowFocus      bool
+	viewWidth            int
+	viewHeight           int
+	scroll               int
+	tab                  int
+	selected             int
+	followSelection      bool
+	connected            bool
+	externalVersion      string
+	connectionChecked    bool
+	task                 string
+	cancel               context.CancelFunc
+	updates              chan service.Progress
+	generation           uint64
+	catalog              releaseCatalog
+	geoFiles             []service.GeoDataFile
+	geoErr               error
+	shellPath            string
+	editor               preferences.State
+	sysStatusPending     bool
+	externalSystemStatus string
+	sysStatusGeneration  uint64
 }
 
 func NewState(svc *service.CoreService, configSvc *service.ConfigService, client *service.Client) State {
@@ -87,10 +90,19 @@ func (s State) Refresh() tea.Cmd {
 	if s.tab == 4 {
 		return tea.Batch(status, s.editor.Refresh(), preferences.FetchManagedSysStatusCmd())
 	}
-	if s.isAdvancedPage() && runtime.GOOS == "linux" && s.Status.Mode != "managed" {
-		return tea.Batch(status, preferences.FetchSysStatusCmd())
-	}
 	return status
+}
+
+func (s State) ShowsExternalSystemStatus() bool {
+	return runtime.GOOS == "linux" && s.svc != nil && s.isAdvancedPage() && !s.Editing && s.Status.Mode == "external"
+}
+
+func (s State) PollExternalSystemStatus() (State, tea.Cmd) {
+	if s.sysStatusPending || !s.ShowsExternalSystemStatus() {
+		return s, nil
+	}
+	s.sysStatusPending = true
+	return s, preferences.FetchSysStatusCmd(s.sysStatusGeneration)
 }
 func (s *State) Close() {
 	if s.catalog.cleanup != nil {
@@ -262,13 +274,18 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	case messages.CoreTargetChangedMsg:
 		if msg.Reset || msg.Invalidate {
 			s.editor = s.editor.ClearActionStates()
+			s.externalSystemStatus = ""
+			s.sysStatusGeneration++
 		}
 		return s, nil
 	case messages.CoreActionDoneMsg, messages.CoreActionErrorMsg:
 		s.editor = s.editor.ClearActionStates()
 		return s, nil
 	case messages.SysStatusResultMsg:
-		s.editor.SysStatus.Update(msg)
+		s.sysStatusPending = false
+		if msg.Generation == s.sysStatusGeneration {
+			s.externalSystemStatus = preferences.SystemStatusText(msg)
+		}
 		return s, nil
 	case messages.CoreConnectionMsg:
 		s.connected = msg.Err == nil

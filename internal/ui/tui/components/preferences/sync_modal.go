@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
@@ -135,16 +136,27 @@ func (s State) handleSyncMenuKey(msg tea.KeyMsg) (State, tea.Cmd) {
 			m.StatusText = i18n.T("settings.sync.running_status")
 			return s, runSyncStatusCmd(s.syncService())
 		case 5: // Configure PG DSN & Key
-			dsn, profileKey := s.syncService().ResolveSettings("", "")
-			m.Mode = syncModePGConfig
-			m.PGField = 0
-			m.DSNValue = dsn
-			m.KeyValue = profileKey
-			m.FormCursor = len([]rune(dsn))
-			return s, nil
+			m.Busy = true
+			m.StatusText = ""
+			svc := s.syncService()
+			return s, func() tea.Msg {
+				dsn, profileKey := svc.ResolveSettings("", "")
+				return messages.SyncSettingsLoadedMsg{DSN: dsn, Key: profileKey}
+			}
 		}
 	}
 	return s, nil
+}
+
+func (s State) OpenSyncSettings(msg messages.SyncSettingsLoadedMsg) State {
+	m := &s.syncModal
+	m.Busy = false
+	if m.Open {
+		m.Mode, m.PGField = syncModePGConfig, 0
+		m.DSNValue, m.KeyValue = msg.DSN, msg.Key
+		m.FormCursor = utf8.RuneCountInString(msg.DSN)
+	}
+	return s
 }
 
 func (s State) handleSyncPathKey(msg tea.KeyMsg) (State, tea.Cmd) {
@@ -179,6 +191,7 @@ func (s State) handleSyncPGConfigKey(msg tea.KeyMsg) (State, tea.Cmd) {
 	switch {
 	case key.Matches(msg, common.Keys.Escape):
 		m.Mode = syncModeMenu
+		m.DSNValue = ""
 		return s, nil
 	case msg.String() == "tab", msg.String() == "shift+tab", msg.Type == tea.KeyUp, msg.Type == tea.KeyDown:
 		if m.PGField == 0 {
@@ -190,18 +203,16 @@ func (s State) handleSyncPGConfigKey(msg tea.KeyMsg) (State, tea.Cmd) {
 		}
 		return s, nil
 	case key.Matches(msg, common.Keys.Enter):
-		if err := s.syncService().SaveSettings(m.DSNValue, m.KeyValue); err != nil {
-			m.StatusText = err.Error()
-			m.StatusErr = true
-			return s, nil
-		}
-		if newCfg, err := service.Load(); err == nil {
-			s.Config = newCfg
-		}
-		m.Mode = syncModeMenu
-		m.StatusText = i18n.T("settings.sync.saved_pg")
+		m.Busy = true
+		m.StatusText = ""
 		m.StatusErr = false
-		return s, noticeCmd(i18n.T("settings.sync.saved_pg"), messages.NoticeSuccess)
+		svc, dsn, profileKey := s.syncService(), m.DSNValue, m.KeyValue
+		return s, func() tea.Msg {
+			if err := svc.SaveSettings(dsn, profileKey); err != nil {
+				return messages.SyncDoneMsg{Action: "configure", Err: err}
+			}
+			return syncDoneWithConfig("configure", i18n.T("settings.sync.saved_pg"), false)
+		}
 	default:
 		if m.PGField == 0 {
 			editTextInput(&m.DSNValue, &m.FormCursor, msg)
@@ -275,7 +286,7 @@ func (s State) handleSyncModalScroll(up bool) State {
 }
 
 func (s State) handleSyncModalClick(pageX, pageY, pageWidth, pageHeight int) (State, tea.Cmd) {
-	modal := buildSyncModal(s.ToPageState(s.Config, nil), pageWidth, pageHeight)
+	modal := buildSyncModal(s.ToPageState(s.Config), pageWidth, pageHeight)
 	left, top, right, bottom := modal.Bounds()
 	if pageY < top || pageY >= bottom || pageX < left || pageX >= right {
 		if s.syncModal.Busy {
@@ -312,7 +323,7 @@ func (s State) handleSyncModalClick(pageX, pageY, pageWidth, pageHeight int) (St
 	case syncModePGConfig:
 		if row >= 0 && row < 4 {
 			field := row / 2
-			value := m.DSNValue
+			value := maskedSyncDSN(m.DSNValue)
 			if field == 1 {
 				value = m.KeyValue
 			}
@@ -327,6 +338,10 @@ func (s State) handleSyncModalClick(pageX, pageY, pageWidth, pageHeight int) (St
 		}
 	}
 	return s, nil
+}
+
+func maskedSyncDSN(value string) string {
+	return strings.Repeat("*", utf8.RuneCountInString(value))
 }
 
 func modalInputCursor(value string, column, current, width int) int {
@@ -350,16 +365,18 @@ func modalInputCursor(value string, column, current, width int) int {
 
 // CompleteSync applies the async completion of a backup/sync action.
 func (s State) CompleteSync(msg messages.SyncDoneMsg) State {
-	if msg.Reloaded {
-		if loaded, err := service.Load(); err == nil {
-			s.Config = loaded
-		}
+	if msg.Config != nil {
+		s.Config = msg.Config
 	}
 	s.syncModal.Busy = false
 	if !s.syncModal.Open {
+		s.syncModal = SyncModalState{}
 		return s
 	}
-	s.syncModal.Mode = syncModeMenu
+	if msg.Action != "configure" || msg.Err == nil {
+		s.syncModal.Mode = syncModeMenu
+		s.syncModal.DSNValue = ""
+	}
 	if msg.Err != nil {
 		s.syncModal.StatusText = msg.Err.Error()
 		s.syncModal.StatusErr = true
@@ -368,6 +385,17 @@ func (s State) CompleteSync(msg messages.SyncDoneMsg) State {
 		s.syncModal.StatusErr = false
 	}
 	return s
+}
+
+func syncDoneWithConfig(action, summary string, restored bool) messages.SyncDoneMsg {
+	cfg, _ := service.Load()
+	done := messages.SyncDoneMsg{Action: action, Summary: summary, Config: cfg}
+	if restored {
+		if chains, err := service.ReadChainEdits(); err == nil {
+			done.Chains = &chains
+		}
+	}
+	return done
 }
 
 func runSyncExportCmd(svc *service.SyncService, targetPath string) tea.Cmd {
@@ -388,7 +416,7 @@ func runSyncImportCmd(svc *service.SyncService, sourcePath string) tea.Cmd {
 			return messages.SyncDoneMsg{Action: "import", Err: err}
 		}
 		summary := i18n.Tf("settings.sync.import_done", res.SubsCount, res.PreservedSecrets)
-		return messages.SyncDoneMsg{Action: "import", Summary: summary, Reloaded: true}
+		return syncDoneWithConfig("import", summary, true)
 	}
 }
 
@@ -401,7 +429,7 @@ func runSyncPushCmd(svc *service.SyncService) tea.Cmd {
 			return messages.SyncDoneMsg{Action: "push", Err: err}
 		}
 		summary := i18n.Tf("settings.sync.push_done", res.ProfileKey, res.SubsCount, res.RedactedCount)
-		return messages.SyncDoneMsg{Action: "push", Summary: summary, Reloaded: true}
+		return syncDoneWithConfig("push", summary, false)
 	}
 }
 
@@ -414,7 +442,7 @@ func runSyncPullCmd(svc *service.SyncService) tea.Cmd {
 			return messages.SyncDoneMsg{Action: "pull", Err: err}
 		}
 		summary := i18n.Tf("settings.sync.pull_done", res.ProfileKey, res.SubsCount, res.PreservedSecrets)
-		return messages.SyncDoneMsg{Action: "pull", Summary: summary, Reloaded: true}
+		return syncDoneWithConfig("pull", summary, true)
 	}
 }
 

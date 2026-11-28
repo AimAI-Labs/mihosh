@@ -13,6 +13,30 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+func TestExternalSystemStatusPollWaitsForCompletion(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd status is Linux-only")
+	}
+	s := State{svc: &service.CoreService{}, Status: service.Status{Mode: "external"}}
+	s, cmd := s.PollExternalSystemStatus()
+	if cmd == nil {
+		t.Fatal("visible advanced page did not request status")
+	}
+	if _, cmd := s.PollExternalSystemStatus(); cmd != nil {
+		t.Fatal("systemd request overlapped the pending poll")
+	}
+	s, _ = s.Update(messages.SysStatusResultMsg{Output: "Active: active (running)"})
+	if !strings.Contains(s.externalSystemStatus, "active (running)") {
+		t.Fatal("status result was not stored")
+	}
+	if _, cmd := s.PollExternalSystemStatus(); cmd == nil {
+		t.Fatal("status completion did not allow the next poll")
+	}
+	if _, cmd := s.selectTab(4).PollExternalSystemStatus(); cmd != nil {
+		t.Fatal("systemd polling continued outside the advanced page")
+	}
+}
+
 func TestBusyCoreDoesNotStartAnotherTaskAndIgnoresStaleResult(t *testing.T) {
 	s := NewState(service.NewCoreService(), nil, nil)
 	defer s.svc.Close()

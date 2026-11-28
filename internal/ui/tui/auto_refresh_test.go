@@ -111,6 +111,21 @@ func TestAutoRefreshMessageShowsSyncedCheckmarkAfterSuccessfulRefresh(t *testing
 	}
 }
 
+func TestUITickStopsWhenIdleAndResumesWhenEnabled(t *testing.T) {
+	m := Model{config: &config.Config{}, uiTickPending: true}
+	next, cmd := m.Update(messages.AutoRefreshTickMsg(time.Now()))
+	m = next.(Model)
+	require.False(t, m.uiTickPending)
+	require.Nil(t, cmd)
+
+	m.config = &config.Config{AutoRefreshInterval: 5}
+	require.NotNil(t, m.ensureUITick())
+	require.Nil(t, m.ensureUITick())
+	next, cmd = m.Update(messages.AutoRefreshTickMsg(time.Now()))
+	require.True(t, next.(Model).uiTickPending)
+	require.NotNil(t, cmd)
+}
+
 func TestAutoRefreshNoticeUsesIndependentExpiry(t *testing.T) {
 	model := Model{config: &config.Config{AutoRefreshInterval: 5}}
 	next, cmd := model.Update(messages.AutoRefreshMsg{Changed: true})

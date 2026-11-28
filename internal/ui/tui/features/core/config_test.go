@@ -50,7 +50,7 @@ func TestCoreMihomoConfigRetainsEnumSaveAndSingleManagedActions(t *testing.T) {
 	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRight})
 	s, cmd := s.Update(coreKey("enter"))
 	require.Nil(t, cmd)
-	require.Equal(t, "false", s.editor.ToPageState(s.editor.Config, nil).MihomoOverrides["allow-lan"])
+	require.Equal(t, "false", s.editor.ToPageState(s.editor.Config).MihomoOverrides["allow-lan"])
 	require.False(t, s.InputCapture().Active)
 	cfg, err := config.Load()
 	require.NoError(t, err)
@@ -162,7 +162,7 @@ func TestCoreMihomoOverridesApplyDraftAndClearKeys(t *testing.T) {
 
 	require.NoError(t, profile.WriteMerge([]byte("allow-lan: true\nlog-level: debug\n")))
 	s, _ = s.Update(preferences.FetchMihomoOverrides(nil)())
-	require.Equal(t, map[string]string{"allow-lan": "true", "log-level": "debug"}, s.editor.ToPageState(s.editor.Config, nil).MihomoOverrides)
+	require.Equal(t, map[string]string{"allow-lan": "true", "log-level": "debug"}, s.editor.ToPageState(s.editor.Config).MihomoOverrides)
 }
 
 func TestCoreMihomoConfigMouseCoordinatesAndLeaveCleanup(t *testing.T) {
@@ -174,7 +174,7 @@ func TestCoreMihomoConfigMouseCoordinatesAndLeaveCleanup(t *testing.T) {
 	s = s.Leave()
 	require.False(t, s.InputCapture().Active)
 	s, _ = s.Update(coreKey("enter"))
-	state := s.editor.ToPageState(s.editor.Config, nil)
+	state := s.editor.ToPageState(s.editor.Config)
 	require.Equal(t, 2, state.SelectedSetting)
 	require.Equal(t, "7890", state.EditValue)
 }

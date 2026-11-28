@@ -1,9 +1,6 @@
 package common
 
-import (
-	"github.com/AimAI-Labs/mihosh/pkg/i18n"
-	"github.com/charmbracelet/bubbles/key"
-)
+import "github.com/charmbracelet/bubbles/key"
 
 // KeyMap 快捷键定义
 type KeyMap struct {
@@ -30,109 +27,24 @@ type KeyMap struct {
 }
 
 var Keys = KeyMap{
-	Up: key.NewBinding(
-		key.WithKeys("up", "k"),
-		key.WithHelp("↑/k", "上"),
-	),
-	Down: key.NewBinding(
-		key.WithKeys("down", "j"),
-		key.WithHelp("↓/j", "下"),
-	),
-	Left: key.NewBinding(
-		key.WithKeys("left", "h"),
-		key.WithHelp("←/h", "左"),
-	),
-	Right: key.NewBinding(
-		key.WithKeys("right", "l"),
-		key.WithHelp("→/l", "右"),
-	),
-	Enter: key.NewBinding(
-		key.WithKeys("enter"),
-		key.WithHelp("↵", "确认"),
-	),
-	Test: key.NewBinding(
-		key.WithKeys("t"),
-		key.WithHelp("t", "测速"),
-	),
-	TestAll: key.NewBinding(
-		key.WithKeys("a"),
-		key.WithHelp("a", "全测"),
-	),
-	Refresh: key.NewBinding(
-		key.WithKeys("r"),
-		key.WithHelp("r", "刷新"),
-	),
-	Quit: key.NewBinding(
-		key.WithKeys("q", "ctrl+c"),
-		key.WithHelp("q", "退出"),
-	),
-	NextPage: key.NewBinding(
-		key.WithKeys("tab"),
-		key.WithHelp("tab", "下一页"),
-	),
-	PrevPage: key.NewBinding(
-		key.WithKeys("shift+tab"),
-		key.WithHelp("shift+tab", "上一页"),
-	),
-	Escape: key.NewBinding(
-		key.WithKeys("esc"),
-		key.WithHelp("esc", "取消"),
-	),
-	Save: key.NewBinding(
-		key.WithKeys("s"),
-		key.WithHelp("s", "保存"),
-	),
-	Backspace: key.NewBinding(
-		key.WithKeys("backspace", "ctrl+h"),
-		key.WithHelp("backspace", "删除"),
-	),
-	Delete: key.NewBinding(
-		key.WithKeys("delete"),
-		key.WithHelp("delete", "删除后字符"),
-	),
-	Home: key.NewBinding(
-		key.WithKeys("home", "ctrl+a"),
-		key.WithHelp("home", "行首"),
-	),
-	End: key.NewBinding(
-		key.WithKeys("end", "ctrl+e"),
-		key.WithHelp("end", "行尾"),
-	),
-	Clear: key.NewBinding(
-		key.WithKeys("c"),
-		key.WithHelp("c", "清空"),
-	),
-	LogLevelDown: key.NewBinding(
-		key.WithKeys("["),
-		key.WithHelp("[", "级别-"),
-	),
-	LogLevelUp: key.NewBinding(
-		key.WithKeys("]"),
-		key.WithHelp("]", "级别+"),
-	),
-}
-
-// InitKeyBindings initializes the help descriptions for key bindings using i18n.
-// This must be called after i18n.Init().
-func InitKeyBindings() {
-	Keys.Up.SetHelp("↑/k", i18n.T("key.up"))
-	Keys.Down.SetHelp("↓/j", i18n.T("key.down"))
-	Keys.Left.SetHelp("←/h", i18n.T("key.left"))
-	Keys.Right.SetHelp("→/l", i18n.T("key.right"))
-	Keys.Enter.SetHelp("↵", i18n.T("key.enter"))
-	Keys.Test.SetHelp("t", i18n.T("key.test"))
-	Keys.TestAll.SetHelp("a", i18n.T("key.testall"))
-	Keys.Refresh.SetHelp("r", i18n.T("key.refresh"))
-	Keys.Quit.SetHelp("q", i18n.T("key.quit"))
-	Keys.NextPage.SetHelp("tab", i18n.T("key.nextpage"))
-	Keys.PrevPage.SetHelp("shift+tab", i18n.T("key.prevpage"))
-	Keys.Escape.SetHelp("esc", i18n.T("key.escape"))
-	Keys.Save.SetHelp("s", i18n.T("key.save"))
-	Keys.Backspace.SetHelp("backspace", i18n.T("key.backspace"))
-	Keys.Delete.SetHelp("delete", i18n.T("key.delete"))
-	Keys.Home.SetHelp("home", i18n.T("key.home"))
-	Keys.End.SetHelp("end", i18n.T("key.end"))
-	Keys.Clear.SetHelp("c", i18n.T("key.clear"))
-	Keys.LogLevelDown.SetHelp("[", i18n.T("key.logleveldown"))
-	Keys.LogLevelUp.SetHelp("]", i18n.T("key.loglevelup"))
+	Up:           key.NewBinding(key.WithKeys("up", "k")),
+	Down:         key.NewBinding(key.WithKeys("down", "j")),
+	Left:         key.NewBinding(key.WithKeys("left", "h")),
+	Right:        key.NewBinding(key.WithKeys("right", "l")),
+	Enter:        key.NewBinding(key.WithKeys("enter")),
+	Test:         key.NewBinding(key.WithKeys("t")),
+	TestAll:      key.NewBinding(key.WithKeys("a")),
+	Refresh:      key.NewBinding(key.WithKeys("r")),
+	Quit:         key.NewBinding(key.WithKeys("q", "ctrl+c")),
+	NextPage:     key.NewBinding(key.WithKeys("tab")),
+	PrevPage:     key.NewBinding(key.WithKeys("shift+tab")),
+	Escape:       key.NewBinding(key.WithKeys("esc")),
+	Save:         key.NewBinding(key.WithKeys("s")),
+	Backspace:    key.NewBinding(key.WithKeys("backspace", "ctrl+h")),
+	Delete:       key.NewBinding(key.WithKeys("delete")),
+	Home:         key.NewBinding(key.WithKeys("home", "ctrl+a")),
+	End:          key.NewBinding(key.WithKeys("end", "ctrl+e")),
+	Clear:        key.NewBinding(key.WithKeys("c")),
+	LogLevelDown: key.NewBinding(key.WithKeys("[")),
+	LogLevelUp:   key.NewBinding(key.WithKeys("]")),
 }

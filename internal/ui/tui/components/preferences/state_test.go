@@ -2,7 +2,6 @@ package preferences
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -66,25 +65,8 @@ func TestIsEditing(t *testing.T) {
 	}
 }
 
-func TestHandleMouseScrollForwardsToSystemStatus(t *testing.T) {
-	s := State{activeTab: 1, SysStatus: NewSysStatusState()}
-	s.SysStatus.Supported = true
-	s.SysStatus.Viewport.Width = 40
-	s.SysStatus.Viewport.Height = 2
-	s.SysStatus.Viewport.SetContent(strings.Repeat("status\n", 20))
-	s, _ = s.HandleMouseScroll(false, 20, 30, 18)
-	if s.SysStatus.Viewport.YOffset == 0 {
-		t.Fatal("wheel down did not scroll the system status viewport")
-	}
-	s, _ = s.HandleMouseScroll(true, 20, 30, 18)
-	if s.SysStatus.Viewport.YOffset != 0 {
-		t.Fatal("wheel up did not restore the system status viewport")
-	}
-}
-
 func TestSettingsWheelIgnoresHiddenSystemStatus(t *testing.T) {
-	s := State{activeTab: 1, SysStatus: NewSysStatusState()}
-	s.SysStatus.Supported = true
+	s := State{activeTab: 1}
 	s, _ = s.Update(messages.PageMouseScrollMsg{Y: 20, Height: 30})
 	if s.selectedSetting != 1 {
 		t.Fatal("hidden status viewport consumed the settings wheel event")
@@ -100,7 +82,7 @@ func TestToPageState(t *testing.T) {
 		editCursor:      4,
 	}
 
-	pageState := s.ToPageState(cfg, nil)
+	pageState := s.ToPageState(cfg)
 
 	if pageState.Config != cfg {
 		t.Errorf("expected Config to match")
@@ -494,27 +476,27 @@ func TestHandleMouseScroll(t *testing.T) {
 	s := State{selectedSetting: 2}
 
 	// 向上滚动
-	next, _ := s.HandleMouseScroll(true, -1, 100, 20)
+	next, _ := s.HandleMouseScroll(true)
 	if next.selectedSetting != 1 {
 		t.Errorf("expected selectedSetting to decrease to 1, got %d", next.selectedSetting)
 	}
 
 	// 向上滚动至 0，不应再减少
-	next, _ = next.HandleMouseScroll(true, -1, 100, 20)
-	next, _ = next.HandleMouseScroll(true, -1, 100, 20)
+	next, _ = next.HandleMouseScroll(true)
+	next, _ = next.HandleMouseScroll(true)
 	if next.selectedSetting != 0 {
 		t.Errorf("expected selectedSetting to stop at 0, got %d", next.selectedSetting)
 	}
 
 	// 向下滚动
-	next, _ = next.HandleMouseScroll(false, -1, 100, 20)
+	next, _ = next.HandleMouseScroll(false)
 	if next.selectedSetting != 1 {
 		t.Errorf("expected selectedSetting to increase to 1, got %d", next.selectedSetting)
 	}
 
 	// Act: 向下滚动直到尽头
 	for i := 0; i < len(MihoshSettingKeys)+5; i++ {
-		next, _ = next.HandleMouseScroll(false, -1, 100, 20)
+		next, _ = next.HandleMouseScroll(false)
 	}
 	if next.selectedSetting != len(MihoshSettingKeys)-1 {
 		t.Errorf("expected selectedSetting to cap at %d, got %d", len(MihoshSettingKeys)-1, next.selectedSetting)
@@ -525,11 +507,11 @@ func TestHandleMouseScroll_DisabledInEditMode(t *testing.T) {
 	s := State{selectedSetting: 2, editMode: true}
 
 	// 编辑模式下滚动不应改变选中项
-	next, _ := s.HandleMouseScroll(true, -1, 100, 20)
+	next, _ := s.HandleMouseScroll(true)
 	if next.selectedSetting != 2 {
 		t.Errorf("expected selectedSetting to remain 2 in edit mode, got %d", next.selectedSetting)
 	}
-	next, _ = s.HandleMouseScroll(false, -1, 100, 20)
+	next, _ = s.HandleMouseScroll(false)
 	if next.selectedSetting != 2 {
 		t.Errorf("expected selectedSetting to remain 2 in edit mode, got %d", next.selectedSetting)
 	}

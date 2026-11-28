@@ -134,7 +134,7 @@ func (s State) handleUninstallModalKey(msg tea.KeyMsg) (State, tea.Cmd) {
 }
 
 func (s State) handleUninstallModalClick(pageX, pageY, pageWidth, pageHeight int) (State, tea.Cmd) {
-	modal := buildUninstallModal(s.ToPageState(s.Config, nil), pageWidth, pageHeight)
+	modal := buildUninstallModal(s.ToPageState(s.Config), pageWidth, pageHeight)
 	left, top, right, bottom := modal.Bounds()
 	if pageY < top || pageY >= bottom || pageX < left || pageX >= right {
 		if s.uninstallModal.Busy {

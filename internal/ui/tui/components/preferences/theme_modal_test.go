@@ -39,7 +39,7 @@ func TestThemeModalOpenNavigatePreviewAndCancel(t *testing.T) {
 	require.Equal(t, "tokyo-night", theme.CurrentName())
 	require.Equal(t, "tokyo-night", next.Config.Theme)
 
-	rendered := ansi.Strip(RenderSettingsPage(next.ToPageState(next.Config, nil), 100, 30))
+	rendered := ansi.Strip(RenderSettingsPage(next.ToPageState(next.Config), 100, 30))
 	require.Contains(t, rendered, theme.Names()[2])
 
 	// Pressing Esc closes modal without persisting.
@@ -101,7 +101,7 @@ func TestThemeModalMouseSelectionAndOutsideClose(t *testing.T) {
 	}.OpenThemeModal()
 
 	const width, height = 100, 30
-	modal := buildThemeModal(s.ToPageState(s.Config, nil), width, height)
+	modal := buildThemeModal(s.ToPageState(s.Config), width, height)
 	left, top, _, _ := modal.Bounds()
 
 	// First click on row 3 highlights it for preview without applying yet.
@@ -146,7 +146,7 @@ func TestThemeModalScrollAndViewportBounds(t *testing.T) {
 	// Render across wide, medium, narrow, and short viewports without overflowing bounds.
 	for _, vp := range [][2]int{{120, 34}, {80, 24}, {54, 18}, {36, 14}} {
 		w, h := vp[0], vp[1]
-		out := RenderSettingsPage(s.ToPageState(s.Config, nil), w, h)
+		out := RenderSettingsPage(s.ToPageState(s.Config), w, h)
 		lines := strings.Split(out, "\n")
 		require.LessOrEqual(t, len(lines), h, "height overflow at %dx%d", w, h)
 		for i, line := range lines {

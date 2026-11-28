@@ -2,7 +2,6 @@ package preferences
 
 import (
 	"fmt"
-	"runtime"
 	"strings"
 	"time"
 
@@ -66,7 +65,6 @@ type State struct {
 	IsConfigReloading bool
 	IsGeoUpdating     bool
 
-	SysStatus      SysStatusState
 	syncModal      SyncModalState
 	themeModal     ThemeModalState
 	uninstallModal UninstallModalState
@@ -82,7 +80,6 @@ type State struct {
 // NewState 创建新的设置页面状态
 func NewState(configSvc *service.ConfigService, client *service.Client) State {
 	return State{
-		SysStatus: NewSysStatusState(),
 		configSvc: configSvc,
 		client:    client,
 	}
@@ -195,7 +192,7 @@ func (s State) ApplyMihomoVersion(version string) State {
 }
 
 // ToPageState 转换为渲染层所需的 PageState
-func (s State) ToPageState(cfg *service.Config, sysLogs []model.LogEntry) PageState {
+func (s State) ToPageState(cfg *service.Config) PageState {
 	return PageState{
 		Config:          cfg,
 		SelectedSetting: s.selectedSetting,
@@ -211,8 +208,6 @@ func (s State) ToPageState(cfg *service.Config, sysLogs []model.LogEntry) PageSt
 		MihomoLoaded:    s.mihomoLoaded,
 		MihomoLoadErr:   s.mihomoLoadErr,
 		MihomoFromFile:  s.mihomoFromFile,
-		SysStatus:       s.SysStatus,
-		SysLogs:         sysLogs,
 		SyncModal:       s.syncModal,
 		ThemeModal:      s.themeModal,
 		UninstallModal:  s.uninstallModal,
@@ -237,9 +232,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if s.syncModal.Open {
 			return s.handleSyncModalScroll(msg.Up), nil
 		}
-		// actionsPanelBottomY is roughly the height used by Tab bar (3) + Spacer (1) + Config Panel (8) + Spacer (1) + Actions Panel (4) + Desc/Warning (1)
-		newState, cmd := s.HandleMouseScroll(msg.Up, msg.Y, msg.Height, 18)
-		return newState, cmd
+		return s.HandleMouseScroll(msg.Up)
 	case messages.PageMouseClickMsg:
 		if s.uninstallModal.Open {
 			return s.handleUninstallModalClick(msg.X, msg.Y, msg.Width, msg.Height)
@@ -321,19 +314,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 }
 
 // HandleMouseScroll 鼠标滚轮处理
-func (s State) HandleMouseScroll(up bool, pageY, pageHeight, actionsPanelBottomY int) (State, tea.Cmd) {
-	// If we are in the Mihomo tab and the mouse is below the actions panel (where viewport is)
-	if s.activeTab == 1 && s.SysStatus.Supported && s.SysStatus.Viewport.Height > 0 && pageY > actionsPanelBottomY {
-		mouseMsg := tea.MouseMsg{Action: tea.MouseActionPress}
-		if up {
-			mouseMsg.Button = tea.MouseButtonWheelUp
-		} else {
-			mouseMsg.Button = tea.MouseButtonWheelDown
-		}
-		cmd := s.SysStatus.Update(mouseMsg)
-		return s, cmd
-	}
-
+func (s State) HandleMouseScroll(up bool) (State, tea.Cmd) {
 	// 编辑模式下禁用滚轮，避免误切当前正在编辑的配置项
 	if s.editMode {
 		return s, nil
@@ -767,7 +748,6 @@ func (s State) ApplyMihomoOverrides(msg *messages.MihomoOverridesMsg) State {
 	}
 	s.overridesReadAt = msg.ReadAt
 	s.reloadConfig()
-	s.SysStatus.Supported = runtime.GOOS == "linux" && (s.Config == nil || s.Config.Core.Mode != "managed" || s.Config.Core.Runtime == "service")
 	s.mihomoLoaded = true
 	s.mihomoFromFile = true
 	s.mihomoLoadErr = msg.Err
@@ -800,7 +780,6 @@ func (s State) CompleteMihomoOverridesSave(msg *messages.MihomoOverridesSavedMsg
 
 func (s State) ApplyMihomoConfig(msg *messages.MihomoConfigMsg) State {
 	s.reloadConfig()
-	s.SysStatus.Supported = runtime.GOOS == "linux" && (s.Config == nil || s.Config.Core.Mode != "managed" || s.Config.Core.Runtime == "service")
 	s.mihomoLoaded = true
 	s.mihomoFromFile = msg.FromFile
 	if msg.Config != nil {
@@ -874,7 +853,7 @@ func (s State) getEditValue(cfg *service.Config, settingKey string) string {
 	if s.activeTab == 1 {
 		return s.getDraftOverride(settingKey)
 	}
-	return GetSettingValue(s.ToPageState(s.Config, nil), settingKey)
+	return GetSettingValue(s.ToPageState(s.Config), settingKey)
 }
 
 func (s State) getDraftOverride(key string) string {
@@ -1121,28 +1100,6 @@ func (s State) ClearActionStates() State {
 	s.IsCoreRestarting = false
 	s.IsConfigReloading = false
 	s.IsGeoUpdating = false
-	return s
-}
-
-func (s State) HandleMsg(msg tea.Msg, width, height int, cfg *service.Config, sysLogs []model.LogEntry) (State, tea.Cmd) {
-	cmd := s.SysStatus.Update(msg)
-	s = s.SyncSysStatus(width, height, s.Config, sysLogs)
-	return s, cmd
-}
-
-// SyncSysStatus updates the SysStatus dimensions and content based on current state.
-// Should be called on resize, new log, or status change when on the Settings page and Mihomo tab.
-func (s State) SyncSysStatus(width, height int, cfg *service.Config, sysLogs []model.LogEntry) State {
-	if !s.SysStatus.Supported || s.activeTab != 1 {
-		return s
-	}
-
-	pageState := s.ToPageState(s.Config, sysLogs)
-	remainingHeight := CalculateViewportHeight(pageState, width, height)
-
-	s.SysStatus.SyncDimensions(width, remainingHeight)
-	s.SysStatus.UpdateContent(sysLogs)
-
 	return s
 }
 

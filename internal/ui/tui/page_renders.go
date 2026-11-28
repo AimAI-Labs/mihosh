@@ -113,7 +113,7 @@ func (m *Model) renderPage(width, height int) string {
 	case layout.PageConnections:
 		return connections.RenderConnectionsPage(m.connsState.ToPageState(m.chartData, width, height))
 	case layout.PageSettings:
-		return settings.RenderSettingsPage(m.settingsState.ToPageState(m.config, m.logsState.GetSysLogs()), width, height)
+		return settings.RenderSettingsPage(m.settingsState.ToPageState(m.config), width, height)
 	case layout.PageLogs:
 		return logs.RenderLogsPage(m.logsState.ToPageState(width, height))
 	case layout.PageRules:

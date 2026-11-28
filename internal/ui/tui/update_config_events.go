@@ -35,6 +35,10 @@ func reloadConfigCmd(client interface {
 
 func (m Model) applyConfigEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 	switch msg := msg.(type) {
+	case messages.SyncSettingsLoadedMsg:
+		m.settingsState = m.settingsState.OpenSyncSettings(msg)
+		return m, nil, true
+
 	case messages.SyncDoneMsg:
 		m.settingsState = m.settingsState.CompleteSync(msg)
 		if msg.Err != nil {
@@ -42,13 +46,15 @@ func (m Model) applyConfigEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 			return m, nil, true
 		}
 		m.clearErrorNotice()
-		if msg.Reloaded {
-			if cfg, err := service.Load(); err == nil && cfg != nil {
-				m.applyStoredConfig(cfg)
+		if cfg := msg.Config; cfg != nil {
+			m.applyStoredConfig(cfg)
+			if msg.Action == "import" || msg.Action == "pull" {
 				m.autoRefreshRemaining = cfg.AutoRefreshInterval
 				m.subState = m.subState.ApplySubs(cfg.Subs, cfg.ActiveSub)
 			}
-			m.nodesState = m.nodesState.ReloadChains()
+		}
+		if msg.Chains != nil {
+			m.nodesState = m.nodesState.ApplyChains(*msg.Chains)
 		}
 		if msg.Summary != "" {
 			m.publishNotice(msg.Summary, messages.NoticeSuccess)

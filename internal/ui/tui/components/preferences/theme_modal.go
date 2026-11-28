@@ -102,7 +102,7 @@ func (s State) handleThemeModalScroll(up bool) State {
 }
 
 func (s State) handleThemeModalClick(pageX, pageY, pageWidth, pageHeight int) (State, tea.Cmd) {
-	modal := buildThemeModal(s.ToPageState(s.Config, nil), pageWidth, pageHeight)
+	modal := buildThemeModal(s.ToPageState(s.Config), pageWidth, pageHeight)
 	left, top, right, bottom := modal.Bounds()
 	if pageY < top || pageY >= bottom || pageX < left || pageX >= right {
 		s.themeModal = ThemeModalState{}

@@ -10,67 +10,22 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AimAI-Labs/mihosh/internal/domain/model"
-	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/logs"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
-	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
 var activeStatusRe = regexp.MustCompile(`Active: (.*? (?:.*?\)))`)
 
-type SysStatusState struct {
-	Supported  bool
-	Viewport   viewport.Model
-	LastTick   time.Time
-	LastOutput string
-}
-
-func NewSysStatusState() SysStatusState {
-	vp := viewport.New(0, 0)
-	vp.MouseWheelEnabled = true
-	return SysStatusState{
-		Supported: runtime.GOOS == "linux",
-		Viewport:  vp,
-	}
-}
-
-func (s *SysStatusState) SyncDimensions(width, remainingHeight int) {
-	if !s.Supported {
-		return
-	}
-	s.Viewport.Width = width - 4
-	if remainingHeight < 0 {
-		remainingHeight = 0
-	}
-	s.Viewport.Height = remainingHeight
-}
-
-func (s *SysStatusState) UpdateContent(sysLogs []model.LogEntry) {
-	if !s.Supported {
-		return
-	}
-	combined := s.LastOutput
-	if len(sysLogs) > 0 {
-		combined += "\n\n"
-		for _, lg := range sysLogs {
-			// logs.RenderLogEntry width parameter is usually 0 if we want it to wrap itself, but we can pass viewport width.
-			combined += logs.RenderLogEntry(lg, false, s.Viewport.Width, 0) + "\n"
-		}
-	}
-	s.Viewport.SetContent(combined)
-}
-
-func FetchSysStatusCmd() tea.Cmd {
+func FetchSysStatusCmd(generation uint64) tea.Cmd {
 	return func() tea.Msg {
 		args := []string{"status", "mihomo", "--no-pager", "-n", "0"}
 		if cfg, err := service.Load(); err == nil {
 			if cfg.Core.Mode != "managed" && cfg.Core.ExternalController != "" {
-				return messages.SysStatusResultMsg{}
+				return messages.SysStatusResultMsg{Generation: generation}
 			}
 			if cfg.Core.Mode == "managed" {
 				if cfg.Core.Runtime != "service" {
-					return messages.SysStatusResultMsg{}
+					return messages.SysStatusResultMsg{Generation: generation}
 				}
 				if root, err := service.GetConfigDir(); err == nil {
 					args = []string{"--user", "status", service.ServiceName(root), "--no-pager", "-n", "0"}
@@ -79,8 +34,9 @@ func FetchSysStatusCmd() tea.Cmd {
 		}
 		out, err := systemctlStatus(args...)
 		return messages.SysStatusResultMsg{
-			Output: out,
-			Err:    err,
+			Generation: generation,
+			Output:     out,
+			Err:        err,
 		}
 	}
 }
@@ -114,42 +70,15 @@ func systemctlStatus(args ...string) (string, error) {
 	return string(out), err
 }
 
-func TickSysStatusCmd() tea.Cmd {
-	return tea.Tick(time.Second, func(t time.Time) tea.Msg {
-		return messages.SysStatusTickMsg(t)
-	})
-}
-
-func (s *SysStatusState) Update(msg tea.Msg) tea.Cmd {
-	if !s.Supported {
-		return nil
+// SystemStatusText formats the output shown in the Core status card.
+func SystemStatusText(msg messages.SysStatusResultMsg) string {
+	if msg.Output != "" {
+		return parseSystemctlStatusCompact(msg.Output)
 	}
-
-	switch msg := msg.(type) {
-	case messages.SysStatusTickMsg:
-		s.LastTick = time.Time(msg)
-		return FetchSysStatusCmd()
-
-	case messages.SysStatusResultMsg:
-		if msg.Output != "" {
-			parsed := parseSystemctlStatusCompact(msg.Output)
-			if parsed != s.LastOutput {
-				s.LastOutput = parsed
-			}
-		} else if msg.Err != nil {
-			s.LastOutput = msg.Err.Error()
-		} else {
-			s.LastOutput = ""
-		}
-		return TickSysStatusCmd()
-
-	case tea.MouseMsg:
-		var cmd tea.Cmd
-		s.Viewport, cmd = s.Viewport.Update(msg)
-		return cmd
+	if msg.Err != nil {
+		return msg.Err.Error()
 	}
-
-	return nil
+	return ""
 }
 
 func parseSystemctlStatusCompact(output string) string {
