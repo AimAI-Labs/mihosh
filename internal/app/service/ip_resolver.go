@@ -20,6 +20,7 @@ type IPResolver struct {
 	cache         map[string]*model.ResolvedIP
 	cacheTime     time.Time
 	cacheTTL      time.Duration
+	refreshDone   chan struct{}
 	dockerChecked bool
 	dockerOK      bool
 	tsChecked     bool
@@ -40,18 +41,32 @@ func (r *IPResolver) Resolve(ip string) *model.ResolvedIP {
 		return &model.ResolvedIP{IP: ip, IsPrivate: false}
 	}
 
+	r.refresh()
 	r.mu.Lock()
-	expired := time.Since(r.cacheTime) >= r.cacheTTL
+	resolved, ok := r.cache[ip]
+	dockerOK, tsOK := r.dockerOK, r.tsOK
+	r.mu.Unlock()
+	if ok {
+		return resolved
+	}
+	return r.guessBySubnet(ip, dockerOK, tsOK)
+}
+
+func (r *IPResolver) refresh() {
+	r.mu.Lock()
+	if time.Since(r.cacheTime) < r.cacheTTL {
+		r.mu.Unlock()
+		return
+	}
+	if done := r.refreshDone; done != nil {
+		r.mu.Unlock()
+		<-done
+		return
+	}
+	done := make(chan struct{})
+	r.refreshDone = done
 	dockerChecked, dockerOK := r.dockerChecked, r.dockerOK
 	tsChecked, tsOK := r.tsChecked, r.tsOK
-	if !expired {
-		if resolved, ok := r.cache[ip]; ok {
-			r.mu.Unlock()
-			return resolved
-		}
-		r.mu.Unlock()
-		return r.guessBySubnet(ip, dockerOK, tsOK)
-	}
 	r.mu.Unlock()
 
 	// Run external CLI probes outside r.mu with a strict timeout so a hung daemon never deadlocks callers.
@@ -78,12 +93,9 @@ func (r *IPResolver) Resolve(ip string) *model.ResolvedIP {
 	r.tsChecked, r.tsOK = tsChecked, tsOK
 	r.cache = nextCache
 	r.cacheTime = time.Now()
-	resolved, ok := r.cache[ip]
+	r.refreshDone = nil
+	close(done)
 	r.mu.Unlock()
-	if ok {
-		return resolved
-	}
-	return r.guessBySubnet(ip, dockerOK, tsOK)
 }
 
 // IsPrivateIP 判断是否为内网IP
