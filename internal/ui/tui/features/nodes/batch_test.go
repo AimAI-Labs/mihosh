@@ -13,8 +13,35 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+func TestNodeResultsReuseSortAndRefreshNoticeAfterLanguageChange(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	i18n.SetLanguageOverride("en-US")
+	s := State{ProxySortOrder: SortOrderNameAsc, ShowTestDetail: true}
+	s.appendTestResult(TestResultEntry{Name: "Zulu", Delay: 30})
+	s.appendTestResult(TestResultEntry{Name: "alpha", Error: "fixture"})
+	first := s.ToPageState(100, 32).TestResults
+	second := s.ToPageState(100, 32).TestResults
+	if first[0].Name != "alpha" || &first[0] != &second[0] {
+		t.Fatal("sorted results should be reused until a test result or order changes")
+	}
+	en := s.TestResultsNotice()
+	i18n.SetLanguageOverride("zh-CN")
+	zh := s.TestResultsNotice()
+	if en.Text == zh.Text || zh.Level != messages.NoticeWarning {
+		t.Fatal("notice did not refresh in the selected language")
+	}
+	for range testResultCap {
+		s.appendTestResult(TestResultEntry{Name: "new", Delay: 10})
+	}
+	if s.TestResultsNotice().Level != messages.NoticeSuccess {
+		t.Fatal("evicted failures still appear in the result notice")
+	}
+}
 
 func TestNodesBatchRespectsCapacity(t *testing.T) {
 	const total = model.TestConcurrency * 5

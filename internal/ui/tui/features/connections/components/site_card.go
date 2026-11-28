@@ -63,12 +63,12 @@ func RenderSiteTestSection(siteTests []model.SiteTest, selectedIdx int, width in
 func RenderSiteCard(site model.SiteTest, selected bool, width int) string {
 	innerWidth := width - 2 // 减去 padding(2)，border 绘制在 width 外部
 
-	// 卡片边框样式 — Tokyo Night
+	// 卡片边框样式
 	var borderColor lipgloss.Color
 	if selected {
-		borderColor = styles.Primary() // #7AA2F7 蓝
+		borderColor = styles.Primary()
 	} else {
-		borderColor = styles.Border() // #414868 暗边框
+		borderColor = styles.Border()
 	}
 
 	cardStyle := lipgloss.NewStyle().
@@ -76,14 +76,14 @@ func RenderSiteCard(site model.SiteTest, selected bool, width int) string {
 		Padding(0, 1).
 		MarginRight(1).
 		BorderStyle(theme.Frame()).
-		BorderForeground(borderColor)
+		BorderForeground(theme.Resolve(borderColor))
 
 	// 图标
 	iconStyle := lipgloss.NewStyle().
 		Bold(true).
 		Width(innerWidth).
 		Align(lipgloss.Center).
-		Foreground(styles.Text())
+		Foreground(theme.Resolve(styles.Text()))
 
 	// 名称：truncate 防止溢出
 	name := site.Name
@@ -91,7 +91,7 @@ func RenderSiteCard(site model.SiteTest, selected bool, width int) string {
 		name = string([]rune(name)[:innerWidth-1]) + "…"
 	}
 	nameStyle := lipgloss.NewStyle().
-		Foreground(styles.Gray()).
+		Foreground(theme.Resolve(styles.Gray())).
 		Width(innerWidth).
 		Align(lipgloss.Center)
 
@@ -102,28 +102,28 @@ func RenderSiteCard(site model.SiteTest, selected bool, width int) string {
 	switch {
 	case site.Testing:
 		delayStr = "⟳"
-		delayColor = styles.Warning() // #E0AF68 黄
+		delayColor = styles.Warning()
 	case site.Error != "":
 		delayStr = "✗"
-		delayColor = styles.Danger() // #F7768E 红
+		delayColor = styles.Danger()
 	case site.Delay > 0:
 		delayStr = fmt.Sprintf("%dms", site.Delay)
 		switch {
 		case site.Delay < 300:
-			delayColor = styles.Success() // #9ECE6A 绿
+			delayColor = styles.Success()
 		case site.Delay < 800:
-			delayColor = styles.Warning() // #E0AF68 黄
+			delayColor = styles.Warning()
 		default:
-			delayColor = styles.Danger() // #F7768E 红
+			delayColor = styles.Danger()
 		}
 	default:
 		delayStr = "—"
-		delayColor = styles.Border() // #414868 暗灰
+		delayColor = styles.Border()
 	}
 
 	delayStyle := lipgloss.NewStyle().
 		Bold(site.Delay > 0 || site.Testing).
-		Foreground(delayColor).
+		Foreground(theme.Resolve(delayColor)).
 		Width(innerWidth).
 		Align(lipgloss.Center)
 

@@ -90,11 +90,14 @@ type State struct {
 	testBatch      service.TestBatch
 	batchMode      bool
 	// Ring Buffer for test results (success + failure)
-	TestResultsArr  []TestResultEntry
-	resultHead      int // 写入位置
-	resultCount     int // 已写入总数（上限 testResultCap）
-	ShowTestDetail  bool
-	DetailScrollTop int
+	TestResultsArr   []TestResultEntry
+	resultHead       int // 写入位置
+	resultCount      int // 已写入总数（上限 testResultCap）
+	resultFailed     int
+	resultGeneration uint64
+	resultCache      *testResultCache
+	ShowTestDetail   bool
+	DetailScrollTop  int
 	// 排序
 	ProxySortOrder  ProxySortOrder
 	OriginalProxies []string // 记录原始顺序，便于恢复
@@ -111,6 +114,15 @@ type State struct {
 	doubleClickDetector common.DoubleClickDetector[MouseTarget]
 }
 
+type testResultCache struct {
+	sortBy           ProxySortOrder
+	sortedGeneration uint64
+	sorted           []TestResultEntry
+	noticeGeneration uint64
+	noticeLanguage   uint64
+	notice           messages.NoticeMsg
+}
+
 // appendTestResult 向 Ring Buffer 追加一条测速结果记录
 func (s *State) appendTestResult(entry TestResultEntry) {
 	if len(s.TestResultsArr) < testResultCap {
@@ -118,7 +130,17 @@ func (s *State) appendTestResult(entry TestResultEntry) {
 		copy(buf, s.TestResultsArr)
 		s.TestResultsArr = buf
 	}
+	if s.resultCount == testResultCap && s.TestResultsArr[s.resultHead].Error != "" {
+		s.resultFailed--
+	}
 	s.TestResultsArr[s.resultHead] = entry
+	if entry.Error != "" {
+		s.resultFailed++
+	}
+	s.resultGeneration++
+	if s.resultCache == nil {
+		s.resultCache = &testResultCache{}
+	}
 	s.resultHead = (s.resultHead + 1) % testResultCap
 	if s.resultCount < testResultCap {
 		s.resultCount++
@@ -140,35 +162,43 @@ func (s State) TestResults() []TestResultEntry {
 
 // TestResultsNotice summarizes the retained test records for the global notice row.
 func (s State) TestResultsNotice() messages.NoticeMsg {
-	results := s.TestResults()
-	if len(results) == 0 {
+	if s.resultCount == 0 {
 		return messages.NoticeMsg{}
 	}
-	failed := 0
-	for _, result := range results {
-		if result.Error != "" {
-			failed++
-		}
+	lang := i18n.Revision()
+	if cache := s.resultCache; cache != nil && cache.noticeGeneration == s.resultGeneration && cache.noticeLanguage == lang {
+		return cache.notice
 	}
-	text := i18n.Tf("nodes.result_badge", len(results))
+	text := i18n.Tf("nodes.result_badge", s.resultCount)
 	level := messages.NoticeSuccess
-	if failed > 0 {
-		text += " " + i18n.Tf("nodes.result_fail_count", failed)
+	if s.resultFailed > 0 {
+		text += " " + i18n.Tf("nodes.result_fail_count", s.resultFailed)
 		level = messages.NoticeWarning
 	}
-	return messages.NoticeMsg{Text: text + " " + i18n.T("nodes.view_detail"), Level: level}
+	notice := messages.NoticeMsg{Text: text + " " + i18n.T("nodes.view_detail"), Level: level}
+	if cache := s.resultCache; cache != nil {
+		cache.noticeGeneration, cache.noticeLanguage, cache.notice = s.resultGeneration, lang, notice
+	}
+	return notice
 }
 
 // sortedTestResults 返回按当前排序模式排列的测速结果列表
 func (s State) sortedTestResults() []TestResultEntry {
+	if cache := s.resultCache; cache != nil && cache.sortedGeneration == s.resultGeneration && cache.sortBy == s.ProxySortOrder {
+		return cache.sorted
+	}
 	result := s.TestResults()
 	if len(result) == 0 {
 		return result
 	}
 	switch s.ProxySortOrder {
-	case SortOrderNameAsc:
+	case SortOrderNameAsc, SortOrderAvailable:
+		names := make(map[string]string, len(result))
+		for _, entry := range result {
+			names[entry.Name] = strings.ToLower(entry.Name)
+		}
 		sort.Slice(result, func(i, j int) bool {
-			return strings.ToLower(result[i].Name) < strings.ToLower(result[j].Name)
+			return names[result[i].Name] < names[result[j].Name]
 		})
 	case SortOrderDelayAsc:
 		sort.Slice(result, func(i, j int) bool {
@@ -180,11 +210,10 @@ func (s State) sortedTestResults() []TestResultEntry {
 			}
 			return rank(result[i]) < rank(result[j])
 		})
-	case SortOrderAvailable:
-		sort.Slice(result, func(i, j int) bool {
-			return strings.ToLower(result[i].Name) < strings.ToLower(result[j].Name)
-		})
 		// SortOrderOriginal: 保持 TestResults() 返回的最新在前顺序
+	}
+	if cache := s.resultCache; cache != nil {
+		cache.sortedGeneration, cache.sortBy, cache.sorted = s.resultGeneration, s.ProxySortOrder, result
 	}
 	return result
 }
@@ -193,6 +222,9 @@ func (s State) sortedTestResults() []TestResultEntry {
 func (s *State) clearTestResults() {
 	s.resultHead = 0
 	s.resultCount = 0
+	s.resultFailed = 0
+	s.resultGeneration++
+	s.resultCache = nil
 }
 
 // displayProxies 返回当前应显示的节点列表（搜索时返回过滤结果，否则返回全部）
@@ -210,6 +242,10 @@ func (s State) displayProxies() []string {
 // ToPageState 转换为渲染层所需的 PageState
 func (s State) ToPageState(width, height int) PageState {
 	activeChain, _ := s.ActiveGroupChain()
+	var results []TestResultEntry
+	if s.ShowTestDetail {
+		results = s.sortedTestResults()
+	}
 	return PageState{
 		Mode:             s.Mode,
 		Layout:           s.Layout,
@@ -224,7 +260,7 @@ func (s State) ToPageState(width, height int) PageState {
 		TotalProxies:     len(s.CurrentProxies),
 		Testing:          s.Testing,
 		TestingTarget:    s.TestingTarget,
-		TestResults:      s.sortedTestResults(),
+		TestResults:      results,
 		ShowTestDetail:   s.ShowTestDetail,
 		DetailScrollTop:  s.DetailScrollTop,
 		CurrentSortOrder: s.ProxySortOrder,

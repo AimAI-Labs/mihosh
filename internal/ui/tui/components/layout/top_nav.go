@@ -3,6 +3,7 @@ package layout
 import (
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/styles"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
@@ -26,19 +27,6 @@ const (
 	PageCount // 页面总数，必须放在最后
 )
 
-// getTopNavItems 获取顶部导航项目
-func getTopNavItems() []struct{ Label string } {
-	return []struct{ Label string }{
-		{i18n.T("menu.nodes")},
-		{i18n.T("menu.connections")},
-		{i18n.T("menu.logs")},
-		{i18n.T("menu.rules")},
-		{i18n.T("menu.sub")},
-		{i18n.T("menu.settings")},
-		{i18n.T("menu.core")},
-	}
-}
-
 const TopNavHeight = 3
 
 type TopNavRefreshStatus struct {
@@ -52,6 +40,40 @@ type topNavItemBounds struct {
 	Page   PageType
 	StartX int
 	EndX   int
+}
+
+type topNavLabels struct {
+	labels [PageCount]string
+	bounds [PageCount]topNavItemBounds
+}
+
+var topNavLabelCache struct {
+	sync.Mutex
+	revision uint64
+	data     *topNavLabels
+}
+
+func currentTopNavLabels() *topNavLabels {
+	topNavLabelCache.Lock()
+	defer topNavLabelCache.Unlock()
+	revision := i18n.Revision()
+	if topNavLabelCache.data == nil || topNavLabelCache.revision != revision {
+		keys := [PageCount]string{
+			"menu.nodes", "menu.connections", "menu.logs", "menu.rules",
+			"menu.sub", "menu.settings", "menu.core",
+		}
+		data := &topNavLabels{}
+		x := 0
+		for i, key := range keys {
+			label := " " + i18n.T(key) + " "
+			data.labels[i] = label
+			end := x + lipgloss.Width(label)
+			data.bounds[i] = topNavItemBounds{Page: PageType(i), StartX: x, EndX: end}
+			x = end + 1
+		}
+		topNavLabelCache.revision, topNavLabelCache.data = revision, data
+	}
+	return topNavLabelCache.data
 }
 
 // RenderTopNav 渲染顶部横向导航栏。导航栏无标题，使用与节点管理面板一致的方框语言。
@@ -79,11 +101,11 @@ func commonMinTopNavWidth() int {
 }
 
 func topNavBorderStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(styles.Border())
+	return lipgloss.NewStyle().Foreground(theme.Resolve(styles.Border()))
 }
 
 func renderTopNavContent(currentPage PageType, width int, refreshStatus ...TopNavRefreshStatus) string {
-	items := getTopNavItems()
+	nav := currentTopNavLabels()
 	activeStyle := lipgloss.NewStyle().
 		Background(theme.Resolve(common.Selected())).
 		Foreground(theme.Resolve(styles.Primary())).
@@ -91,21 +113,20 @@ func renderTopNavContent(currentPage PageType, width int, refreshStatus ...TopNa
 	inactiveStyle := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Gray()))
 	separatorStyle := inactiveStyle
 
-	parts := make([]string, 0, len(items)*2)
-	for i, item := range items {
-		label := " " + item.Label + " "
+	parts := make([]string, 0, len(nav.labels)*2)
+	for i, label := range nav.labels {
 		if PageType(i) == currentPage {
 			parts = append(parts, activeStyle.Render(label))
 		} else {
 			parts = append(parts, inactiveStyle.Render(label))
 		}
-		if i < len(items)-1 {
+		if i < len(nav.labels)-1 {
 			parts = append(parts, separatorStyle.Render("│"))
 		}
 	}
 
 	left := lipgloss.JoinHorizontal(lipgloss.Left, parts...)
-	offset, visible, right := topNavViewport(currentPage, width, refreshStatus...)
+	offset, visible, right := topNavViewport(currentPage, width, nav.bounds[:], refreshStatus...)
 	left = ansi.Cut(left, offset, offset+visible)
 	if right == "" {
 		return fitTopNavLine(left, width)
@@ -118,8 +139,7 @@ func renderTopNavContent(currentPage PageType, width int, refreshStatus ...TopNa
 
 // topNavViewport is shared by rendering and hit testing. Narrow terminals keep
 // the selected page visible while retaining the existing refresh indicator.
-func topNavViewport(currentPage PageType, width int, status ...TopNavRefreshStatus) (int, int, string) {
-	bounds := calcTopNavItemBounds()
+func topNavViewport(currentPage PageType, width int, bounds []topNavItemBounds, status ...TopNavRefreshStatus) (int, int, string) {
 	fullWidth := 0
 	if len(bounds) > 0 {
 		fullWidth = bounds[len(bounds)-1].EndX
@@ -198,37 +218,19 @@ func GetClickedTopNavPageForState(x, y, width int, currentPage PageType, status 
 	if y != 1 || x <= 0 || x >= width-1 {
 		return -1
 	}
-	offset, visible, _ := topNavViewport(currentPage, width-2, status...)
+	nav := currentTopNavLabels()
+	offset, visible, _ := topNavViewport(currentPage, width-2, nav.bounds[:], status...)
 	contentX := x - 1
 	if contentX >= visible {
 		return -1
 	}
 	contentX += offset
-	for _, bounds := range calcTopNavItemBounds() {
+	for _, bounds := range nav.bounds {
 		if contentX >= bounds.StartX && contentX < bounds.EndX {
 			return bounds.Page
 		}
 	}
 	return -1
-}
-
-func calcTopNavItemBounds() []topNavItemBounds {
-	items := getTopNavItems()
-	bounds := make([]topNavItemBounds, 0, len(items))
-	x := 0
-	for i, item := range items {
-		itemWidth := lipgloss.Width(" " + item.Label + " ")
-		bounds = append(bounds, topNavItemBounds{
-			Page:   PageType(i),
-			StartX: x,
-			EndX:   x + itemWidth,
-		})
-		x += itemWidth
-		if i < len(items)-1 {
-			x++
-		}
-	}
-	return bounds
 }
 
 func renderTopNavRefreshStatus(status TopNavRefreshStatus, includeLabel bool) string {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/styles"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
@@ -23,17 +24,17 @@ func newDetailStyles() detailStyles {
 	return detailStyles{
 		Header: lipgloss.NewStyle().
 			Bold(true).
-			Foreground(styles.Primary()),
+			Foreground(theme.Resolve(styles.Primary())),
 		SectionTitle: lipgloss.NewStyle().
-			Foreground(styles.Secondary()),
+			Foreground(theme.Resolve(styles.Secondary())),
 		Label: lipgloss.NewStyle().
-			Foreground(styles.Primary()),
+			Foreground(theme.Resolve(styles.Primary())),
 		Value: lipgloss.NewStyle().
-			Foreground(common.Bright()),
+			Foreground(theme.Resolve(common.Bright())),
 		JSON: lipgloss.NewStyle().
-			Foreground(common.Success()),
+			Foreground(theme.Resolve(common.Success())),
 		Dim: lipgloss.NewStyle().
-			Foreground(styles.Secondary()),
+			Foreground(theme.Resolve(styles.Secondary())),
 	}
 }
 

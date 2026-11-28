@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/styles"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -57,7 +58,7 @@ func TestRenderTopNavUsesNeutralBorderWhenIdle(t *testing.T) {
 
 	style := topNavBorderStyle()
 
-	if got := style.GetForeground(); got != styles.Border() {
+	if got := style.GetForeground(); got != theme.Resolve(styles.Border()) {
 		t.Fatalf("expected idle top nav border to use neutral border color, got %q", got)
 	}
 }
@@ -68,7 +69,7 @@ func TestRenderTopNavKeepsNeutralBorderWhenActiveStatusIsProvided(t *testing.T) 
 
 	style := topNavBorderStyle()
 
-	if got := style.GetForeground(); got != styles.Border() {
+	if got := style.GetForeground(); got != theme.Resolve(styles.Border()) {
 		t.Fatalf("expected active top nav border to remain neutral, got %q", got)
 	}
 }

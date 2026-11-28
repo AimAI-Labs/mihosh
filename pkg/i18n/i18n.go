@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/jeandeaual/go-locale"
 )
@@ -18,12 +19,17 @@ var (
 	dict      map[string]string
 	fallback  map[string]string
 	mutex     sync.RWMutex
+	revision  atomic.Uint64
 )
+
+// Revision identifies the active translation catalog for UI caches.
+func Revision() uint64 { return revision.Load() }
 
 // Init initializes the i18n system by detecting system locale and loading the correct JSON.
 func Init() {
 	mutex.Lock()
 	defer mutex.Unlock()
+	defer revision.Add(1)
 
 	dict = make(map[string]string)
 	fallback = make(map[string]string)
@@ -54,6 +60,7 @@ func Init() {
 func SetLanguageOverride(lang string) {
 	mutex.Lock()
 	defer mutex.Unlock()
+	previous := isChinese
 	switch lang {
 	case "zh-CN":
 		isChinese = true
@@ -68,6 +75,9 @@ func SetLanguageOverride(lang string) {
 				isChinese = true
 			}
 		}
+	}
+	if previous != isChinese {
+		revision.Add(1)
 	}
 }
 
