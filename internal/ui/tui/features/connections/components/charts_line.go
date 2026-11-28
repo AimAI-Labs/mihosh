@@ -9,7 +9,6 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
-	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -311,10 +310,10 @@ func RenderTrafficLineChart(
 	}
 	opts = NormalizeChartOptions(opts)
 
-	showTimeAxis := height >= 6
+	showTimeAxis := height >= 5
 	plotH := height - 2
-	if showTimeAxis {
-		plotH = height - 3
+	if !showTimeAxis {
+		plotH = height - 1
 	}
 
 	peak := max(common.FindMax(uploadData), common.FindMax(downloadData))
@@ -361,9 +360,6 @@ func RenderTrafficLineChart(
 	}
 
 	var lines []string
-
-	// 顶部图例与实时速度行
-	lines = append(lines, renderTrafficChartHeader(uploadData, downloadData, peak, formatFunc, width, upStyle, downStyle, labelStyle))
 
 	// 双系列 Braille 光栅化
 	upCanvas := newBrailleCanvas(plotW, plotH)
@@ -490,46 +486,6 @@ func RenderTrafficLineChart(
 	}
 
 	return strings.Join(lines, "\n")
-}
-
-func renderTrafficChartHeader(
-	uploadData []int64,
-	downloadData []int64,
-	peak int64,
-	formatFunc func(int64) string,
-	width int,
-	upStyle lipgloss.Style,
-	downStyle lipgloss.Style,
-	mutedStyle lipgloss.Style,
-) string {
-	var lastUp, lastDown int64
-	if len(uploadData) > 0 {
-		lastUp = uploadData[len(uploadData)-1]
-	}
-	if len(downloadData) > 0 {
-		lastDown = downloadData[len(downloadData)-1]
-	}
-
-	left := upStyle.Render("● ↑"+i18n.T("conns.chart_legend_up")+" "+formatFunc(lastUp)) +
-		"  " +
-		downStyle.Render("● ↓"+i18n.T("conns.chart_legend_down")+" "+formatFunc(lastDown))
-
-	if lipgloss.Width(left) > width {
-		left = upStyle.Render("● ↑"+formatFunc(lastUp)) + "  " + downStyle.Render("● ↓"+formatFunc(lastDown))
-	}
-	if lipgloss.Width(left) > width {
-		return common.TruncateDisplay(left, width)
-	}
-
-	if peak > 0 {
-		peakText := mutedStyle.Render(i18n.Tf("conns.chart_peak", formatFunc(peak)))
-		gap := width - lipgloss.Width(left) - lipgloss.Width(peakText)
-		if gap >= 2 {
-			return left + strings.Repeat(" ", gap) + peakText
-		}
-	}
-
-	return left
 }
 
 func computeTimeAxisTicks(plotW int, timestamps []time.Time, timeRange TrafficTimeRange) []timeTick {

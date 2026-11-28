@@ -94,10 +94,14 @@ func TestRenderTrafficLineChartSmoothAndLinear(t *testing.T) {
 	require.True(t, containsBrailleRune(linear), "expected Braille runes in linear chart")
 	require.NotEqual(t, smooth, linear, "smooth and linear charts should render differently")
 
-	// Legends, live speeds, peak, 3 Y-axis ticks (top, mid, 0 B/s), and MM:SS time axis
+	// 3 Y-axis ticks (top, mid, 0 B/s), MM:SS time axis, and no redundant speed/legend header
 	for _, view := range []string{smooth, linear} {
-		require.Contains(t, view, i18n.T("conns.chart_legend_up"))
-		require.Contains(t, view, i18n.T("conns.chart_legend_down"))
+		require.Equal(t, 9, lipgloss.Height(view))
+		firstLine := strings.Split(view, "\n")[0]
+		require.Contains(t, firstLine, "┤", "expected first row to be top Y-axis tick")
+		for _, unwanted := range []string{"↑", "↓", "上传", "下载", "Upload", "Download"} {
+			require.NotContains(t, view, unwanted)
+		}
 		require.Contains(t, view, "0 B/s")
 		require.Contains(t, view, "30:00")
 		require.Contains(t, view, "30:58")
