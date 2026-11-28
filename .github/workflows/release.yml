@@ -60,10 +60,6 @@ jobs:
             goarch: amd64
           - goos: darwin
             goarch: arm64
-          # - goos: windows
-          #   goarch: amd64
-          # - goos: windows
-          #   goarch: arm64
 
     steps:
       - uses: actions/checkout@v7
@@ -74,34 +70,19 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Build
+      - name: Build and package
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           VERSION: ${{ github.ref_name }}
-          COMMIT: ${{ github.sha }}
-        run: |
-          DATE="$(date -u +%Y-%m-%d)"
-          LDFLAGS="-s -w -X github.com/AimAI-Labs/mihosh/internal/domain/model.Version=${VERSION} -X github.com/AimAI-Labs/mihosh/internal/domain/model.Commit=${COMMIT} -X github.com/AimAI-Labs/mihosh/internal/domain/model.Date=${DATE}"
-          if [ "$GOOS" = "windows" ]; then
-            go build -ldflags="${LDFLAGS}" -o mihosh.exe .
-          else
-            go build -ldflags="${LDFLAGS}" -o mihosh .
-          fi
-
-      - name: Package
-        run: |
-          if [ "${{ matrix.goos }}" = "windows" ]; then
-            zip mihosh-${{ matrix.goos }}-${{ matrix.goarch }}.zip mihosh.exe
-          else
-            tar -czvf mihosh-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz mihosh
-          fi
+        run: bash scripts/package-release.sh "$VERSION" dist
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
           name: mihosh-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: mihosh-*.*
+          path: dist/mihosh-*
+          if-no-files-found: error
 
   release:
     needs: build
@@ -118,6 +99,8 @@ jobs:
       - name: Download artifacts
         uses: actions/download-artifact@v8
         with:
+          pattern: mihosh-*
+          path: dist
           merge-multiple: true
 
       - name: Determine release channel
@@ -141,12 +124,23 @@ jobs:
           git show "$GITHUB_SHA:scripts/release-notes.sh" | bash -s -- \
             "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" > "$RUNNER_TEMP/release-notes.md"
 
+      - name: Verify release files and write version metadata
+        shell: bash
+        run: |
+          asset_version="${GITHUB_REF_NAME//+/_}"
+          for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
+            binary="dist/mihosh-$platform-$asset_version"
+            gzip -dc "$binary.gz" | cmp "$binary" -
+          done
+          printf '%s\n' "$GITHUB_REF_NAME" > dist/version.txt
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            mihosh-*.tar.gz
-            mihosh-*.zip
+            dist/mihosh-*
+            dist/version.txt
+          fail_on_unmatched_files: true
           body_path: ${{ runner.temp }}/release-notes.md
           prerelease: ${{ steps.channel.outputs.prerelease }}
 
@@ -160,10 +154,11 @@ jobs:
 
           mkdir -p Formula
 
-          darwin_amd64_sha="$(sha256sum mihosh-darwin-amd64.tar.gz | awk '{print $1}')"
-          darwin_arm64_sha="$(sha256sum mihosh-darwin-arm64.tar.gz | awk '{print $1}')"
-          linux_amd64_sha="$(sha256sum mihosh-linux-amd64.tar.gz | awk '{print $1}')"
-          linux_arm64_sha="$(sha256sum mihosh-linux-arm64.tar.gz | awk '{print $1}')"
+          asset_version="${VERSION//+/_}"
+          darwin_amd64_sha="$(sha256sum "dist/mihosh-darwin-amd64-${asset_version}.gz" | awk '{print $1}')"
+          darwin_arm64_sha="$(sha256sum "dist/mihosh-darwin-arm64-${asset_version}.gz" | awk '{print $1}')"
+          linux_amd64_sha="$(sha256sum "dist/mihosh-linux-amd64-${asset_version}.gz" | awk '{print $1}')"
+          linux_arm64_sha="$(sha256sum "dist/mihosh-linux-arm64-${asset_version}.gz" | awk '{print $1}')"
 
           cat > Formula/mihosh.rb <<EOF
           class Mihosh < Formula
@@ -174,29 +169,30 @@ jobs:
 
             on_macos do
               on_arm do
-                url "https://github.com/${REPOSITORY}/releases/download/${VERSION}/mihosh-darwin-arm64.tar.gz"
+                url "https://github.com/${REPOSITORY}/releases/download/${VERSION}/mihosh-darwin-arm64-${asset_version}.gz"
                 sha256 "${darwin_arm64_sha}"
               end
 
               on_intel do
-                url "https://github.com/${REPOSITORY}/releases/download/${VERSION}/mihosh-darwin-amd64.tar.gz"
+                url "https://github.com/${REPOSITORY}/releases/download/${VERSION}/mihosh-darwin-amd64-${asset_version}.gz"
                 sha256 "${darwin_amd64_sha}"
               end
             end
 
             on_linux do
               on_arm do
-                url "https://github.com/${REPOSITORY}/releases/download/${VERSION}/mihosh-linux-arm64.tar.gz"
+                url "https://github.com/${REPOSITORY}/releases/download/${VERSION}/mihosh-linux-arm64-${asset_version}.gz"
                 sha256 "${linux_arm64_sha}"
               end
 
               on_intel do
-                url "https://github.com/${REPOSITORY}/releases/download/${VERSION}/mihosh-linux-amd64.tar.gz"
+                url "https://github.com/${REPOSITORY}/releases/download/${VERSION}/mihosh-linux-amd64-${asset_version}.gz"
                 sha256 "${linux_amd64_sha}"
               end
             end
 
             def install
+              chmod 0755, "mihosh"
               bin.install "mihosh"
             end
 

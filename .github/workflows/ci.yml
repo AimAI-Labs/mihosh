@@ -43,5 +43,8 @@ jobs:
       - name: Test
         run: go test ./...
 
+      - name: Test installer
+        run: bash scripts/test-install.sh
+
       - name: Build
         run: go build .

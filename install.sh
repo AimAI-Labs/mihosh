@@ -86,31 +86,33 @@ do_install() {
     fi
 
     # 3. Construct Download URL
-    DOWNLOAD_URL="https://github.com/AimAI-Labs/mihosh/releases/download/${VERSION}/${BINARY_NAME}.tar.gz"
+    DOWNLOAD_URL="https://github.com/AimAI-Labs/mihosh/releases/download/${VERSION}"
+    ASSET_NAME="${BINARY_NAME}-${VERSION//+/_}.gz"
 
     # 4. Download and Install
     TMP_DIR=$(mktemp -d)
     trap 'rm -rf -- "$TMP_DIR"' EXIT
-    ARCHIVE_FILE="${TMP_DIR}/${BINARY_NAME}.tar.gz"
+    ARCHIVE_FILE="${TMP_DIR}/${ASSET_NAME}"
+    EXTRACTED_BINARY="${TMP_DIR}/${TARGET_NAME}"
 
-    echo_info "Downloading ${BINARY_NAME} from ${DOWNLOAD_URL}..."
-    if ! curl -L -o "$ARCHIVE_FILE" --fail "$DOWNLOAD_URL"; then
+    echo_info "Downloading ${ASSET_NAME} from ${DOWNLOAD_URL}..."
+    if DOWNLOAD_STATUS=$(curl -fLsS -w '%{http_code}' -o "$ARCHIVE_FILE" "$DOWNLOAD_URL/$ASSET_NAME"); then
+        gzip -dc "$ARCHIVE_FILE" > "$EXTRACTED_BINARY"
+    elif [ "$DOWNLOAD_STATUS" = 404 ]; then
+        # Older releases published a tarball without the version in its name.
+        ARCHIVE_FILE="${TMP_DIR}/${BINARY_NAME}.tar.gz"
+        curl -fLsS -o "$ARCHIVE_FILE" "$DOWNLOAD_URL/${BINARY_NAME}.tar.gz"
+        tar -xzf "$ARCHIVE_FILE" -C "$TMP_DIR"
+        EXTRACTED_BINARY=$(find "$TMP_DIR" -type f -name "${TARGET_NAME}" | head -n 1)
+        if [ -z "$EXTRACTED_BINARY" ]; then
+            EXTRACTED_BINARY=$(find "$TMP_DIR" -type f -perm -u+x ! -name "*.tar.gz" | head -n 1)
+        fi
+    else
         echo_error "Download failed. Please check your internet connection or if the asset exists for your architecture."
         exit 1
     fi
-    echo_info "Download successful."
 
-    echo_info "Extracting archive..."
-    tar -xzf "$ARCHIVE_FILE" -C "$TMP_DIR"
-
-    # Find the binary
-    EXTRACTED_BINARY=$(find "$TMP_DIR" -type f -name "${TARGET_NAME}" | head -n 1)
-
-    if [ -z "$EXTRACTED_BINARY" ]; then
-        EXTRACTED_BINARY=$(find "$TMP_DIR" -type f -perm -u+x ! -name "*.tar.gz" | head -n 1)
-    fi
-
-    if [ -z "$EXTRACTED_BINARY" ]; then
+    if [ ! -s "$EXTRACTED_BINARY" ]; then
         echo_error "Could not find binary in the downloaded archive."
         exit 1
     fi

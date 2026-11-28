@@ -108,15 +108,18 @@ func (r githubRelease) updateInfo(currentVersion, goos, goarch, executable strin
 		info.HomebrewManaged = true
 		return info
 	}
-	// 与 release.yml 的 tar 打包步骤使用相同的文件名和归档成员名。
-	name := fmt.Sprintf("mihosh-%s-%s.tar.gz", goos, goarch)
-	downloadURL := releaseBase + "download/" + tag + "/" + name
-	for _, asset := range r.Assets {
-		digest, ok := strings.CutPrefix(asset.Digest, "sha256:")
-		if asset.Name == name && asset.BrowserDownloadURL == downloadURL && ok && len(decodeUpdateDigest(digest)) == sha256.Size {
-			info.DownloadURL = downloadURL
-			info.DownloadSHA256 = digest
-			break
+	// 发布制品将版本中的 + 替换为 _，旧版本仍使用不带版本的 tar.gz。
+	prefix := fmt.Sprintf("mihosh-%s-%s", goos, goarch)
+	version := strings.ReplaceAll(r.TagName, "+", "_")
+	for _, name := range []string{prefix + "-" + version + ".gz", prefix + ".tar.gz"} {
+		downloadURL := releaseBase + "download/" + tag + "/" + name
+		for _, asset := range r.Assets {
+			digest, ok := strings.CutPrefix(asset.Digest, "sha256:")
+			if asset.Name == name && asset.BrowserDownloadURL == downloadURL && ok && len(decodeUpdateDigest(digest)) == sha256.Size {
+				info.DownloadURL = downloadURL
+				info.DownloadSHA256 = digest
+				return info
+			}
 		}
 	}
 	return info
@@ -210,7 +213,7 @@ func applyReleaseUpdate(ctx context.Context, client updateRequestClient, info mo
 		return "", fmt.Errorf("unexpected status code during download: %d", resp.StatusCode)
 	}
 
-	archive, err := os.CreateTemp("", "mihosh-update-*.tar.gz")
+	archive, err := os.CreateTemp("", "mihosh-update-*.gz")
 	if err != nil {
 		return "", err
 	}
@@ -230,7 +233,18 @@ func applyReleaseUpdate(ctx context.Context, client updateRequestClient, info mo
 	if _, err := archive.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
-	if err := stageUpdateExecutable(archive, staged, target); err != nil {
+	legacyName := fmt.Sprintf("mihosh-%s-%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	if err := extractUpdateExecutable(archive, staged, path.Base(info.DownloadURL) == legacyName); err != nil {
+		return "", err
+	}
+	current, err := os.Stat(target)
+	if err != nil {
+		return "", err
+	}
+	if err := staged.Chmod(current.Mode().Perm()); err != nil {
+		return "", err
+	}
+	if err := staged.Sync(); err != nil {
 		return "", err
 	}
 	if err := ctx.Err(); err != nil {
@@ -239,21 +253,28 @@ func applyReleaseUpdate(ctx context.Context, client updateRequestClient, info mo
 	return installUpdatedExecutables(staged, target)
 }
 
-func stageUpdateExecutable(archive io.Reader, staged *os.File, target string) error {
+func extractUpdateExecutable(archive io.Reader, staged io.Writer, legacyTar bool) error {
 	gz, err := gzip.NewReader(archive)
 	if err != nil {
 		return fmt.Errorf("open update archive: %w", err)
 	}
 	defer func() { _ = gz.Close() }()
+	if !legacyTar {
+		n, err := io.Copy(staged, io.LimitReader(gz, maxUpdateSize+1))
+		if err != nil {
+			return fmt.Errorf("extract gzip update executable: %w", err)
+		}
+		if n == 0 || n > maxUpdateSize {
+			return errors.New("invalid update executable size")
+		}
+		return nil
+	}
+
 	uncompressed := &io.LimitedReader{R: gz, N: maxUpdateSize + (64 << 10)}
 	contents := tar.NewReader(uncompressed)
 	header, err := contents.Next()
 	if err != nil || header.Name != "mihosh" || !header.FileInfo().Mode().IsRegular() || header.Size <= 0 || header.Size > maxUpdateSize {
 		return errors.New("update archive must contain the mihosh executable")
-	}
-	current, err := os.Stat(target)
-	if err != nil {
-		return err
 	}
 	if _, err := io.Copy(staged, contents); err != nil {
 		return fmt.Errorf("extract update executable: %w", err)
@@ -265,10 +286,7 @@ func stageUpdateExecutable(archive io.Reader, staged *os.File, target string) er
 	if _, err := io.Copy(io.Discard, uncompressed); err != nil || uncompressed.N == 0 {
 		return errors.New("incomplete or oversized gzip stream in update archive")
 	}
-	if err := staged.Chmod(current.Mode().Perm()); err != nil {
-		return err
-	}
-	return staged.Sync()
+	return nil
 }
 
 func installUpdatedExecutables(staged *os.File, target string) (string, error) {

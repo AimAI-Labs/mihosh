@@ -48,6 +48,23 @@ func TestUpdateSelectsExactVerifiedReleaseAsset(t *testing.T) {
 			}
 		})
 	}
+	t.Run("versioned gzip preferred over legacy tarball", func(t *testing.T) {
+		const tag = "v2.0.0+ci-build.1"
+		const filename = "mihosh-linux-amd64-v2.0.0_ci-build.1.gz"
+		const download = releaseBase + "download/" + tag + "/" + filename
+		data := fmt.Appendf(nil, `{"tag_name":%q,"assets":[
+			{"name":"mihosh-linux-amd64.tar.gz","browser_download_url":%q,"digest":%q},
+			{"name":%q,"browser_download_url":%q,"digest":%q}]}`,
+			tag, releaseBase+"download/"+tag+"/mihosh-linux-amd64.tar.gz", "sha256:"+digest, filename, download, "sha256:"+digest)
+		var release githubRelease
+		if err := json.Unmarshal(data, &release); err != nil {
+			t.Fatal(err)
+		}
+		info := release.updateInfo("v1", "linux", "amd64", "")
+		if info.DownloadURL != download || info.DownloadSHA256 != digest || !isTrustedUpdateURL(info.DownloadURL) {
+			t.Fatalf("expected verified versioned gzip, got %+v", info)
+		}
+	})
 }
 
 func TestCheckUpdateOnlyOffersStableReleases(t *testing.T) {
@@ -105,7 +122,7 @@ func TestApplyReleaseUpdatePreservesRunnableTargetOnFailure(t *testing.T) {
 		write(binary, "#!/bin/sh\necho new version\n")
 	}
 	archivePath := filepath.Join(dir, "mihosh.tar.gz")
-	// The release workflow packages the root-level mihosh executable with tar.
+	// Keep testing tarballs published by older releases.
 	pack := exec.Command("tar", "-czf", archivePath, "mihosh")
 	pack.Dir = dir
 	if out, err := pack.CombinedOutput(); err != nil {
@@ -117,16 +134,24 @@ func TestApplyReleaseUpdatePreservesRunnableTargetOnFailure(t *testing.T) {
 	}
 	truncated := archive[:len(archive)-4]
 	archiveDigest := fmt.Sprintf("%x", sha256.Sum256(archive))
+	gzipBinary, err := exec.Command("gzip", "-c", binary).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	truncatedGzip := gzipBinary[:len(gzipBinary)-4]
+	platform := "mihosh-" + runtime.GOOS + "-" + runtime.GOARCH
 	for _, tc := range []struct {
-		name, digest, version, wantError string
-		archive                          []byte
-		skipService                      bool
+		name, filename, digest, version, wantError string
+		archive                                    []byte
+		skipService                                bool
 	}{
-		{"success", archiveDigest, wantVersion, "", archive, false},
-		{"success without service", archiveDigest, wantVersion, "", archive, true},
-		{"missing asset", "", "old version", "no verified update archive", nil, false},
-		{"wrong digest", strings.Repeat("0", 64), "old version", "SHA-256 mismatch", archive, false},
-		{"truncated gzip", fmt.Sprintf("%x", sha256.Sum256(truncated)), "old version", "incomplete or oversized gzip", truncated, false},
+		{"legacy tarball", platform + ".tar.gz", archiveDigest, wantVersion, "", archive, false},
+		{"gzip binary", platform + "-v2.0.0.gz", fmt.Sprintf("%x", sha256.Sum256(gzipBinary)), wantVersion, "", gzipBinary, false},
+		{"success without service", platform + "-v2.0.0.gz", fmt.Sprintf("%x", sha256.Sum256(gzipBinary)), wantVersion, "", gzipBinary, true},
+		{"missing asset", "", "", "old version", "no verified update archive", nil, false},
+		{"wrong digest", platform + "-v2.0.0.gz", strings.Repeat("0", 64), "old version", "SHA-256 mismatch", gzipBinary, false},
+		{"truncated legacy tarball", platform + ".tar.gz", fmt.Sprintf("%x", sha256.Sum256(truncated)), "old version", "incomplete or oversized gzip", truncated, false},
+		{"truncated gzip binary", platform + "-v2.0.0.gz", fmt.Sprintf("%x", sha256.Sum256(truncatedGzip)), "old version", "extract gzip update executable", truncatedGzip, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -150,7 +175,7 @@ func TestApplyReleaseUpdatePreservesRunnableTargetOnFailure(t *testing.T) {
 			defer srv.Close()
 			info := model.UpdateInfo{ReleaseURL: srv.URL, DownloadSHA256: tc.digest}
 			if tc.archive != nil {
-				info.DownloadURL = srv.URL
+				info.DownloadURL = srv.URL + "/" + tc.filename
 			}
 			updatedService, err := applyReleaseUpdate(context.Background(), srv.Client(), info, target)
 			if tc.wantError == "" && err != nil || tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError)) {

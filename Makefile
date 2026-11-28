@@ -19,7 +19,7 @@ test:
 	go test ./...
 
 build:
-	go build $(LDFLAGS) -o $(BINARY) .
+	go build $(LDFLAGS) -o "$(BINARY)" .
 
 check: fmt vet arch-check test build
 

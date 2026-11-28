@@ -51,29 +51,31 @@ curl -fsSL https://raw.githubusercontent.com/AimAI-Labs/mihosh/refs/heads/main/i
 
 ### Manual Installation
 
-Download the archive for your system from [GitHub Releases](https://github.com/AimAI-Labs/mihosh/releases/latest):
+Download the binary for your system from [GitHub Releases](https://github.com/AimAI-Labs/mihosh/releases/latest). The release tag, also recorded in `version.txt`, replaces `<version>` in the filenames below. A `+` in the tag appears as `_` in the filename.
 
-| System | Architecture | Archive |
+| System | Architecture | Binary |
 | --- | --- | --- |
-| Linux | amd64 (x86_64) | `mihosh-linux-amd64.tar.gz` |
-| Linux | arm64 (aarch64) | `mihosh-linux-arm64.tar.gz` |
-| macOS | amd64 (Intel) | `mihosh-darwin-amd64.tar.gz` |
-| macOS | arm64 (Apple Silicon) | `mihosh-darwin-arm64.tar.gz` |
+| Linux | amd64 (x86_64) | `mihosh-linux-amd64-<version>` |
+| Linux | arm64 (aarch64) | `mihosh-linux-arm64-<version>` |
+| macOS | amd64 (Intel) | `mihosh-darwin-amd64-<version>` |
+| macOS | arm64 (Apple Silicon) | `mihosh-darwin-arm64-<version>` |
 
-You can also download the latest archive with `wget` through [gh-proxy.org](https://gh-proxy.org) (Linux amd64 example):
+Each binary is also available as a `.gz` file. If you downloaded that file, run `gzip -d <filename>.gz` with the actual filename, then install the binary. For example, for Linux amd64 and tag `vX.Y.Z`:
 
 ```bash
-wget -O mihosh-linux-amd64.tar.gz "https://gh-proxy.org/https://github.com/AimAI-Labs/mihosh/releases/latest/download/mihosh-linux-amd64.tar.gz"
+sudo install -m 755 mihosh-linux-amd64-vX.Y.Z /usr/local/bin/mihosh
+mihosh version
 ```
 
-For other systems, replace the archive name in both the URL and the `-O` argument using the table above.
+For older releases that provide a `.tar.gz` archive, use `tar -xzf` and install the extracted `mihosh` binary.
+If an older Mihosh version only shows a release link for the new `.gz` files, use the install script or manual installation to upgrade.
 
-Extract the archive and install the binary into a directory in your `PATH`. Replace the archive name below with the one you downloaded:
+To download a selected release through [gh-proxy.org](https://gh-proxy.org), use its tag in the download URL. For example, on Linux amd64:
 
 ```bash
-tar -xzf mihosh-linux-amd64.tar.gz
-sudo install -m 755 mihosh /usr/local/bin/mihosh
-mihosh version
+version=vX.Y.Z
+archive="mihosh-linux-amd64-${version//+/_}.gz"
+wget -O "$archive" "https://gh-proxy.org/https://github.com/AimAI-Labs/mihosh/releases/download/$version/$archive"
 ```
 
 ### Development / Prerelease (`dev`)
