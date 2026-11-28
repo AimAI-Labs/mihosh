@@ -37,6 +37,7 @@ var geoipCodeRe = regexp.MustCompile(`^[A-Z]{2}$`)
 
 // geositeNameRe 匹配 GEOSITE 站点标识符（字母数字、连字符、点、下划线，且以字母数字开头）。
 var geositeNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
+var portRangeRe = regexp.MustCompile(`^(\d+)(?:[-/](\d+))?$`)
 
 // defaultProxyPolicy 是策略提取失败或列表为空时的兆底值。
 const defaultProxyPolicy = "DIRECT"
@@ -456,8 +457,7 @@ func (f addForm) validate() (bool, string) {
 
 	// 3. 端口格式校验
 	if ruleType == "DST-PORT" || ruleType == "SRC-PORT" {
-		re := regexp.MustCompile(`^(\d+)(?:[-\/](\d+))?$`)
-		matches := re.FindStringSubmatch(payload)
+		matches := portRangeRe.FindStringSubmatch(payload)
 		if len(matches) == 0 {
 			return false, "rules.add_err_port"
 		}
