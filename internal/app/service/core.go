@@ -40,10 +40,16 @@ type CoreService struct {
 	processLogs    atomic.Bool
 	releaseJob     func()
 	releaseFetcher func(ctx context.Context, cfg *config.Config, page int, goos, goarch string, notify func(coreinfra.Progress)) (coreinfra.ReleasePage, error)
-	mu             sync.Mutex
-	process        *exec.Cmd
-	done           chan error
-	stop           context.CancelFunc
+	executableMu   sync.Mutex
+	executable     struct {
+		controller string
+		path       string
+		expires    time.Time
+	}
+	mu      sync.Mutex
+	process *exec.Cmd
+	done    chan error
+	stop    context.CancelFunc
 }
 
 type CoreStatus = coreinfra.Status
@@ -63,6 +69,15 @@ func loadCoreConfig() (*config.Config, error) {
 	return cfg, err
 }
 func (s *CoreService) Status() (CoreStatus, error) {
+	return s.status(true)
+}
+
+// StatusSummary skips downloading proxy data when the caller only needs runtime status.
+func (s *CoreService) StatusSummary() (CoreStatus, error) {
+	return s.status(false)
+}
+
+func (s *CoreService) status(includeNodes bool) (CoreStatus, error) {
 	cfg, err := loadCoreConfig()
 	if err != nil {
 		return CoreStatus{}, err
@@ -80,7 +95,7 @@ func (s *CoreService) Status() (CoreStatus, error) {
 	if state.Mode == "managed" && state.Version != "" {
 		state.BinaryPath, _ = coreinfra.BinaryPath(root, state.Version, runtime.GOOS)
 	} else if state.Mode != "managed" {
-		state.BinaryPath = host.LocalCoreExecutable(endpoint.ExternalController)
+		state.BinaryPath = s.externalExecutable(endpoint.ExternalController)
 	}
 	state.Runtime = cfg.Core.Runtime
 	if state.Runtime == "" {
@@ -159,7 +174,7 @@ func (s *CoreService) Status() (CoreStatus, error) {
 				}
 			}
 		}
-		if state.Running {
+		if state.Running && includeNodes {
 			if proxies, e := client.GetProxies(); e == nil {
 				state.HasNodes = hasProxyNodes(proxies)
 			}
@@ -167,6 +182,17 @@ func (s *CoreService) Status() (CoreStatus, error) {
 	}
 	state.RecoveryPending = state.RecoveryPending && !state.Running
 	return state, nil
+}
+
+func (s *CoreService) externalExecutable(controller string) string {
+	s.executableMu.Lock()
+	defer s.executableMu.Unlock()
+	if s.executable.controller != controller || time.Now().After(s.executable.expires) {
+		s.executable.controller = controller
+		s.executable.path = host.LocalCoreExecutable(controller)
+		s.executable.expires = time.Now().Add(2 * time.Second)
+	}
+	return s.executable.path
 }
 
 func hasProxyNodes(proxies map[string]model.Proxy) bool {

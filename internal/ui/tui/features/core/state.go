@@ -83,7 +83,10 @@ func (s State) Refresh() tea.Cmd {
 	if s.svc == nil {
 		return nil
 	}
-	status := func() tea.Msg { status, err := s.svc.Status(); return messages.CoreStatusMsg{Status: status, Err: err} }
+	status := func() tea.Msg {
+		status, err := s.svc.StatusSummary()
+		return messages.CoreStatusMsg{Status: status, Err: err}
+	}
 	if s.isDownloadsPage() {
 		return tea.Batch(status, s.refreshGeoData())
 	}

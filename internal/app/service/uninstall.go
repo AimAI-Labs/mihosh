@@ -203,7 +203,7 @@ func (s *UninstallService) Plan(ctx context.Context, keepConfig bool) (Uninstall
 			coreSvc = NewCoreService()
 			defer coreSvc.Close()
 		}
-		if st, err := coreSvc.Status(); err == nil && st.Mode == "managed" && st.Running {
+		if st, err := coreSvc.StatusSummary(); err == nil && st.Mode == "managed" && st.Running {
 			plan.CoreRunning = true
 		}
 	}
