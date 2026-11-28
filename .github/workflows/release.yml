@@ -135,13 +135,19 @@ jobs:
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Generate release notes
+        shell: bash
+        run: |
+          git show "$GITHUB_SHA:scripts/release-notes.sh" | bash -s -- \
+            "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" > "$RUNNER_TEMP/release-notes.md"
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
           files: |
             mihosh-*.tar.gz
             mihosh-*.zip
-          generate_release_notes: true
+          body_path: ${{ runner.temp }}/release-notes.md
           prerelease: ${{ steps.channel.outputs.prerelease }}
 
       - name: Update Homebrew formula

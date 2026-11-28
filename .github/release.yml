@@ -6,28 +6,15 @@ changelog:
       - bot
       - github-actions
   categories:
-    - title: "🚀 Features"
+    - title: "What's Changed"
       labels:
         - "feat"
         - "feature"
         - "enhancement"
-    - title: "🐛 Bug Fixes"
+    - title: "BUG & Fix"
       labels:
         - "fix"
         - "bug"
-    - title: "🔧 Maintenance"
+    - title: "Maintenance"
       labels:
-        - "chore"
-        - "refactor"
-        - "ci"
-        - "build"
-    - title: "📝 Documentation"
-      labels:
-        - "docs"
-        - "documentation"
-    - title: "📦 Dependency Updates"
-      labels:
-        - "dependencies"
-    - title: "🧪 Testing"
-      labels:
-        - "test"
+        - "*"
