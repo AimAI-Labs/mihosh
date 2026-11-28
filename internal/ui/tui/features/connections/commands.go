@@ -2,14 +2,12 @@ package connections
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
-	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"net/http"
 	"net/url"
 	"sync"
 	"time"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	tea "github.com/charmbracelet/bubbletea"
@@ -114,28 +112,8 @@ func fetchIPInfoWithID(requestID uint64, ip string) tea.Cmd {
 			return messages.IPInfoMsg{RequestID: requestID, Info: nil, Err: nil}
 		}
 
-		client := &http.Client{Timeout: 5 * time.Second}
-		apiURL := fmt.Sprintf("https://service.ip.sb/geoip/%s", ip)
-
-		req, err := http.NewRequest("GET", apiURL, nil)
-		if err != nil {
-			return messages.IPInfoMsg{RequestID: requestID, Info: nil, Err: err}
-		}
-		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-		req.Header.Set("Accept", "*/*")
-
-		resp, err := client.Do(req)
-		if err != nil {
-			return messages.IPInfoMsg{RequestID: requestID, Info: nil, Err: err}
-		}
-		defer func() { _ = resp.Body.Close() }()
-
-		var info model.IPInfo
-		if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
-			return messages.IPInfoMsg{RequestID: requestID, Info: nil, Err: err}
-		}
-
-		return messages.IPInfoMsg{RequestID: requestID, Info: &info, Err: nil}
+		info, err := service.FetchIPInfoForAddress(context.Background(), ip)
+		return messages.IPInfoMsg{RequestID: requestID, Info: info, Err: err}
 	}
 }
 
@@ -151,9 +129,10 @@ func TestSiteDelay(ctx context.Context, proxyAddr string, siteName string, siteU
 		if proxyAddr != "" {
 			proxyURL, err := ParseProxyURL(proxyAddr)
 			if err == nil {
-				client.Transport = &http.Transport{
-					Proxy: http.ProxyURL(proxyURL),
-				}
+				transport := http.DefaultTransport.(*http.Transport).Clone()
+				transport.Proxy = http.ProxyURL(proxyURL)
+				client.Transport = transport
+				defer transport.CloseIdleConnections()
 			}
 		}
 

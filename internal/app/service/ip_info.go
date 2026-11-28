@@ -29,8 +29,10 @@ type ipInfoProvider struct {
 	parse    func([]byte) (*model.IPInfo, error)
 }
 
+var ipSBProvider = ipInfoProvider{name: "ip.sb", endpoint: "https://api.ip.sb/geoip", parse: parseIPSBInfo}
+
 var defaultIPInfoProviders = []ipInfoProvider{
-	{name: "ip.sb", endpoint: "https://api.ip.sb/geoip", parse: parseIPSBInfo},
+	ipSBProvider,
 	{name: "ipwho.is", endpoint: "https://ipwho.is/", parse: parseIPWhoisInfo},
 	{name: "ip-api.com", endpoint: model.IPApiURL, parse: parseIPAPIInfo},
 	{name: "ipapi.co", endpoint: "https://ipapi.co/json/", parse: parseIPAPICoInfo},
@@ -49,6 +51,18 @@ func FetchCurrentIPInfo(ctx context.Context, proxyAddr string) (*model.IPInfo, e
 	}
 	defer client.CloseIdleConnections()
 	return fetchCurrentIPInfoWithProviders(ctx, client, defaultIPInfoProviders)
+}
+
+// FetchIPInfoForAddress uses the same bounded response handling for a connection IP.
+func FetchIPInfoForAddress(ctx context.Context, address string) (*model.IPInfo, error) {
+	ip := net.ParseIP(address)
+	if ip == nil {
+		return nil, errors.New("invalid IP address")
+	}
+	client := &http.Client{Timeout: ipInfoProviderTimeout}
+	provider := ipSBProvider
+	provider.endpoint += "/" + url.PathEscape(ip.String())
+	return queryIPInfoProvider(ctx, client, provider)
 }
 
 func newIPInfoHTTPClient(proxyAddr string) (*http.Client, error) {
