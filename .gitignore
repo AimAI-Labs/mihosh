@@ -6,6 +6,7 @@
 *.dylib
 /mihosh*
 deploy.*
+/upload-test.sh
 
 
 # Test output
@@ -59,5 +60,5 @@ docs/fumadocs/*.tsbuildinfo
 skills-lock.json
 
 
-Requirements.md
+REQ.md
 HANDOFF*

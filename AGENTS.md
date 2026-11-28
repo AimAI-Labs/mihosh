@@ -54,7 +54,7 @@
   - 构建：Linux 使用 `mise exec go -- go build -o mihosh .`；Windows 使用 `mise exec go -- go build -o mihosh.exe .`。**构建不意味着自动重启或部署。**
 - **与 CI 对齐**：CI 检查格式、模块、vet、测试及构建；不要默认执行 `make check`，因为当前 `Makefile` 的 `fmt` 目标会修改源文件。
 - **资源限制**：全量或高负载检查前查看可用内存、CPU 和现存任务；资源紧张时串行执行，必要时使用 `go test -p 1 ./...`。限制并发并确认对子进程有效；只清理**本次任务启动**的进程或临时文件，绝不终止用户既有进程。
-- **运行与部署**：仅当任务要求部署/联调、目标环境已确认且操作获授权时执行。Windows 的 `deploy.ps1` 只有在文件确实存在并经检查后才能调用；Linux 的 `rsync` 上传必须确认测试机、目标路径及覆盖范围。**禁止将编译成功等同于允许杀进程、重启或上传。**
+- **运行与部署**：仅当任务要求部署/联调、目标环境已确认且操作获授权时执行。Windows 的 `deploy.ps1` 与 Linux 的 `./upload-test.sh`（均由 `.gitignore` 忽略，属本地脚本）只有在文件确实存在并经检查后才能调用。`./upload-test.sh` 会基于当前 git 信息构建目标平台可执行文件、打包为 `mihosh-<version>.tar.gz`、通过 `rsync` 传输至测试机并原子解压为可执行 `mihosh`（带 SHA-256 校验）；可通过环境变量或参数覆盖目标（如 `REMOTE_HOST`、`REMOTE_DIR`、`TARGET_OS`、`TARGET_ARCH`、`BINARY_NAME`、`KEEP_REMOTE_ARCHIVE` 及 `--build-only`），执行前仍须确认测试机、目标路径及覆盖范围。**禁止将编译成功等同于允许杀进程、重启或上传。**
 - **无真实 Mihomo 服务时**：优先跑纯逻辑、模拟 API、渲染和状态测试；需真实服务的集成测试明确列出前置条件，不伪造通过结果。
 
 ## 6. Agent 工具使用
