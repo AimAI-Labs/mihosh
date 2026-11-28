@@ -166,16 +166,29 @@ func renderProxyOnStatements(w io.Writer, addr, noProxy string) {
 	for _, name := range proxyEnvVars {
 		_, _ = fmt.Fprintf(w, "export %s=%s\n", name, shellQuote(addr))
 	}
+	for i, name := range noProxyEnvVars {
+		// Track each spelling separately, including the difference between empty and unset.
+		prefix := "_mihosh_" + name
+		_, _ = fmt.Fprintf(w, "if [ \"${%s_applied+x}\" != x ] || [ \"${%s-}\" != \"$%s_applied\" ]; then\n", prefix, name, prefix)
+		_, _ = fmt.Fprintf(w, "  %s_set=${%s+x}\n  %s_old=${%s-}\n", prefix, name, prefix, name)
+		_, _ = fmt.Fprintf(w, "  %s_base=${%s:-${%s-}}\n", prefix, name, noProxyEnvVars[1-i])
+		_, _ = fmt.Fprintf(w, "  %s_applied=${%s:+\"$%s,\"}%s\nfi\n", prefix, prefix+"_base", prefix+"_base", shellQuote(noProxy))
+	}
 	for _, name := range noProxyEnvVars {
-		_, _ = fmt.Fprintf(w, "export %s=%s\n", name, shellQuote(noProxy))
+		_, _ = fmt.Fprintf(w, "export %s=\"$_mihosh_%s_applied\"\nunset _mihosh_%s_base\n", name, name, name)
 	}
 }
 
 // renderProxyOffStatements 写出 bash/zsh 下清除代理环境变量的语句。
 func renderProxyOffStatements(w io.Writer) {
-	allVars := append(append([]string{}, proxyEnvVars...), noProxyEnvVars...)
-	for _, name := range allVars {
+	for _, name := range proxyEnvVars {
 		_, _ = fmt.Fprintf(w, "unset %s\n", name)
+	}
+	for _, name := range noProxyEnvVars {
+		prefix := "_mihosh_" + name
+		_, _ = fmt.Fprintf(w, "if [ \"${%s_applied+x}\" = x ] && [ \"${%s+x}\" = x ] && [ \"$%s\" = \"$%s_applied\" ]; then\n", prefix, name, name, prefix)
+		_, _ = fmt.Fprintf(w, "  if [ \"$%s_set\" = x ]; then export %s=\"$%s_old\"; else unset %s; fi\nfi\n", prefix, name, prefix, name)
+		_, _ = fmt.Fprintf(w, "unset %s_set %s_old %s_applied\n", prefix, prefix, prefix)
 	}
 }
 

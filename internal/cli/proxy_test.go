@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -113,10 +114,8 @@ func TestRenderProxyOnStatements(t *testing.T) {
 		assert.Contains(t, s, "export http_proxy='http://127.0.0.1:7890'")
 		assert.Contains(t, s, "export https_proxy='http://127.0.0.1:7890'")
 		assert.Contains(t, s, "export all_proxy='http://127.0.0.1:7890'")
-		assert.Contains(t, s, "export NO_PROXY='localhost,127.0.0.1,::1'")
-		assert.Contains(t, s, "export no_proxy='localhost,127.0.0.1,::1'")
-		// 每行一个变量，共 8 个。
-		assert.Equal(t, 8, strings.Count(s, "\n"))
+		assert.Contains(t, s, "export NO_PROXY=")
+		assert.Contains(t, s, "export no_proxy=")
 	})
 
 	t.Run("value with single quote is escaped", func(t *testing.T) {
@@ -140,9 +139,33 @@ func TestRenderProxyOffStatements(t *testing.T) {
 		}
 		assert.Contains(t, s, "unset NO_PROXY")
 		assert.Contains(t, s, "unset no_proxy")
-		// 8 个变量 = 8 行。
-		assert.Equal(t, 8, strings.Count(s, "\n"))
 	})
+}
+
+func TestProxyToggleRestoresShellBypass(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("sh is required to evaluate the generated statements")
+	}
+	var script bytes.Buffer
+	script.WriteString("set -eu\nexport NO_PROXY='.internal,10.0.0.0/8'\nunset no_proxy\n")
+	renderProxyOffStatements(&script)
+	script.WriteString("test \"$NO_PROXY\" = '.internal,10.0.0.0/8'\n")
+	for range 2 {
+		renderProxyOnStatements(&script, "http://127.0.0.1:7890", noProxyBypass)
+	}
+	script.WriteString("test \"$NO_PROXY\" = '.internal,10.0.0.0/8,localhost,127.0.0.1,::1'\ntest \"$no_proxy\" = \"$NO_PROXY\"\n")
+	renderProxyOffStatements(&script)
+	script.WriteString("test \"$NO_PROXY\" = '.internal,10.0.0.0/8'\ntest \"${no_proxy+x}\" = ''\n")
+	script.WriteString("export no_proxy=''\n")
+	renderProxyOnStatements(&script, "http://127.0.0.1:7890", noProxyBypass)
+	script.WriteString("export NO_PROXY='.changed'\n")
+	renderProxyOffStatements(&script)
+	script.WriteString("test \"$NO_PROXY\" = '.changed'\ntest \"${no_proxy+x}:$no_proxy\" = 'x:'\n")
+	out, err := exec.Command(sh, "-c", script.String()).CombinedOutput()
+	if err != nil {
+		t.Fatalf("proxy toggle failed: %v\n%s", err, out)
+	}
 }
 
 func TestShellQuote(t *testing.T) {
