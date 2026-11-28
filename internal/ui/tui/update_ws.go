@@ -194,6 +194,10 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		m.placeholderState = m.placeholderState.Advance()
 		return m, m.placeholderTickCmd()
 
+	case messages.BrandingTickMsg:
+		cmd := m.settingsState.AdvanceBranding(m.currentPage == layout.PageSettings)
+		return m, cmd
+
 	case messages.ConnTickMsg:
 		m.connTickActive = false
 		if m.currentPage == layout.PageConnections {

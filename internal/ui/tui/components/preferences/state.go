@@ -48,6 +48,9 @@ type State struct {
 	mihomoVersion string
 	versionLoaded bool
 
+	brandingFrame       int
+	brandingTickPending bool
+
 	activeTab         int // 0=Mihosh, 1=Mihomo
 	mihomoConfig      *model.MihomoConfig
 	savedOverrides    map[string]string
@@ -212,6 +215,7 @@ func (s State) ToPageState(cfg *service.Config, sysLogs []model.LogEntry) PageSt
 		SyncModal:       s.syncModal,
 		ThemeModal:      s.themeModal,
 		UninstallModal:  s.uninstallModal,
+		brandingFrame:   s.brandingFrame,
 	}
 }
 

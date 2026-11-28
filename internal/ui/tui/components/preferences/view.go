@@ -83,6 +83,7 @@ type PageState struct {
 	SyncModal       SyncModalState
 	ThemeModal      ThemeModalState
 	UninstallModal  UninstallModalState
+	brandingFrame   int
 }
 
 func (p PageState) activeKeys() []string {
@@ -245,7 +246,7 @@ func renderSettingsPage(state PageState, width, height int, standalone bool) str
 		if state.ActiveTab == 0 {
 			space := height - lipgloss.Height(mainContent) - 1
 			if space >= 2 && width >= len("mihosh") {
-				mainContent += "\n" + renderMihoshBranding(state.MihomoVersion, width, space)
+				mainContent += "\n" + renderMihoshBranding(state.MihomoVersion, width, space, state.brandingFrame)
 			}
 		}
 		mainContent = lipgloss.PlaceVertical(height, lipgloss.Top, mainContent)
@@ -270,7 +271,7 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 	})
 }
 
-func renderMihoshBranding(mihomoVersion string, width, height int) string {
+func renderMihoshBranding(mihomoVersion string, width, height, frame int) string {
 	const versionRows = 3
 	logo := mihoshLogo
 	if lipgloss.Width(logo) > width || lipgloss.Height(logo)+versionRows > height {
@@ -296,6 +297,9 @@ func renderMihoshBranding(mihomoVersion string, width, height int) string {
 		}, "\n")
 	}
 	padding := (height - lipgloss.Height(content)) / 2
+	if frame > 0 && width >= 24 && height >= 4 {
+		return renderBrandingBackdrop(content, width, height, indent, padding, frame-1)
+	}
 	return strings.Repeat("\n", padding) + lipgloss.NewStyle().PaddingLeft(indent).Render(content)
 }
 

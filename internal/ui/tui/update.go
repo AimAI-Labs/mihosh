@@ -139,6 +139,8 @@ func (m *Model) onPageChange() tea.Cmd {
 		cmd = tea.Batch(cmd, ipCmd)
 	case layout.PageLogs:
 		cmd = tea.Batch(cmd, m.ensureLogsTick())
+	case layout.PageSettings:
+		cmd = tea.Batch(cmd, m.settingsState.StartBranding())
 	case layout.PageSub:
 		width, height := m.getPageSize()
 		m.subState, _ = m.subState.Update(messages.PageResizeMsg{Width: width, Height: height})

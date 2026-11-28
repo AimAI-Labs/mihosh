@@ -69,6 +69,8 @@ type HideGuideModalMsg struct{}
 // PlaceholderTickMsg 推进内核未连接占位屏的像素动画。
 type PlaceholderTickMsg struct{}
 
+type BrandingTickMsg struct{}
+
 // ========= Node / Proxy Testing Messages =========
 
 type TestDoneMsg struct {

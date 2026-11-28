@@ -79,6 +79,44 @@ func TestSettingsLogoUsesAvailableSpace(t *testing.T) {
 	require.NotContains(t, embedded, "Mihomo "+mihomoVersion)
 }
 
+func TestSettingsBrandingBackdrop(t *testing.T) {
+	state := PageState{Config: &config.Config{}, MihomoVersion: "v1.19.34-测试版本"}
+	for _, size := range [][2]int{{80, 32}, {36, 32}, {80, 18}, {24, 18}, {160, 32}} {
+		width, height := size[0], size[1]
+		state.brandingFrame = 0
+		static := strings.Split(ansi.Strip(RenderSettingsPage(state, width, height)), "\n")
+		for _, scene := range []struct {
+			frame int
+			glyph string
+		}{
+			{1, "∘"},
+			{1 + brandingSceneFrames, "⠒"},
+			{1 + 2*brandingSceneFrames, "·"},
+		} {
+			state.brandingFrame = scene.frame
+			view := RenderSettingsPage(state, width, height)
+			text := ansi.Strip(view)
+			require.Contains(t, text, scene.glyph, "size %v, frame %d", size, scene.frame)
+			lines := strings.Split(text, "\n")
+			require.Len(t, lines, height)
+			require.Empty(t, strings.TrimSpace(lines[height-1]))
+			for row, line := range lines {
+				require.LessOrEqual(t, ansi.StringWidth(line), width)
+				content := strings.TrimRight(static[row], " ")
+				label := strings.TrimLeft(content, " ")
+				if label != "" {
+					indent := len(content) - len(label)
+					require.Equal(t, label, ansi.Cut(line, indent, ansi.StringWidth(content)))
+				}
+			}
+			require.Contains(t, view, "\x1b]8;;https://github.com/AimAI-Labs/mihosh\x1b\\")
+			require.Contains(t, view, "\x1b]8;;https://github.com/MetaCubeX/mihomo\x1b\\")
+			state.brandingFrame += 11
+			require.NotEqual(t, text, ansi.Strip(RenderSettingsPage(state, width, height)))
+		}
+	}
+}
+
 func stripANSISettings(s string) string {
 	var out strings.Builder
 	inEscape := false
