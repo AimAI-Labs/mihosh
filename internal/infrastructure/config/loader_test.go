@@ -11,6 +11,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestLoadBorderStyleDefaultAndOverride(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", dir)
+
+	require.NoError(t, writeLegacyConfig(dir, "language: en-US\n"))
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, "square", cfg.BorderStyle)
+
+	require.NoError(t, writeLegacyConfig(dir, "border_style: rounded\n"))
+	cfg, err = Load()
+	require.NoError(t, err)
+	require.Equal(t, "rounded", cfg.BorderStyle)
+}
+
 func TestParseSystemctlStatusParsesCGroupProcessLine(t *testing.T) {
 	output := `● mihomo.service - mihomo Daemon, Another Clash Kernel.
      Loaded: loaded (/etc/systemd/system/mihomo.service; enabled; preset: enabled)

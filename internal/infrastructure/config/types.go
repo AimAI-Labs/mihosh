@@ -59,5 +59,5 @@ var DefaultConfig = Config{
 	Language:            "auto",
 	AutoRefreshInterval: 5,
 	Theme:               "tokyo-night",
-	BorderStyle:         "rounded",
+	BorderStyle:         "square",
 }
