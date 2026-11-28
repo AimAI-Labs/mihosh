@@ -59,8 +59,14 @@ func renderNodeInfo(mode, groupName, nodeName string, delay, width int) string {
 	return modeStr + dot + nodeStr + sep + delayStr
 }
 
-// RenderStatusBar 渲染底部状态栏（含实时指标和累计流量）
-func RenderStatusBar(width int, chartData *model.ChartData, uploadTotal int64, downloadTotal int64, mode string, groupName string, nodeName string, delay int, hasUpdate bool) string {
+type StatusBarLayout struct {
+	Text    string
+	NodeEnd int
+	UpdateX int
+}
+
+// LayoutStatusBar builds the status bar and its clickable columns.
+func LayoutStatusBar(width int, chartData *model.ChartData, uploadTotal int64, downloadTotal int64, mode string, groupName string, nodeName string, delay int, hasUpdate bool) StatusBarLayout {
 	// ── 左侧：节点信息 ──
 	nodeInfo := renderNodeInfo(mode, groupName, nodeName, delay, width)
 
@@ -113,16 +119,28 @@ func RenderStatusBar(width int, chartData *model.ChartData, uploadTotal int64, d
 
 	// ── 组装状态行 ──
 	// 计算右侧空间并右对齐
-	gap := width - lipgloss.Width(nodeInfo) - lipgloss.Width(metricsStr) - lipgloss.Width(rightIcon) - 2
+	nodeWidth := lipgloss.Width(nodeInfo)
+	metricsWidth := lipgloss.Width(metricsStr)
+	iconWidth := lipgloss.Width(rightIcon)
+	gap := width - nodeWidth - metricsWidth - iconWidth - 2
 	if gap < 0 {
 		gap = 0
 	}
 	statusLine := nodeInfo + strings.Repeat(" ", gap) + metricsStr + rightIcon
-	if width > 0 && lipgloss.Width(statusLine) > width {
+	visibleWidth := width
+	if width > 0 && nodeWidth+gap+metricsWidth+iconWidth > width {
 		statusLine = ansi.Truncate(statusLine, width, "…")
+		visibleWidth--
 	}
 
-	return lipgloss.JoinVertical(lipgloss.Left, divider, statusLine)
+	result := StatusBarLayout{Text: lipgloss.JoinVertical(lipgloss.Left, divider, statusLine), UpdateX: -1}
+	if nodeName != "" {
+		result.NodeEnd = max(0, min(nodeWidth, visibleWidth))
+	}
+	if x := nodeWidth + gap + metricsWidth + iconWidth - 1; hasUpdate && x < visibleWidth {
+		result.UpdateX = x
+	}
+	return result
 }
 
 func truncateRunes(s string, max int) string {

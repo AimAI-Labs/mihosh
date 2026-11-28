@@ -34,33 +34,7 @@ func (m Model) View() string {
 	// ── 渲染当前页面内容（固定高度，确保状态栏不崩塌）──
 	pageContent := clampToHeight(m.renderPage(page.width, page.height), page.height)
 
-	// ── 底部状态栏 ──
-	var uploadTotal, downloadTotal int64
-	if m.connsState.Connections != nil {
-		uploadTotal = m.connsState.Connections.UploadTotal
-		downloadTotal = m.connsState.Connections.DownloadTotal
-	}
-
-	// 提取当前活动节点信息（复用 GetActiveProxyAndDelay 统一逻辑）
-	var groupName, nodeName string
-	var delay int
-	nodeName, delay, _ = m.nodesState.GetActiveProxyAndDelay()
-	if nodeName != "" {
-		// 根据模式反推所属策略组名
-		groupName = m.nodesState.ResolveActiveGroupName()
-	}
-
-	statusBar := layout.RenderStatusBar(
-		m.width,
-		m.chartData,
-		uploadTotal,
-		downloadTotal,
-		m.nodesState.Mode,
-		groupName,
-		nodeName,
-		delay,
-		m.hasUpdate,
-	)
+	statusBar, _ := m.statusBar()
 
 	footer := strings.LastIndexByte(pageContent, '\n')
 	bodyContent, footerContent := pageContent, ""
@@ -69,7 +43,7 @@ func (m Model) View() string {
 		footerContent = pageContent[footer+1:]
 	}
 	fullPage := lipgloss.JoinVertical(lipgloss.Left, topNav, bodyContent,
-		notice.Render(m.visibleNotice(), m.width), page.renderFooter(footerContent), statusBar)
+		notice.Render(m.visibleNotice(), m.width), page.renderFooter(footerContent), statusBar.Text)
 
 	// ── 报错弹窗叠加 ──
 	if m.notice.DetailsOpen {
@@ -249,4 +223,35 @@ func overlayUpdateDialog(base string, width, height int, info *model.UpdateInfo,
 
 	// ── 3. 弹窗居中合并 ──
 	return dialog.New(popup, width, height).Clipped().Overlay(base, true)
+}
+
+func (m Model) statusBar() (layout.StatusBarLayout, string) {
+	var uploadTotal, downloadTotal int64
+	if m.connsState.Connections != nil {
+		uploadTotal = m.connsState.Connections.UploadTotal
+		downloadTotal = m.connsState.Connections.DownloadTotal
+	}
+
+	// 提取当前活动节点信息（复用 GetActiveProxyAndDelay 统一逻辑）
+	var groupName, nodeName string
+	var delay int
+	nodeName, delay, _ = m.nodesState.GetActiveProxyAndDelay()
+	if nodeName != "" {
+		// 根据模式反推所属策略组名
+		groupName = m.nodesState.ResolveActiveGroupName()
+	}
+
+	bar := layout.LayoutStatusBar(
+		m.width,
+		m.chartData,
+		uploadTotal,
+		downloadTotal,
+		m.nodesState.Mode,
+		groupName,
+		nodeName,
+		delay,
+		m.hasUpdate,
+	)
+
+	return bar, nodeName
 }

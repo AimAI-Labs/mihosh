@@ -6,6 +6,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
 
@@ -58,7 +59,7 @@ func TestRenderNodeInfo_NarrowWidth(t *testing.T) {
 }
 
 func TestRenderStatusBar_WithNodeInfo(t *testing.T) {
-	bar := RenderStatusBar(120, nil, 0, 0, "Rule", "GLOBAL", "HK-01", 120, false)
+	bar := LayoutStatusBar(120, nil, 0, 0, "Rule", "GLOBAL", "HK-01", 120, false).Text
 	if !strings.Contains(bar, "Rule") {
 		t.Errorf("expected 'Rule' in status bar, got: %q", bar)
 	}
@@ -67,6 +68,22 @@ func TestRenderStatusBar_WithNodeInfo(t *testing.T) {
 	}
 	if !strings.Contains(bar, "120ms") {
 		t.Errorf("expected '120ms' in status bar, got: %q", bar)
+	}
+}
+
+func TestStatusBarHitBoundsFollowVisibleText(t *testing.T) {
+	const mode, group, node = "规则", "本地策略组", "测试节点"
+	for _, width := range []int{13, 52, 100} {
+		bar := LayoutStatusBar(width, nil, 0, 0, mode, group, node, 120, true)
+		_, line, _ := strings.Cut(ansi.Strip(bar.Text), "\n")
+		beforeIcon, _, visible := strings.Cut(line, "◉")
+		if visible && bar.UpdateX != lipgloss.Width(beforeIcon) || !visible && bar.UpdateX != -1 {
+			t.Fatalf("width %d: icon column %d disagrees with %q", width, bar.UpdateX, line)
+		}
+		nodeWidth := lipgloss.Width(renderNodeInfo(mode, group, node, 120, width))
+		if bar.NodeEnd > nodeWidth || bar.NodeEnd > width || bar.NodeEnd == 0 {
+			t.Fatalf("width %d: invalid node bound %d", width, bar.NodeEnd)
+		}
 	}
 }
 

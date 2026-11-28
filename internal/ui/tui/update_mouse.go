@@ -84,19 +84,19 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	case isMouseLeftPress(msg):
 		// 检查是否点击了底栏 (Status Bar)
 		if msg.Y >= page.statusRow() {
-			if m.hasUpdate && msg.X >= m.width-5 {
+			if msg.Y != page.statusRow()+1 || msg.X < 0 || msg.X >= m.width {
+				return m, nil
+			}
+			bar, activeProxy := m.statusBar()
+			if msg.X == bar.UpdateX {
 				m.showUpdateDialog = true
 				return m, nil
 			}
 
-			activeProxy, _, exists := m.nodesState.GetActiveProxyAndDelay()
-			if exists && activeProxy != "" && !m.nodesState.Testing {
-				// 粗略判断点击区域：假设状态栏左侧宽约 50 个字符 (包含运行状态和节点名称及延时)
-				if msg.X > 8 && msg.X < 50 {
-					var cmd tea.Cmd
-					m.nodesState, cmd = m.nodesState.StartSingleTest(activeProxy)
-					return m, cmd
-				}
+			if msg.X < bar.NodeEnd && !m.nodesState.Testing {
+				var cmd tea.Cmd
+				m.nodesState, cmd = m.nodesState.StartSingleTest(activeProxy)
+				return m, cmd
 			}
 			// 消费掉底栏的点击事件，防止误触发主页面内容
 			return m, nil
