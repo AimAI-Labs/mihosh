@@ -36,7 +36,7 @@ func TestDownloadAllowsNetworkPreferencesWithoutReplacingActiveTask(t *testing.T
 	}
 	s, _ = s.Update(coreKey("2"))
 	page := s.layout(120, 30-footerHeight)
-	hit := page.controls[0].actionHit
+	hit := page.controls[len(page.controls)-1].actionHit
 	s, _ = s.Update(messages.PageMouseClickMsg{X: hit.x, Y: hit.y, Width: 120, Height: 30})
 	if s.tab != 1 || !s.Editing || s.form != "network" || !s.Busy || s.task != "install" || s.generation != id {
 		t.Fatal("download blocked settings or lost its active task")

@@ -1,6 +1,8 @@
 package core
 
 import (
+	"context"
+	"slices"
 	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -16,7 +18,10 @@ type releaseCatalog struct {
 	lookup           *service.Release
 	scroll           int
 	store            *releaseStore
-	failed           bool
+	err              error
+	requestID        uint64
+	cancel           context.CancelFunc
+	manualQueued     bool
 	resume           bool
 	forceRefresh     bool
 	firstPageFetched time.Time
@@ -123,39 +128,99 @@ func (s State) selectRelease(index int) State {
 	return s
 }
 
-func (s State) loadReleasePage(page int) (State, tea.Cmd) {
-	if s.Busy || page < 1 {
+func (s State) loadReleasePage(page int, force bool) (State, tea.Cmd) {
+	if s.catalog.cancel != nil || page < 1 {
 		return s, nil
 	}
 	s.catalog.requested = page
-	s.catalog.failed = false
-	return s.begin("releases")
+	s.catalog.forceRefresh = force
+	s.catalog.err = nil
+	s.catalog.requestID++
+	id := s.catalog.requestID
+	ctx, cancel := context.WithCancel(context.Background())
+	s.catalog.cancel = cancel
+	svc := s.svc
+	return s, func() tea.Msg {
+		defer cancel()
+		var result service.ReleasePage
+		var err error
+		if force {
+			result, err = svc.RefreshReleases(ctx, page, nil)
+		} else {
+			result, err = svc.Releases(ctx, page, nil)
+		}
+		return messages.CoreReleasePageMsg{ID: id, Page: result, Err: err}
+	}
+}
+
+func (s State) completeReleasePage(msg messages.CoreReleasePageMsg) (State, tea.Cmd) {
+	if s.catalog.cancel == nil || msg.ID != s.catalog.requestID {
+		return s, nil
+	}
+	s.catalog.cancel()
+	s.catalog.cancel = nil
+	manual, queued := s.catalog.forceRefresh, s.catalog.manualQueued
+	s.catalog.forceRefresh, s.catalog.manualQueued = false, false
+	s.catalog.err = msg.Err
+	before := s.releaseCount()
+	if msg.Err == nil {
+		s = s.applyReleasePage(msg.Page)
+	}
+	var notice tea.Cmd
+	if err := s.catalog.err; err != nil {
+		key := "core.catalog.load_failed"
+		if s.catalog.requested == 1 {
+			key = "core.catalog.auto_failed"
+			if manual {
+				key = "core.catalog.manual_failed"
+			}
+		}
+		caption := i18n.T(key)
+		notice = func() tea.Msg {
+			return messages.NoticeMsg{Text: caption, Detail: caption + " · " + err.Error(), Level: messages.NoticeWarning}
+		}
+	} else if s.catalog.requested == 1 {
+		key := "core.catalog.auto_done"
+		if manual {
+			key = "core.catalog.manual_done"
+		}
+		notice = func() tea.Msg {
+			return messages.NoticeMsg{Text: i18n.T(key), Level: messages.NoticeSuccess}
+		}
+	}
+	if queued {
+		next, cmd := s.releaseAction("refresh")
+		return next, tea.Batch(notice, cmd)
+	}
+	if s.catalog.err == nil && s.catalog.page.HasNext && (len(msg.Page.Releases) == 0 || (s.catalog.resume && s.releaseCount() == before)) {
+		next, cmd := s.releaseAction("next")
+		return next, tea.Batch(notice, cmd)
+	}
+	return s, notice
 }
 
 func (s State) openTab(tab int) (State, tea.Cmd) {
 	s = s.selectTab(tab)
-	var cacheNotice tea.Cmd
-	if s.isDownloadsPage() {
-		if !s.catalog.loaded && s.svc != nil {
-			if page, ok := service.CachedReleasePage(1); ok {
-				s = s.applyReleasePage(page)
-				if s.catalog.failed && s.Err != nil {
-					notice, _ := s.OperationNotice(messages.CoreOperationMsg{Action: "releases"})
-					cacheNotice = func() tea.Msg { return notice }
-					s.Err = nil
-				}
-			}
-		}
-		if !s.Busy && (!s.catalog.loaded || (!s.catalog.firstPageFetched.IsZero() && !service.ReleasePageIsFresh(s.catalog.firstPageFetched))) {
-			s.catalog.forceRefresh = false
-			next, cmd := s.loadReleasePage(1)
-			return next, tea.Batch(cacheNotice, cmd, next.Refresh())
-		}
-	}
 	if s.tab == 4 && s.svc == nil {
 		return s, s.editor.Refresh()
 	}
-	return s, tea.Batch(cacheNotice, s.Refresh())
+	return s.RefreshOnEntry()
+}
+
+func (s State) RefreshOnEntry() (State, tea.Cmd) {
+	if s.isDownloadsPage() && s.svc != nil {
+		if !s.catalog.loaded && s.catalog.cancel == nil {
+			if page, ok := service.CachedReleasePage(1); ok {
+				s = s.applyReleasePage(page)
+			}
+		}
+		if s.catalog.cancel == nil && (!s.catalog.loaded || !service.ReleasePageIsFresh(s.catalog.firstPageFetched)) {
+			s.catalog.resume = false
+			next, cmd := s.loadReleasePage(1, false)
+			return next, tea.Batch(cmd, next.Refresh())
+		}
+	}
+	return s, s.Refresh()
 }
 
 func (s State) applyReleasePage(page service.ReleasePage) State {
@@ -167,8 +232,7 @@ func (s State) applyReleasePage(page service.ReleasePage) State {
 		var err error
 		store, err = newReleaseStore()
 		if err != nil {
-			s.Err = err
-			s.catalog.failed = true
+			s.catalog.err = err
 			return s
 		}
 	}
@@ -176,8 +240,7 @@ func (s State) applyReleasePage(page service.ReleasePage) State {
 		if store != s.catalog.store {
 			store.close()
 		}
-		s.Err = err
-		s.catalog.failed = true
+		s.catalog.err = err
 		return s
 	}
 	if store != s.catalog.store {
@@ -193,7 +256,7 @@ func (s State) applyReleasePage(page service.ReleasePage) State {
 		}
 	}
 	page.Releases = nil // records live in the bounded, disk-backed catalogue
-	s.catalog.page, s.catalog.loaded, s.catalog.failed = page, true, false
+	s.catalog.page, s.catalog.loaded, s.catalog.err = page, true, nil
 	if page.Page == 1 {
 		s.catalog.scroll = 0
 		s.catalog.firstPageFetched = page.FetchedAt
@@ -204,6 +267,9 @@ func (s State) applyReleasePage(page service.ReleasePage) State {
 			index = 0
 		}
 		s = s.selectRelease(index)
+		if s.Editing {
+			s.formSelection = s.selected
+		}
 		if page.Page > 1 {
 			s.followSelection = follow
 			s.catalog.scroll = scroll
@@ -217,7 +283,7 @@ func (s State) applyReleasePage(page service.ReleasePage) State {
 
 // Prefetch one page near the end. A failed request pauses automatic retries.
 func (s State) maybeLoadMore() (State, tea.Cmd) {
-	if s.Busy || s.catalog.failed || !s.catalog.loaded || !s.catalog.page.HasNext {
+	if s.catalog.cancel != nil || s.catalog.err != nil || !s.catalog.loaded || !s.catalog.page.HasNext {
 		return s, nil
 	}
 	if s.selected >= s.releaseCount()-3 {
@@ -227,25 +293,30 @@ func (s State) maybeLoadMore() (State, tea.Cmd) {
 }
 
 func (s State) releaseAction(action string) (State, tea.Cmd) {
-	if s.Busy {
-		return s, nil
-	}
 	switch action {
 	case "refresh":
+		if s.catalog.cancel != nil {
+			s.catalog.manualQueued = !s.catalog.forceRefresh
+			return s, nil
+		}
 		s.catalog.resume = false
-		s.catalog.forceRefresh = true
-		return s.loadReleasePage(1)
+		return s.loadReleasePage(1, true)
 	case "retry":
+		if s.catalog.cancel != nil {
+			return s, nil
+		}
 		s.catalog.resume = true
-		return s.loadReleasePage(max(1, s.catalog.requested))
+		return s.loadReleasePage(s.catalog.requested, false)
 	case "next":
-		if s.catalog.page.HasNext {
+		if s.catalog.cancel == nil && s.catalog.page.HasNext {
 			s.catalog.resume = true
-			s.catalog.forceRefresh = false
-			return s.loadReleasePage(s.catalog.page.Page + 1)
+			return s.loadReleasePage(s.catalog.page.Page+1, false)
 		}
 		return s, nil
 	case "install", "activate":
+		if s.Busy {
+			return s, nil
+		}
 		r, ok := s.selectedRelease()
 		if !ok {
 			return s, nil
@@ -273,12 +344,7 @@ func (s State) releaseAction(action string) (State, tea.Cmd) {
 }
 
 func (s State) releaseInstalled(tag string) bool {
-	for _, installed := range s.Status.Installed {
-		if installed == tag {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s.Status.Installed, tag)
 }
 
 func (s State) updateReleaseKeys(msg tea.KeyMsg) (State, tea.Cmd, bool) {
@@ -297,15 +363,13 @@ func (s State) updateReleaseKeys(msg tea.KeyMsg) (State, tea.Cmd, bool) {
 	case "a":
 		s, cmd = s.releaseAction("activate")
 	case "v", "r":
-		if s.catalog.failed {
-			s, cmd = s.releaseAction("retry")
-		} else {
-			s, cmd = s.releaseAction("refresh")
-		}
+		s, cmd = s.releaseAction("refresh")
 	case "pgup", "[":
 		s = s.selectRelease(s.selected - 10)
 	case "pgdown", "]":
-		if s.selected >= s.releaseCount()-1 {
+		if s.catalog.err != nil && s.catalog.requested > 1 {
+			s, cmd = s.releaseAction("retry")
+		} else if s.selected >= s.releaseCount()-1 {
 			s, cmd = s.releaseAction("next")
 		} else {
 			s = s.selectRelease(s.selected + 10)
@@ -327,11 +391,7 @@ func (s State) BrowsingReleases() bool { return s.tab == 1 && !s.Editing }
 // RefreshCurrent also refreshes the catalogue when the global r binding is used.
 func (s State) RefreshCurrent() (State, tea.Cmd) {
 	if !s.Editing && s.isDownloadsPage() {
-		action := "refresh"
-		if s.catalog.failed {
-			action = "retry"
-		}
-		next, cmd := s.releaseAction(action)
+		next, cmd := s.releaseAction("refresh")
 		return next, tea.Batch(cmd, next.Refresh())
 	}
 	return s, s.Refresh()

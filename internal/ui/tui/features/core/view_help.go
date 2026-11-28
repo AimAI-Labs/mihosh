@@ -78,6 +78,12 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 				{Key: "↑↓", Desc: i18n.T("core.inline.scroll")},
 				{Key: "Esc", Desc: i18n.T("core.inline.cancel")},
 			}
+		case s.form == "delete-picker":
+			return []common.InlineHelpHint{
+				{Key: "↑↓", Desc: i18n.T("core.inline.select")},
+				{Key: "Enter", Desc: i18n.T("core.inline.run")},
+				{Key: "Esc", Desc: i18n.T("core.inline.cancel")},
+			}
 		case isChoiceForm(s.form):
 			if s.Busy {
 				return []common.InlineHelpHint{
@@ -119,7 +125,7 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 
 func choiceHintTone(form string) common.InlineHelpTone {
 	switch form {
-	case "stop":
+	case "stop", "delete-version":
 		return common.InlineHelpToneDanger
 	case "restart", "recover":
 		return common.InlineHelpToneWarning

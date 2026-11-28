@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -211,4 +212,46 @@ func TestMacOSManagedEntryPointsRequireExternalController(t *testing.T) {
 	require.True(t, saveCachedReleasePage(coreinfra.ReleasePage{Page: 1, FetchedAt: time.Now()}, runtime.GOOS, runtime.GOARCH))
 	_, ok := CachedReleasePage(1)
 	require.False(t, ok)
+}
+
+func TestDeleteVersionProtectsSelectedAndPendingVersions(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+	ctx := context.Background()
+	svc := NewCoreService()
+	t.Cleanup(svc.Close)
+
+	const selected, pending, previous, other = "v1.20.0", "v1.19.0", "v1.18.0", "alpha-abcdef0"
+	require.NoError(t, config.Update(func(cfg *config.Config) error {
+		cfg.Core.Mode = "external"
+		cfg.Core.Version = selected
+		cfg.Core.PendingVersion = pending
+		cfg.Core.PreviousVersion = previous
+		return nil
+	}))
+
+	paths := make(map[string]string)
+	for _, version := range []string{selected, pending, previous, other} {
+		path, err := coreinfra.BinaryPath(root, version, runtime.GOOS)
+		require.NoError(t, err)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0700))
+		require.NoError(t, os.WriteFile(path, []byte("fixture"), 0700))
+		require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(path), "installation.json"), []byte("{}"), 0600))
+		paths[version] = path
+	}
+	for _, version := range []string{"../v1.20.0", selected, pending} {
+		require.Error(t, svc.DeleteVersion(ctx, version), version)
+	}
+	require.ErrorIs(t, svc.DeleteVersion(ctx, "v1.1.0"), os.ErrNotExist)
+	require.NoError(t, svc.DeleteVersion(ctx, previous))
+	require.NoDirExists(t, filepath.Dir(paths[previous]))
+	require.NoError(t, svc.DeleteVersion(ctx, other))
+	require.NoDirExists(t, filepath.Dir(paths[other]))
+	require.FileExists(t, paths[selected])
+	require.FileExists(t, paths[pending])
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	require.Equal(t, selected, cfg.Core.Version)
+	require.Equal(t, pending, cfg.Core.PendingVersion)
+	require.Empty(t, cfg.Core.PreviousVersion)
 }

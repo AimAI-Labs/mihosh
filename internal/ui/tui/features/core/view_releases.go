@@ -113,22 +113,32 @@ func (s State) releaseRow(r service.Release, marker string, c releaseColumns, wi
 	return ansi.Truncate(row, width, "…")
 }
 
+func (s State) releaseActivity() string {
+	switch {
+	case s.catalog.err != nil:
+		return i18n.T("core.catalog.load_failed")
+	case s.catalog.cancel == nil:
+		return ""
+	case s.catalog.manualQueued:
+		return i18n.T("core.catalog.manual_queued")
+	case s.catalog.forceRefresh:
+		return i18n.T("core.catalog.manual_loading")
+	case s.catalog.requested == 1:
+		return i18n.T("core.catalog.auto_loading")
+	default:
+		return i18n.T("core.catalog.loading")
+	}
+}
+
 func (s State) releaseCaption() string {
-	if !s.catalog.loaded {
-		return i18n.T("core.catalog.cached")
+	caption := i18n.T("core.catalog.cached")
+	if s.catalog.loaded {
+		caption = i18n.Tf("core.catalog.loaded", s.releaseCount())
 	}
-	caption := i18n.Tf("core.catalog.loaded", s.releaseCount())
-	status := ""
-	if !s.catalog.page.HasNext {
-		status = "core.catalog.complete"
-	}
-	if s.catalog.failed {
-		status = "core.catalog.load_failed"
-	} else if s.Busy && s.task == "releases" {
-		status = "core.catalog.loading"
-	}
-	if status != "" {
-		caption += " · " + i18n.T(status)
+	if activity := s.releaseActivity(); activity != "" {
+		caption += " · " + activity
+	} else if s.catalog.loaded && !s.catalog.page.HasNext {
+		caption += " · " + i18n.T("core.catalog.complete")
 	}
 	return caption
 }
@@ -218,7 +228,7 @@ func (s State) scrollReleasePage(msg messages.PageMouseScrollMsg) (State, tea.Cm
 	}
 	s.followSelection = false
 	if !msg.Up && s.catalog.scroll+page.listRows >= s.releaseCount()-2 {
-		if !s.catalog.failed && s.catalog.page.HasNext {
+		if s.catalog.err == nil && s.catalog.page.HasNext {
 			return s.releaseAction("next")
 		}
 	}

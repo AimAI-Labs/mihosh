@@ -21,7 +21,7 @@ func TestCoreTaskFooterPreservesViewport(t *testing.T) {
 		for _, width := range []int{80, 120} {
 			for _, height := range []int{12, 30} {
 				for tab := range tabs {
-					for _, action := range []string{"import", "install", "releases"} {
+					for _, action := range []string{"import", "install"} {
 						s := releaseFixture(t).selectTab(tab)
 						s.scroll, s.catalog.scroll, s.followSelection = 4, 2, false
 						before := strings.Split(ansi.Strip(s.Render(width, height)), "\n")
@@ -37,12 +37,6 @@ func TestCoreTaskFooterPreservesViewport(t *testing.T) {
 								t.Fatalf("%s %dx%d tab=%d action=%s busy=%v: task moved or covered the viewport", language, width, height, tab, action, busy)
 							}
 							footer := strings.Join(after[height-4:], "\n")
-							if busy && action == "releases" {
-								if strings.Contains(footer, i18n.T("core.task")) || strings.Contains(footer, i18n.T("core.action.releases")) {
-									t.Fatal("background catalogue load displayed a task notice")
-								}
-								continue
-							}
 							want := i18n.T("core.task")
 							if !busy {
 								want = "task failed"

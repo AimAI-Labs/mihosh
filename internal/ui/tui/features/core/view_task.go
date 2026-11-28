@@ -89,13 +89,6 @@ func (s State) OperationNotice(msg messages.CoreOperationMsg) (messages.NoticeMs
 	if msg.Err == nil {
 		msg.Err = s.Err
 	}
-	if msg.Action == "releases" {
-		if msg.Err != nil {
-			caption := i18n.T("core.catalog.load_failed")
-			return messages.NoticeMsg{Text: caption, Detail: caption + ": " + msg.Err.Error(), Level: messages.NoticeWarning}, true
-		}
-		return messages.NoticeMsg{}, false
-	}
 	label := coreActionLabel(msg.Action)
 	if errors.Is(msg.Err, context.Canceled) {
 		return messages.NoticeMsg{Text: label + " · " + i18n.T("core.task.cancelled"), Level: messages.NoticeWarning}, true
@@ -141,7 +134,7 @@ func (s State) footerRender(width, height int, showHelp bool) (string, int) {
 	width = max(1, width-1)
 	body := ""
 	color := t.Primary
-	showTask := s.task != "" && s.task != "releases"
+	showTask := s.task != ""
 	if s.Busy && showTask {
 		body = i18n.T("core.task") + " · " + s.progressText(width)
 	} else if showHelp && !s.Busy && (showTask || s.Err != nil) {
@@ -159,12 +152,17 @@ func (s State) footerRender(width, height int, showHelp bool) (string, int) {
 			body += "\n" + i18n.Tf("core.shell.source_hint", service.ShellProxySourceCommand(s.shellPath))
 		}
 	}
-	if !s.Busy && s.tab == 1 && s.catalog.failed {
-		caption := i18n.T("core.catalog.load_failed")
-		if body == "" {
-			body, color = caption, t.Warning
-		} else if !strings.Contains(body, caption) {
-			body += "\n" + caption
+	if s.isDownloadsPage() {
+		caption := s.releaseActivity()
+		if caption != "" {
+			if body == "" {
+				body = caption
+				if s.catalog.err != nil {
+					color = t.Warning
+				}
+			} else {
+				body = caption + "\n" + body
+			}
 		}
 	}
 	budget := min(footerHeight-1, max(0, height-1))

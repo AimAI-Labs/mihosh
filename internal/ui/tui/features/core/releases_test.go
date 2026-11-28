@@ -47,12 +47,12 @@ func TestVersionTabQueriesListWithoutInstallingOrSwitching(t *testing.T) {
 	s := NewState(svc, nil, nil)
 	s, cmd := s.Update(coreKey("2"))
 	defer s.Close()
-	if s.tab != 1 || !s.Busy || s.task != "releases" || s.catalog.requested != 1 || cmd == nil {
+	if s.tab != 1 || s.Busy || s.catalog.cancel == nil || s.catalog.requested != 1 || cmd == nil {
 		t.Fatal("opening Versions did not queue a read-only release list request")
 	}
-	old := s.generation
-	s, _ = s.Update(messages.CoreOperationMsg{ID: old + 1, Releases: &coreinfra.ReleasePage{Page: 99}})
-	if !s.Busy || s.catalog.loaded {
+	old := s.catalog.requestID
+	s, _ = s.Update(messages.CoreReleasePageMsg{ID: old + 1, Page: coreinfra.ReleasePage{Page: 99}})
+	if s.Busy || s.catalog.cancel == nil || s.catalog.loaded {
 		t.Fatal("stale list replaced the active request")
 	}
 	fixture := releaseFixture(t)
@@ -61,7 +61,7 @@ func TestVersionTabQueriesListWithoutInstallingOrSwitching(t *testing.T) {
 		r, _ := fixture.releaseAt(i)
 		page.Releases = append(page.Releases, r)
 	}
-	s, _ = s.Update(messages.CoreOperationMsg{ID: old, Action: "releases", Releases: &page})
+	s, _ = s.Update(messages.CoreReleasePageMsg{ID: old, Page: page})
 	if s.Busy || s.task != "" || !s.catalog.loaded || s.Release.Tag != "v1.20.10" || s.releaseCount() != 10 {
 		t.Fatal("release list did not become selectable")
 	}
@@ -125,16 +125,16 @@ func TestVersionPaginationRetainsCurrentPageOnFailureAndRetriesRequestedPage(t *
 	s := releaseFixture(t)
 	s, cmd := s.releaseAction("next")
 	defer s.Close()
-	if !s.Busy || s.catalog.requested != 2 || cmd == nil || s.catalog.page.Page != 1 {
+	if s.catalog.cancel == nil || s.catalog.requested != 2 || cmd == nil || s.catalog.page.Page != 1 {
 		t.Fatal("next page did not preserve the visible list while fetching")
 	}
-	s, _ = s.Update(messages.CoreOperationMsg{ID: s.generation, Action: "releases", Err: errors.New("offline")})
-	if s.catalog.page.Page != 1 || s.releaseCount() != 10 || s.Busy {
+	s, _ = s.Update(messages.CoreReleasePageMsg{ID: s.catalog.requestID, Err: errors.New("offline")})
+	if s.catalog.page.Page != 1 || s.releaseCount() != 10 || s.catalog.cancel != nil {
 		t.Fatal("failed pagination discarded the available versions")
 	}
-	s, cmd = s.Update(coreKey("r"))
+	s, cmd = s.Update(coreKey("]"))
 	defer s.Close()
-	if !s.Busy || s.catalog.requested != 2 || cmd == nil {
+	if s.catalog.cancel == nil || s.catalog.requested != 2 || cmd == nil {
 		t.Fatal("retry did not target the failed page")
 	}
 }
@@ -250,22 +250,15 @@ func TestReleaseTaskStatusStaysInFooterWithoutNavigationLabels(t *testing.T) {
 			for _, height := range []int{8, 16, 28} {
 				for _, status := range []string{"", "core.catalog.loading", "core.catalog.load_failed"} {
 					s := releaseFixture(t)
-					s.Busy = status == "core.catalog.loading"
-					s.catalog.failed = status == "core.catalog.load_failed"
-					if status != "" {
-						s.task = "releases"
-					}
-					if s.catalog.failed {
-						s.Err = errors.New(i18n.T(status))
+					switch status {
+					case "core.catalog.loading":
+						s, _ = s.releaseAction("next")
+					case "core.catalog.load_failed":
+						s.catalog.err = errors.New("offline")
 					}
 					view := ansi.Strip(s.Render(width, height))
 					lines := strings.Split(view, "\n")
 					hint := "? " + i18n.T("core.inline.help")
-					if s.Busy {
-						hint = "Esc " + i18n.T("core.inline.cancel")
-					} else if s.task != "" {
-						hint = "Enter/Esc " + i18n.T("core.inline.dismiss")
-					}
 					if len(lines) != height || !strings.HasSuffix(lines[height-1], hint) {
 						t.Fatalf("%s %dx%d: task controls moved away from the bottom right", language, width, height)
 					}
@@ -279,15 +272,13 @@ func TestReleaseTaskStatusStaysInFooterWithoutNavigationLabels(t *testing.T) {
 							t.Fatalf("removed navigation label remains visible: %s", key)
 						}
 					}
-					footer := strings.Join(lines[height-4:height-1], "\n")
-					if s.Busy && strings.TrimSpace(footer) != "" {
-						t.Fatal("background catalogue load displayed a task notice")
-					}
-					if s.catalog.failed && width >= 80 {
-						if !strings.Contains(lines[height-1], i18n.T(status)) {
-							t.Fatalf("%s %dx%d: task status is missing from footer", language, width, height)
+					if status != "" && width >= 80 {
+						footer := strings.Join(lines[height-4:], "\n")
+						if !strings.Contains(footer, i18n.T(status)) {
+							t.Fatalf("%s %dx%d: release status is missing from footer: %q", language, width, height, footer)
 						}
 					}
+					s.Close()
 				}
 			}
 		}
@@ -307,20 +298,20 @@ func TestLazyCataloguePrefetchesAppendsAndDeduplicatesWithoutMovingSelection(t *
 	s := releaseFixture(t).selectRelease(6)
 	s, cmd := s.Update(coreKey("down"))
 	defer s.Close()
-	if !s.Busy || s.catalog.requested != 2 || cmd == nil || s.selected != 7 {
+	if s.catalog.cancel == nil || s.catalog.requested != 2 || cmd == nil || s.selected != 7 {
 		t.Fatal("approaching the end did not prefetch exactly one page")
 	}
-	generation := s.generation
+	generation := s.catalog.requestID
 	s, _ = s.Update(coreKey("down"))
-	if s.generation != generation || s.selected != 8 {
+	if s.catalog.requestID != generation || s.selected != 8 {
 		t.Fatal("prefetch prevented browsing or issued a duplicate request")
 	}
 	tag := s.Release.Tag
 	page := olderReleases(2, 10, true)
 	duplicate, _ := s.releaseAt(9)
 	page.Releases[0] = duplicate
-	s, _ = s.Update(messages.CoreOperationMsg{ID: generation, Action: "releases", Releases: &page})
-	if s.Busy || s.releaseCount() != 19 || s.Release.Tag != tag || s.selected != 8 {
+	s, _ = s.Update(messages.CoreReleasePageMsg{ID: generation, Page: page})
+	if s.catalog.cancel != nil || s.releaseCount() != 19 || s.Release.Tag != tag || s.selected != 8 {
 		t.Fatalf("append lost selection or duplicates: count=%d selected=%d", s.releaseCount(), s.selected)
 	}
 	first, _ := s.releaseAt(0)
@@ -334,40 +325,40 @@ func TestLazyCatalogueMouseScrollPreservesViewportAndStopsOnError(t *testing.T) 
 	s := releaseFixture(t)
 	var cmd tea.Cmd
 	wheel := messages.PageMouseScrollMsg{X: 4, Y: 6, Width: 80, Height: 26}
-	for i := 0; i < 15 && !s.Busy; i++ {
+	for i := 0; i < 15 && s.catalog.cancel == nil; i++ {
 		s, cmd = s.Update(wheel)
 	}
 	defer s.Close()
-	if !s.Busy || cmd == nil || s.catalog.requested != 2 {
+	if s.catalog.cancel == nil || cmd == nil || s.catalog.requested != 2 {
 		t.Fatal("wheel did not load near the visible end")
 	}
-	generation := s.generation
+	generation := s.catalog.requestID
 	s, _ = s.Update(wheel)
-	if s.generation != generation {
+	if s.catalog.requestID != generation {
 		t.Fatal("duplicate pending load")
 	}
-	s, _ = s.Update(messages.CoreOperationMsg{ID: generation, Action: "releases", Err: errors.New("offline")})
+	s, _ = s.Update(messages.CoreReleasePageMsg{ID: generation, Err: errors.New("offline")})
 	for range 5 {
 		s, _ = s.Update(wheel)
 	}
-	if s.Busy || !s.catalog.failed || s.releaseCount() != 10 {
+	if s.catalog.cancel != nil || s.catalog.err == nil || s.releaseCount() != 10 {
 		t.Fatal("failure retried automatically or discarded history")
 	}
-	s, cmd = s.Update(coreKey("r"))
+	s, cmd = s.Update(coreKey("]"))
 	defer s.Close()
-	if !s.Busy || cmd == nil || s.catalog.requested != 2 {
+	if s.catalog.cancel == nil || cmd == nil || s.catalog.requested != 2 {
 		t.Fatal("retry did not resume the failed page")
 	}
 	page := olderReleases(2, 10, false)
 	start := s.catalog.scroll
-	s, _ = s.Update(messages.CoreOperationMsg{ID: s.generation, Action: "releases", Releases: &page})
+	s, _ = s.Update(messages.CoreReleasePageMsg{ID: s.catalog.requestID, Page: page})
 	if s.releaseCount() != 20 || s.catalog.scroll != start || s.followSelection || s.catalog.page.HasNext {
 		t.Fatal("append moved the mouse viewport or lost the terminal state")
 	}
 	for range 5 {
 		s, _ = s.Update(wheel)
 	}
-	if s.Busy {
+	if s.catalog.cancel != nil {
 		t.Fatal("loaded past the end of upstream history")
 	}
 }
@@ -377,18 +368,18 @@ func TestLazyCatalogueSkipsEmptyFilteredPagesAndEventuallyFinishes(t *testing.T)
 	s, _ = s.releaseAction("next")
 	defer s.Close()
 	empty := coreinfra.ReleasePage{Page: 2, HasNext: true}
-	s, cmd := s.Update(messages.CoreOperationMsg{ID: s.generation, Action: "releases", Releases: &empty})
+	s, cmd := s.Update(messages.CoreReleasePageMsg{ID: s.catalog.requestID, Page: empty})
 	defer s.Close()
-	if !s.Busy || cmd == nil || s.catalog.requested != 3 || s.releaseCount() != 10 {
+	if s.catalog.cancel == nil || cmd == nil || s.catalog.requested != 3 || s.releaseCount() != 10 {
 		t.Fatal("a fully filtered page stopped lazy browsing")
 	}
 	page := olderReleases(3, 2, false)
-	s, _ = s.Update(messages.CoreOperationMsg{ID: s.generation, Action: "releases", Releases: &page})
-	if s.Busy || s.releaseCount() != 12 || s.catalog.page.HasNext {
+	s, _ = s.Update(messages.CoreReleasePageMsg{ID: s.catalog.requestID, Page: page})
+	if s.catalog.cancel != nil || s.releaseCount() != 12 || s.catalog.page.HasNext {
 		t.Fatal("terminal page was not appended")
 	}
 	s, cmd = s.Update(tea.KeyMsg{Type: tea.KeyEnd})
-	if s.Busy || cmd != nil || s.selected != 11 {
+	if s.catalog.cancel != nil || cmd != nil || s.selected != 11 {
 		t.Fatal("End did not navigate the complete loaded list")
 	}
 }
@@ -402,7 +393,7 @@ func TestLazyCatalogueRefreshReplacesSnapshotOnlyAfterSuccess(t *testing.T) {
 		t.Fatal("refresh removed the visible snapshot before success")
 	}
 	page := olderReleases(1, 3, false)
-	s, _ = s.Update(messages.CoreOperationMsg{ID: s.generation, Action: "releases", Releases: &page})
+	s, _ = s.Update(messages.CoreReleasePageMsg{ID: s.catalog.requestID, Page: page})
 	defer s.Close()
 	if s.releaseCount() != 3 || s.catalog.store.root == root {
 		t.Fatal("refresh did not replace the snapshot")
@@ -625,7 +616,7 @@ func TestReleasePageKeepsEssentialInformationAndFailuresWithoutStaticHints(t *te
 		r.Trusted = false
 		s = s.applyReleaseLookup(r)
 		s.Err = errors.New("release query failed")
-		s.catalog.failed = true
+		s.catalog.err = errors.New("offline")
 		view = ansi.Strip(s.Render(120, 30))
 		for _, want := range []string{"release query failed", i18n.T("core.catalog.load_failed")} {
 			if !strings.Contains(view, want) {
@@ -650,7 +641,7 @@ func TestOpenReleasesTabUsesDiskCacheWhileRefreshBypassesIt(t *testing.T) {
 		GOARCH    string                `json:"goarch"`
 		Page      coreinfra.ReleasePage `json:"page"`
 	}{
-		FetchedAt: time.Now().UTC(),
+		FetchedAt: time.Now().UTC().Add(-6 * 24 * time.Hour),
 		GOOS:      runtime.GOOS,
 		GOARCH:    runtime.GOARCH,
 		Page:      coreinfra.ReleasePage{Page: 1, HasNext: false, Releases: []coreinfra.Release{pinned}},
@@ -670,7 +661,7 @@ func TestOpenReleasesTabUsesDiskCacheWhileRefreshBypassesIt(t *testing.T) {
 	defer s.Close()
 
 	s, _ = s.openTab(1)
-	if s.Busy || s.catalog.forceRefresh || !s.catalog.loaded || s.releaseCount() != 1 || s.Release.Tag != pinned.Tag {
+	if s.Busy || s.catalog.cancel != nil || !s.catalog.loaded || s.releaseCount() != 1 || s.Release.Tag != pinned.Tag {
 		t.Fatalf("fresh cache was not displayed immediately: loaded=%v count=%d busy=%v", s.catalog.loaded, s.releaseCount(), s.Busy)
 	}
 
@@ -686,18 +677,18 @@ func TestOpenReleasesTabUsesDiskCacheWhileRefreshBypassesIt(t *testing.T) {
 	stale := NewState(svc, nil, nil)
 	defer stale.Close()
 	stale, cmd := stale.openTab(1)
-	if cmd == nil || !stale.Busy || !stale.catalog.loaded || stale.releaseCount() != 1 {
+	if cmd == nil || stale.catalog.cancel == nil || !stale.catalog.loaded || stale.releaseCount() != 1 {
 		t.Fatal("stale cache must remain visible during refresh")
 	}
-	stale, _ = stale.Update(messages.CoreOperationMsg{ID: stale.generation, Action: "releases", Err: errors.New("offline")})
-	if stale.Busy || stale.releaseCount() != 1 || !stale.catalog.failed {
+	stale, _ = stale.Update(messages.CoreReleasePageMsg{ID: stale.catalog.requestID, Err: errors.New("offline")})
+	if stale.catalog.cancel != nil || stale.releaseCount() != 1 || stale.catalog.err == nil {
 		t.Fatal("failed refresh discarded the cached list")
 	}
 
 	// Re-entering after the in-memory catalogue expires refreshes it as well.
 	s.catalog.firstPageFetched = payload.FetchedAt
 	expired, cmd := s.openTab(1)
-	if cmd == nil || !expired.Busy || expired.releaseCount() != 1 {
+	if cmd == nil || expired.catalog.cancel == nil || expired.releaseCount() != 1 {
 		t.Fatal("expired catalogue was not refreshed on re-entry")
 	}
 	expired.Close()
@@ -709,35 +700,54 @@ func TestOpenReleasesTabUsesDiskCacheWhileRefreshBypassesIt(t *testing.T) {
 	}
 }
 
-func TestReleaseCatalogueStorageFailuresProduceNotices(t *testing.T) {
-	for _, tc := range []struct {
-		action string
-		level  messages.NoticeLevel
-	}{
-		{"releases", messages.NoticeWarning},
-		{"release", messages.NoticeError},
-	} {
-		t.Run(tc.action, func(t *testing.T) {
-			s := releaseFixture(t)
-			r, _ := s.selectedRelease()
-			if err := os.Mkdir(filepath.Join(s.catalog.store.root, "0.json.tmp"), 0700); err != nil {
-				t.Fatal(err)
-			}
-			result := messages.CoreOperationMsg{Action: tc.action, ID: s.OperationID()}
-			if tc.action == "releases" {
-				result.Releases = &coreinfra.ReleasePage{Page: 2, Releases: []coreinfra.Release{r}}
-			} else {
-				result.Release = &r
-			}
-			s, _ = s.Update(result)
-			if s.Err == nil {
-				t.Fatal("expected catalogue write failure")
-			}
-			notice, ok := s.OperationNotice(result)
-			if !ok || notice.Level != tc.level || !strings.Contains(notice.Detail, "0.json.tmp") {
-				t.Fatalf("catalogue write failure did not surface: %+v", notice)
-			}
-		})
+func TestReleaseCatalogueStorageFailureDoesNotAffectActiveTask(t *testing.T) {
+	s := releaseFixture(t)
+	r, _ := s.selectedRelease()
+	if err := os.Mkdir(filepath.Join(s.catalog.store.root, "0.json.tmp"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = s.releaseAction("next")
+	s, _ = s.releaseAction("install")
+	defer s.Close()
+	result := messages.CoreReleasePageMsg{ID: s.catalog.requestID, Page: service.ReleasePage{Page: 2, Releases: []service.Release{r}}}
+	s, cmd := s.Update(result)
+	if s.Err != nil || !s.Busy || s.task != "install" || s.catalog.err == nil {
+		t.Fatal("catalogue write failure interfered with active install")
+	}
+	notice, ok := cmd().(messages.NoticeMsg)
+	if !ok || notice.Level != messages.NoticeWarning || !strings.Contains(notice.Detail, "0.json.tmp") {
+		t.Fatalf("catalogue write failure did not surface: %+v", notice)
+	}
+}
+
+func TestReleaseRefreshCanRunAlongsideInstall(t *testing.T) {
+	i18n.Init()
+	for _, manual := range []bool{false, true} {
+		s := releaseFixture(t)
+		s, refresh := s.loadReleasePage(1, manual)
+		if refresh == nil || s.Busy {
+			t.Fatal("catalogue refresh blocked core operations")
+		}
+		loading, done := "core.catalog.auto_loading", "core.catalog.auto_done"
+		if manual {
+			loading, done = "core.catalog.manual_loading", "core.catalog.manual_done"
+		}
+		if s.releaseActivity() != i18n.T(loading) {
+			t.Fatal("refresh cause was missing from the loading status")
+		}
+		s, install := s.Update(coreKey("enter"))
+		defer s.Close()
+		op := s.generation
+		if install == nil || !s.Busy || s.task != "install" {
+			t.Fatal("install could not start during refresh")
+		}
+		s, cmd := s.Update(messages.CoreReleasePageMsg{ID: s.catalog.requestID, Page: olderReleases(1, 3, false)})
+		if !s.Busy || s.task != "install" || s.generation != op || s.releaseCount() != 3 {
+			t.Fatal("refresh result interfered with install")
+		}
+		if msg := cmd().(messages.NoticeMsg); msg.Text != i18n.T(done) || msg.Level != messages.NoticeSuccess {
+			t.Fatalf("refresh cause was missing from the completion notice: %+v", msg)
+		}
 	}
 }
 
@@ -752,5 +762,71 @@ func TestCoreOperationLabelsResolveInBothLanguages(t *testing.T) {
 				t.Errorf("%s: action %q has no localized label: %q", lang, op, label)
 			}
 		}
+	}
+}
+
+func TestDownloadToolbarRefreshAndDeleteInstalledVersion(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("en-US")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+	svc := service.NewCoreService()
+	defer svc.Close()
+	s := releaseFixture(t)
+	s.svc = svc
+	s.Status.Version = "v1.20.0"
+	const imported = "alpha-012abcd"
+	s.Status.Installed = []string{s.Status.Version, imported}
+	binary, err := coreinfra.BinaryPath(root, imported, runtime.GOOS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(binary), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(binary, []byte("fixture"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	const width, height = 80, 24
+	controls := s.layout(width, height-footerHeight).controls
+	click := func(s State, hit releaseControl) (State, tea.Cmd) {
+		return s.Update(messages.PageMouseClickMsg{X: hit.x, Y: hit.y, Width: width, Height: height})
+	}
+	s, cmd := click(s, controls[0])
+	defer s.Close()
+	if cmd == nil || !s.catalog.forceRefresh || s.Busy {
+		t.Fatal("refresh button did not start a non-blocking manual refresh")
+	}
+	s, _ = click(s, controls[1])
+	if !s.Editing || s.form != "delete-picker" || len(s.args) != 1 || s.args[0] != imported {
+		t.Fatalf("picker does not list only inactive installed versions: %+v", s.args)
+	}
+	picker, _ := s.formDialog(width, height)
+	s, _ = click(s, picker.controls[0])
+	if !s.Editing || s.form != "delete-version" || !strings.Contains(ansi.Strip(s.Render(width, height)), imported) {
+		t.Fatal("confirmation does not identify the installed version")
+	}
+	s, _ = s.Update(coreKey("esc"))
+	if s.Editing || s.Busy {
+		t.Fatal("cancelling deletion started an operation")
+	}
+	if _, err := os.Stat(binary); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = s.Update(coreKey("d"))
+	s, _ = s.Update(coreKey("enter"))
+	s, cmd = s.Update(coreKey("enter"))
+	if cmd == nil || !s.Busy || s.task != "delete-version" {
+		t.Fatal("confirmation did not queue the removal")
+	}
+	batch := cmd().(tea.BatchMsg)
+	result := batch[1]().(messages.CoreOperationMsg)
+	if result.Err != nil {
+		t.Fatal(result.Err)
+	}
+	if _, err := os.Stat(binary); !os.IsNotExist(err) {
+		t.Fatalf("version remains installed after confirmation: %v", err)
 	}
 }

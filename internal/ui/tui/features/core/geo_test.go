@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
@@ -36,10 +37,11 @@ func TestGeoManagementLoadsFilesAndQueuesSelectedUpdate(t *testing.T) {
 	s.Status.Mode = "managed"
 	initial, initialCmd := s.Update(coreKey("4"))
 	defer initial.Close()
-	if !initial.Busy || initial.task != "releases" || initialCmd == nil {
+	if initial.Busy || initial.catalog.cancel == nil || initialCmd == nil {
 		t.Fatal("opening Downloads with GEO focus did not request the version catalogue")
 	}
 	s.catalog.loaded = true
+	s.catalog.firstPageFetched = time.Now()
 	s, cmd := s.Update(coreKey("4"))
 	if s.tab != 3 || cmd == nil || s.Busy {
 		t.Fatal("GEO tab did not load without starting a download")
@@ -229,19 +231,19 @@ func TestDownloadConnectionSettingsStaysAboveBothPanels(t *testing.T) {
 				{Key: "geosite", Name: "GeoSite.dat"}, {Key: "asn", Name: "ASN.mmdb"},
 			}
 			before := s.layout(width, height-footerHeight)
-			hit := before.controls[0]
+			hit := before.controls[len(before.controls)-1]
 			s = s.selectTab(3)
 			s.selected = len(s.geoFiles) - 1
 			after := s.layout(width, height-footerHeight)
-			if after.controls[0] != hit || hit.y >= min(after.releases[0].y, after.geoBounds.y) {
+			if after.controls[len(after.controls)-1] != hit || hit.y >= min(after.releases[0].y, after.geoBounds.y) {
 				t.Fatal("the network settings position depends on list focus")
 			}
 			rendered := ansi.Strip(s.Render(width, height))
 			row := strings.Split(rendered, "\n")[hit.y]
-			if !strings.Contains(ansi.Cut(row, hit.x, hit.x+hit.width), i18n.T("core.action.network")+" [e]") {
+			if !strings.HasSuffix(ansi.Cut(row, hit.x, hit.x+hit.width), "[e]") {
 				t.Fatalf("%s width %d: network settings is missing at its fixed position: %q", language, width, row)
 			}
-			if strings.Count(rendered, i18n.T("core.action.network")) != 1 {
+			if strings.Count(rendered, "[e]") != 1 {
 				t.Fatal("the settings entrance is duplicated")
 			}
 			wheel := messages.PageMouseScrollMsg{X: hit.x, Y: hit.y, Width: width, Height: height}

@@ -68,7 +68,7 @@ func (s *CoreService) Release(ctx context.Context, tag string, notify func(corei
 }
 
 const (
-	releasePageCacheTTL   = 24 * time.Hour
+	releasePageCacheTTL   = 7 * 24 * time.Hour
 	releasePageCacheLimit = 4 << 20
 )
 
@@ -254,12 +254,7 @@ func (s *CoreService) Install(ctx context.Context, r coreinfra.Release, notify f
 		return err
 	}
 	// Installation does not take ownership of an existing external instance.
-	return config.Update(func(latest *config.Config) error {
-		if latest.Core.Version == "" {
-			latest.Core.Version = r.Version()
-		}
-		return nil
-	})
+	return rememberInstalledVersion(root, r.Version())
 }
 func (s *CoreService) Import(ctx context.Context, source, tag, digest string) error {
 	if !s.mu.TryLock() {
@@ -273,9 +268,21 @@ func (s *CoreService) Import(ctx context.Context, source, tag, digest string) er
 	if _, err = coreinfra.Import(ctx, root, source, tag, digest, runtime.GOOS); err != nil {
 		return err
 	}
+	return rememberInstalledVersion(root, tag)
+}
+
+func rememberInstalledVersion(root, version string) error {
 	return config.Update(func(latest *config.Config) error {
 		if latest.Core.Version == "" {
-			latest.Core.Version = tag
+			path, err := coreinfra.BinaryPath(root, version, runtime.GOOS)
+			if err != nil {
+				return err
+			}
+			// A concurrent deletion may have removed this version after installation.
+			if _, err := os.Stat(path); err != nil {
+				return err
+			}
+			latest.Core.Version = version
 		}
 		return nil
 	})

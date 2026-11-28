@@ -482,8 +482,12 @@ type CoreOperationMsg struct {
 	Action    string
 	ShellPath string
 	Release   *service.Release
-	Releases  *service.ReleasePage
 	Err       error
+}
+type CoreReleasePageMsg struct {
+	ID   uint64
+	Page service.ReleasePage
+	Err  error
 }
 type CoreProgressTickMsg struct{ ID uint64 }
 

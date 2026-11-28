@@ -59,6 +59,11 @@ func (m Model) applyCoreEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		}
 		return m, tea.Batch(stream, m.refreshOnConnect()), true
 
+	case messages.CoreReleasePageMsg:
+		var cmd tea.Cmd
+		m.coreState, cmd = m.coreState.Update(msg)
+		return m, cmd, true
+
 	case messages.CoreStatusMsg, messages.CoreServiceLogMsg, messages.CoreGeoDataMsg, messages.CoreProgressTickMsg, messages.CoreOperationMsg, messages.SysStatusResultMsg:
 		if result, ok := msg.(messages.CoreOperationMsg); ok && result.ID != m.coreState.OperationID() {
 			return m, nil, true

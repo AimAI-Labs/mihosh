@@ -159,10 +159,12 @@ func (m *Model) refreshMenu() tea.Cmd {
 	}
 	switch m.currentPage {
 	case layout.PageCore:
+		var cmd tea.Cmd
+		m.coreState, cmd = m.coreState.RefreshOnEntry()
 		if m.connectionChecked && !m.connectionReady {
-			return tea.Batch(m.coreState.Refresh(), m.checkCoreConnection(true))
+			return tea.Batch(cmd, m.checkCoreConnection(true))
 		}
-		return m.coreState.Refresh()
+		return cmd
 	case layout.PageNodes:
 		return m.fetchNodes()
 	case layout.PageConnections:

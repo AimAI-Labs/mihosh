@@ -98,7 +98,7 @@ func TestCoreReleaseCatalogueSurvivesPageChangeAndGlobalRefresh(t *testing.T) {
 	defer s.Close()
 	m := Model{currentPage: layout.PageSub, coreSvc: svc, coreState: s, width: 120, height: 30}
 	page := coreinfra.ReleasePage{Page: 1, Releases: []coreinfra.Release{coreinfra.PinnedRelease()}}
-	updated, _ := m.Update(messages.CoreOperationMsg{ID: s.OperationID(), Action: "releases", Releases: &page})
+	updated, _ := m.Update(messages.CoreReleasePageMsg{ID: 1, Page: page})
 	m = updated.(Model)
 	if m.currentPage != layout.PageSub || m.coreState.Busy {
 		t.Fatal("release query completion changed the page or left the task running")
@@ -114,8 +114,9 @@ func TestCoreReleaseCatalogueSurvivesPageChangeAndGlobalRefresh(t *testing.T) {
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("r")})
 	m = updated.(Model)
 	defer m.coreState.Close()
-	if !m.coreState.Busy || m.coreState.OperationID() != previous+1 || cmd == nil {
-		t.Fatal("global r did not refresh the release list")
+	if m.coreState.Busy || m.coreState.OperationID() != previous || cmd == nil ||
+		!strings.Contains(m.View(), i18n.T("core.catalog.manual_loading")) {
+		t.Fatal("global r did not start a background refresh")
 	}
 }
 
@@ -161,9 +162,6 @@ func TestCoreSettingsDialogsBlockGlobalNavigationAndMouse(t *testing.T) {
 			tab = "2"
 		}
 		s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(tab)})
-		if s.Busy {
-			s, _ = s.Update(messages.CoreOperationMsg{ID: s.OperationID(), Action: "releases", Releases: &coreinfra.ReleasePage{Page: 1}})
-		}
 		s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(shortcut)})
 		m := Model{currentPage: layout.PageCore, coreState: s, width: 120, height: 30}
 		for _, key := range []string{"r", "?", "q"} {
@@ -218,7 +216,7 @@ func TestCoreVersionHelpUsesSelectedAssetAndCapturesScrolling(t *testing.T) {
 	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("2")})
 	r := coreinfra.PinnedRelease()
 	r.Assets = []coreinfra.Asset{{Name: "selected-mihomo-build.gz"}}
-	s, _ = s.Update(messages.CoreOperationMsg{ID: s.OperationID(), Action: "releases", Releases: &coreinfra.ReleasePage{Page: 1, Releases: []coreinfra.Release{r}}})
+	s, _ = s.Update(messages.CoreReleasePageMsg{ID: 1, Page: coreinfra.ReleasePage{Page: 1, Releases: []coreinfra.Release{r}}})
 	defer s.Close()
 	m := Model{currentPage: layout.PageCore, coreState: s, width: 80, height: 24}
 	ctx := m.buildHelpContext()

@@ -15,7 +15,7 @@ import (
 
 func choiceDialogColors(form string) (border, title lipgloss.Color) {
 	switch form {
-	case "stop":
+	case "stop", "delete-version":
 		return common.Danger(), common.Danger()
 	case "restart", "recover":
 		return common.Warning(), common.Warning()
@@ -34,6 +34,9 @@ func (s State) choiceLayout(width int) pageLayout {
 	}
 	if s.form == "geo-update" {
 		desc = i18n.Tf("core.desc.geo-update", s.geoConfirmTarget())
+	}
+	if s.form == "delete-version" {
+		desc = i18n.Tf("core.desc.delete-version", s.args[0])
 	}
 	innerWidth := max(1, width-4)
 	borderColor, titleColor := choiceDialogColors(s.form)
@@ -55,7 +58,7 @@ func (s State) choiceLayout(width int) pageLayout {
 		confirmStyle = lipgloss.NewStyle().Foreground(theme.Resolve(t.Muted)).Background(theme.Resolve(t.Selected))
 	} else {
 		switch s.form {
-		case "stop":
+		case "stop", "delete-version":
 			confirmStyle = lipgloss.NewStyle().Foreground(theme.Resolve(t.Background)).Background(theme.Resolve(t.Danger)).Bold(true)
 		case "restart", "recover":
 			confirmStyle = lipgloss.NewStyle().Foreground(theme.Resolve(t.Background)).Background(theme.Resolve(t.Warning)).Bold(true)
@@ -98,6 +101,25 @@ func (s State) geoConfirmTarget() string {
 	return "GEO"
 }
 
+func (s State) deletePickerLayout(width int) pageLayout {
+	rows := make([]string, 0, len(s.args))
+	page := pageLayout{focusY: s.choice + 1}
+	for i, version := range s.args {
+		style, marker := common.TokyoTextStyle(), "  "
+		if i == s.choice {
+			style, marker = common.HighlightStyle(), "› "
+		}
+		label := common.PadString(ansi.Truncate(marker+version, width-4, "…"), width-4)
+		rows = append(rows, style.Render(label))
+		page.controls = append(page.controls, releaseControl{
+			actionHit: actionHit{x: 2, y: i + 1, width: width - 4, height: 1, index: i},
+			action:    "pick-version",
+		})
+	}
+	page.content = panel(i18n.T("core.action.delete-version"), strings.Join(rows, "\n"), width)
+	return page
+}
+
 func formDialogPlacement(content string, width, height int) dialog.Dialog {
 	areaHeight := max(1, height-1)
 	dlgHeight := min(lipgloss.Height(content), areaHeight)
@@ -108,7 +130,7 @@ func formDialogPlacement(content string, width, height int) dialog.Dialog {
 // The renderer and mouse handler use the same clipped, centered dialog bounds.
 func (s State) formDialog(width, height int) (pageLayout, int) {
 	maxPopup := 76
-	if isChoiceForm(s.form) {
+	if isChoiceForm(s.form) || s.form == "delete-picker" {
 		maxPopup = 58
 	}
 	popupWidth := max(24, min(maxPopup, width-4))
@@ -119,6 +141,8 @@ func (s State) formDialog(width, height int) (pageLayout, int) {
 	switch s.form {
 	case "details":
 		page.content = s.coreDetails(popupWidth)
+	case "delete-picker":
+		page = s.deletePickerLayout(popupWidth)
 	default:
 		if isChoiceForm(s.form) {
 			page = s.choiceLayout(popupWidth)
@@ -190,6 +214,9 @@ func (s State) clickForm(msg messages.PageMouseClickMsg) (State, tea.Cmd) {
 	for _, control := range page.controls {
 		hit := control.actionHit
 		if hit.height > 0 && msg.X >= hit.x && msg.X < hit.x+hit.width && msg.Y == hit.y {
+			if control.action == "pick-version" {
+				return s.confirmDeleteVersion(hit.index)
+			}
 			if control.action == "confirm" {
 				return s.submitChoice()
 			}

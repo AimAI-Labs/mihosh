@@ -320,16 +320,42 @@ func (s State) layout(width, height int) pageLayout {
 
 func (s State) downloadsLayout(width, height int, parts []string, result pageLayout) pageLayout {
 	top := lipgloss.Height(strings.Join(parts, "\n"))
-	const networkKey = " [e]"
-	networkLabel := ansi.Truncate(i18n.T("core.action.network"), width-4-lipgloss.Width(networkKey), "…") + networkKey
-	labelWidth := lipgloss.Width(networkLabel)
-	networkX := width - 2 - labelWidth
-	parts[len(parts)-1] = strings.Repeat(" ", networkX) + common.HighlightStyle().Render(networkLabel)
+	controls := []struct{ action, label, key string }{
+		{"refresh", i18n.T("core.catalog.refresh_button"), "[r]"},
+		{"delete-version", i18n.T("core.catalog.delete_button"), "[d]"},
+		{"network", i18n.T("core.action.network"), "[e]"},
+	}
+	labels := make([]string, len(controls))
+	totalWidth := 2 * (len(controls) - 1)
+	for i, control := range controls {
+		labels[i] = control.key
+		totalWidth += lipgloss.Width(control.key)
+	}
+	// Keep the established settings label when it fits.
+	for _, i := range []int{2, 0, 1} {
+		control := controls[i]
+		extra := lipgloss.Width(control.label) + 1
+		if totalWidth+extra <= width-4 {
+			labels[i] = control.label + " " + control.key
+			totalWidth += extra
+		}
+	}
+	x := width - 2 - totalWidth
+	parts[len(parts)-1] = strings.Repeat(" ", x)
+	for i, control := range controls {
+		if i > 0 {
+			parts[len(parts)-1] += "  "
+			x += 2
+		}
+		labelWidth := lipgloss.Width(labels[i])
+		parts[len(parts)-1] += common.HighlightStyle().Render(labels[i])
+		result.controls = append(result.controls, releaseControl{
+			actionHit: actionHit{x: x, y: top - 1, width: labelWidth, height: 1},
+			action:    control.action,
+		})
+		x += labelWidth
+	}
 	result.pinnedRows = top
-	result.controls = []releaseControl{{
-		actionHit: actionHit{x: networkX, y: top - 1, width: labelWidth, height: 1},
-		action:    "network",
-	}}
 	releaseWidth, geoWidth := width, width
 	releaseHeight := max(3, height-top)
 	if width >= 100 {

@@ -101,6 +101,9 @@ func (s *State) Close() {
 	if s.cancel != nil {
 		s.cancel()
 	}
+	if s.catalog.cancel != nil {
+		s.catalog.cancel()
+	}
 }
 func (s State) poll() tea.Cmd {
 	id := s.generation
@@ -139,29 +142,12 @@ func (s State) begin(action string) (State, tea.Cmd) {
 	args := append([]string(nil), s.args...)
 	s.args = nil
 	status := s.Status
-	releasePage := s.catalog.requested
-	forceRefresh := s.catalog.forceRefresh
 	return s, tea.Batch(s.poll(), func() tea.Msg {
 		defer cancel()
 		var err error
 		var result *service.Release
 		var shellPath string
-		var releases *service.ReleasePage
 		switch action {
-		case "releases":
-			var (
-				page service.ReleasePage
-				e    error
-			)
-			if forceRefresh {
-				page, e = svc.RefreshReleases(ctx, releasePage, notify)
-			} else {
-				page, e = svc.Releases(ctx, releasePage, notify)
-			}
-			err = e
-			if e == nil {
-				releases = &page
-			}
 		case "service":
 			err = svc.ServiceAction(ctx, args[0])
 		case "system-proxy":
@@ -223,6 +209,8 @@ func (s State) begin(action string) (State, tea.Cmd) {
 			err = svc.ConnectExternal(args[0], args[1], mixed)
 		case "external":
 			err = svc.UseExternal()
+		case "delete-version":
+			err = svc.DeleteVersion(ctx, args[0])
 		case "install":
 			err = svc.Install(ctx, release, notify)
 		case "geo-update":
@@ -251,7 +239,7 @@ func (s State) begin(action string) (State, tea.Cmd) {
 		if action == "tun" && !status.Running {
 			resultAction = "tun-offline"
 		}
-		return messages.CoreOperationMsg{ID: id, Release: result, Releases: releases, Err: err, Action: resultAction, ShellPath: shellPath}
+		return messages.CoreOperationMsg{ID: id, Release: result, Err: err, Action: resultAction, ShellPath: shellPath}
 	})
 }
 func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
@@ -320,6 +308,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		default:
 		}
 		return s, s.poll()
+	case messages.CoreReleasePageMsg:
+		return s.completeReleasePage(msg)
 	case messages.CoreOperationMsg:
 		if msg.ID != s.generation {
 			return s, nil
@@ -339,27 +329,11 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				s.Status.TUN = cfg.Core.TUN
 			}
 		}
-		if msg.Action == "releases" {
-			if msg.Err != nil {
-				s.catalog.failed = true
-			} else {
-				s.task = ""
-				s.catalog.forceRefresh = false
-			}
-		}
 		if msg.Release != nil {
 			if msg.Action == "release" || msg.Action == "check" {
 				s = s.applyReleaseLookup(*msg.Release)
 			} else {
 				s.Release = *msg.Release
-			}
-		}
-		if msg.Releases != nil {
-			before := s.releaseCount()
-			s = s.applyReleasePage(*msg.Releases)
-			if s.Err == nil && s.catalog.page.HasNext && (len(msg.Releases.Releases) == 0 || (s.catalog.resume && s.releaseCount() == before)) {
-				next, cmd := s.releaseAction("next")
-				return next, tea.Batch(cmd, s.Refresh())
 			}
 		}
 		return s, s.Refresh()
@@ -389,7 +363,14 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			for _, control := range page.controls {
 				hit := control.actionHit
 				if msg.X >= hit.x && msg.X < hit.x+hit.width && y == hit.y {
-					return s.editForm(control.action)
+					switch control.action {
+					case "refresh":
+						return s.releaseAction("refresh")
+					case "delete-version":
+						return s.openDeleteVersion()
+					default:
+						return s.editForm(control.action)
+					}
 				}
 			}
 			for _, hit := range page.actions {
@@ -643,6 +624,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return s.begin("start")
 		case "x":
 			return s.choose("stop")
+		case "d":
+			if s.isDownloadsPage() {
+				return s.openDeleteVersion()
+			}
 		case "e":
 			if s.isDownloadsPage() {
 				return s.editForm("network")

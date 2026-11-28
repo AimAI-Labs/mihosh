@@ -92,6 +92,97 @@ func (s *CoreService) activateVersion(ctx context.Context, version string, upgra
 	return s.replaceCore(ctx, &versionReplacement{previous: old, version: version})
 }
 
+// DeleteVersion removes one installed, inactive managed binary and its metadata.
+func (s *CoreService) DeleteVersion(ctx context.Context, version string) error {
+	if !s.mu.TryLock() {
+		return errors.New("another core operation is active")
+	}
+	defer s.mu.Unlock()
+	root, err := config.GetConfigDir()
+	if err != nil {
+		return err
+	}
+	binary, err := coreinfra.BinaryPath(root, version, runtime.GOOS)
+	if err != nil {
+		return err
+	}
+	runtimeDir := filepath.Join(root, "runtime")
+	if err := os.MkdirAll(runtimeDir, 0700); err != nil {
+		return err
+	}
+	unlockConfig, err := coreinfra.LockRuntime(filepath.Join(runtimeDir, "config.lock"))
+	if err != nil {
+		return err
+	}
+	defer unlockConfig()
+
+	installed := filepath.Dir(binary)
+	// Refuse symlinked version stores and version directories.
+	versionsDir := filepath.Dir(installed)
+	for _, dir := range []string{filepath.Dir(versionsDir), versionsDir, installed} {
+		info, err := os.Lstat(dir)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return errors.New("managed core version path is not a directory")
+		}
+	}
+	unlockInstall, err := coreinfra.LockRuntime(filepath.Join(root, "core", "install.lock"))
+	if err != nil {
+		return err
+	}
+	defer unlockInstall()
+
+	// Move the installation out of the version list in one rename. If updating
+	// the rollback target fails, restore the complete installation.
+	var staging string
+	var rollback bool
+	err = config.WithLockedConfig(func(cfg *config.Config) error {
+		if version == cfg.Core.Version || version == cfg.Core.PendingVersion {
+			return errors.New("the selected core version and any pending recovery version are protected")
+		}
+		info, err := os.Lstat(binary)
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return errors.New("managed core binary is not a regular file")
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		staging, err = os.MkdirTemp(versionsDir, ".remove-")
+		if err != nil {
+			return err
+		}
+		rollback = cfg.Core.PreviousVersion == version
+		return os.Rename(installed, filepath.Join(staging, version))
+	})
+	if err != nil {
+		if staging != "" {
+			_ = os.Remove(staging)
+		}
+		return err
+	}
+	if rollback {
+		err = config.Update(func(cfg *config.Config) error {
+			if cfg.Core.PreviousVersion == version {
+				cfg.Core.PreviousVersion = ""
+			}
+			return nil
+		})
+		if err != nil {
+			if restoreErr := os.Rename(filepath.Join(staging, version), installed); restoreErr != nil {
+				return errors.Join(err, restoreErr)
+			}
+			_ = os.Remove(staging)
+			return err
+		}
+	}
+	return os.RemoveAll(staging)
+}
+
 type versionReplacement struct {
 	previous config.CoreConfig
 	version  string

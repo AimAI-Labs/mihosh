@@ -2,10 +2,12 @@ package core
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -34,7 +36,7 @@ func (s State) editForm(kind string) (State, tea.Cmd) {
 		s.formFollowFocus = false
 		return s, nil
 	}
-	if isChoiceForm(kind) {
+	if isChoiceForm(kind) || kind == "delete-picker" {
 		return s, nil
 	}
 	if kind != "network" {
@@ -100,9 +102,40 @@ func (s State) editForm(kind string) (State, tea.Cmd) {
 	return s, textinput.Blink
 }
 
+func (s State) openDeleteVersion() (State, tea.Cmd) {
+	if s.Busy || s.Editing {
+		return s, nil
+	}
+	var versions []string
+	for _, version := range s.Status.Installed {
+		if version != s.Status.Version {
+			versions = append(versions, version)
+		}
+	}
+	if len(versions) == 0 {
+		return s, func() tea.Msg {
+			return messages.NoticeMsg{Text: i18n.T("core.catalog.delete_empty"), Level: messages.NoticeInfo}
+		}
+	}
+	s, _ = s.editForm("delete-picker")
+	s.args = versions
+	if index := slices.Index(versions, s.Release.Version()); index >= 0 {
+		s.choice = index
+	}
+	return s, nil
+}
+
+func (s State) confirmDeleteVersion(index int) (State, tea.Cmd) {
+	version := s.args[index]
+	s = s.closeForm()
+	s, _ = s.editForm("delete-version")
+	s.args = []string{version}
+	return s, nil
+}
+
 func isChoiceForm(kind string) bool {
 	switch kind {
-	case "configure", "recover", "geo-update", "basic-config", "stop", "restart":
+	case "configure", "recover", "geo-update", "basic-config", "stop", "restart", "delete-version":
 		return true
 	default:
 		return strings.HasPrefix(kind, "api:")
@@ -110,6 +143,20 @@ func isChoiceForm(kind string) bool {
 }
 
 func (s State) updateForm(msg tea.KeyMsg) (State, tea.Cmd) {
+	if s.form == "delete-picker" {
+		s.formFollowFocus = true
+		switch msg.String() {
+		case "esc":
+			return s.closeForm(), nil
+		case "up", "k":
+			s.choice = max(0, s.choice-1)
+		case "down", "j":
+			s.choice = min(len(s.args)-1, s.choice+1)
+		case "enter":
+			return s.confirmDeleteVersion(s.choice)
+		}
+		return s, nil
+	}
 	if s.form == "details" {
 		switch msg.String() {
 		case "esc", "enter":
@@ -219,7 +266,7 @@ func (s State) submitChoice() (State, tea.Cmd) {
 	action := s.form
 	args := append([]string(nil), s.args...)
 	s = s.closeForm()
-	if action == "geo-update" {
+	if action == "geo-update" || action == "delete-version" {
 		s.args = args
 	}
 	if id, ok := strings.CutPrefix(action, "api:"); ok {
