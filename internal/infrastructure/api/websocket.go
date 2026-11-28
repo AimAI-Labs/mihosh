@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"math/rand/v2"
 	"net"
 	"net/url"
 	"strings"
@@ -261,15 +262,24 @@ func connectStream[T any](c *WSClient, run *wsRun, endpoint string, handler func
 	if strings.HasPrefix(endpoint, "logs?") {
 		readLimit = 128 << 10
 	}
+	const minBackoff = 2 * time.Second
+	backoff := minBackoff
+	var previousTarget context.Context
 	for run.ctx.Err() == nil {
 		c.mu.RLock()
 		ctx, generation := run.target, c.generation
 		baseURL, secret := c.baseURL, c.secret
 		c.mu.RUnlock()
 
-		wait := 2 * time.Second
+		if ctx != previousTarget {
+			backoff, previousTarget = minBackoff, ctx
+		}
+		wait := time.Second
 		if readWSStream(ctx, buildWSURL(baseURL, secret, endpoint), generation, readLimit, handler) {
-			wait = time.Second
+			backoff = minBackoff
+		} else {
+			wait = backoff/2 + rand.N(backoff/2)
+			backoff = min(2*backoff, 30*time.Second)
 		}
 		timer := time.NewTimer(wait)
 		select {
@@ -288,7 +298,7 @@ func readWSStream[T any](ctx context.Context, wsURL string, generation uint64, r
 	// blocked after dialing and an established stream blocked in ReadMessage.
 	var stopClose func() bool
 	dialer := websocket.Dialer{
-		HandshakeTimeout: 45 * time.Second,
+		HandshakeTimeout: 10 * time.Second,
 		NetDialContext: func(dialCtx context.Context, network, addr string) (net.Conn, error) {
 			conn, err := (&net.Dialer{}).DialContext(dialCtx, network, addr)
 			if err == nil {
