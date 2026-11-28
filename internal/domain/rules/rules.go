@@ -68,7 +68,11 @@ func ParseKey(line string) (key string, noResolve bool) {
 	}
 
 	ruleType := strings.ToUpper(strings.TrimSpace(parts[0]))
-	if ruleType == "MATCH" {
+	switch ruleType {
+	case "AND", "OR", "NOT":
+		// Internal commas are part of the expression, not top-level fields.
+		return "", false
+	case "MATCH":
 		proxy := strings.TrimSpace(parts[1])
 		return ruleType + ",," + proxy, false
 	}

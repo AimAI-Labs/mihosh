@@ -30,6 +30,9 @@ func TestParseKey(t *testing.T) {
 		{"ip-cidr, 10.0.0.0/8, DIRECT, NO-RESOLVE", "IP-CIDR,10.0.0.0/8,DIRECT", true},
 		{"IP-CIDR6, ::1/128, REJECT, no-resolve", "IP-CIDR6,::1/128,REJECT", true},
 		{"match, PROXY", "MATCH,,PROXY", false},
+		{"AND,((DOMAIN,example.com),(IP-CIDR,10.0.0.0/8,no-resolve)),DIRECT", "", false},
+		{"or,((DOMAIN,example.com),(DOMAIN,example.net)),DIRECT", "", false},
+		{"NOT,((IP-CIDR,10.0.0.0/8,no-resolve)),REJECT", "", false},
 		{"INVALID", "", false},
 		{"DOMAIN,only-two", "", false},
 	}
