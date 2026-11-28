@@ -253,7 +253,6 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 
 	case messages.ErrMsg:
 		m.publishError(msg.Err)
-		m.nodesState = m.nodesState.ResetTesting()
 
 	case messages.NoticeMsg:
 		m.notice.Publish(msg)

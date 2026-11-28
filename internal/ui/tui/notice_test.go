@@ -109,6 +109,10 @@ func TestNodeResultsUseNoticeRowAndOpenDetails(t *testing.T) {
 	m := Model{width: 100, height: 25, currentPage: layout.PageNodes}
 	state, cmd := m.nodesState.StartSingleTest("fixture-node")
 	m.nodesState = state
+	updated, _ := m.Update(messages.ErrMsg{Err: errors.New("unrelated request failed")})
+	if !updated.(Model).nodesState.Testing {
+		t.Fatal("unrelated request interrupted the node test")
+	}
 	next, _ := m.Update(cmd())
 	m = next.(Model)
 
