@@ -185,7 +185,7 @@ func downsamplePeak(data []int64, target int) []int64 {
 		return data
 	}
 	if target == 1 {
-		return []int64{common.FindMax(data)}
+		return []int64{maxSeriesValue(data)}
 	}
 	out := make([]int64, target)
 	n := len(data)
@@ -325,7 +325,7 @@ func RenderTrafficLineChart(
 		plotH = height - 1
 	}
 
-	peak := max(common.FindMax(visibleUp), common.FindMax(visibleDown))
+	peak := max(maxSeriesValue(visibleUp), maxSeriesValue(visibleDown))
 	topValue := int64(1024)
 	if peak > 0 {
 		topValue = max(peak+1, int64(math.Ceil(float64(peak)*1.1)))

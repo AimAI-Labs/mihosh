@@ -212,8 +212,8 @@ func RenderSpeedChart(uploadData, downloadData []int64, formatFunc func(int64) s
 	}
 
 	// 计算 Y 轴标签宽度
-	maxVal := common.FindMax(uploadData)
-	downloadMax := common.FindMax(downloadData)
+	maxVal := maxSeriesValue(uploadData)
+	downloadMax := maxSeriesValue(downloadData)
 	if downloadMax > maxVal {
 		maxVal = downloadMax
 	}
@@ -319,4 +319,17 @@ func invertSparkline(view string) string {
 		}
 		return r
 	}, mapped)
+}
+
+func maxSeriesValue(data []int64) int64 {
+	if len(data) == 0 {
+		return 0
+	}
+	max := data[0]
+	for _, v := range data[1:] {
+		if v > max {
+			max = v
+		}
+	}
+	return max
 }

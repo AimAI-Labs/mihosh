@@ -101,11 +101,6 @@ func CloseConnectionsByIDs(client *service.Client, ids []string) tea.Cmd {
 	})
 }
 
-// FetchIPInfo 获取IP地理位置信息
-func FetchIPInfo(ip string) tea.Cmd {
-	return fetchIPInfoWithID(0, ip)
-}
-
 func fetchIPInfoWithID(requestID uint64, ip string) tea.Cmd {
 	return func() tea.Msg {
 		if ip == "" {
@@ -168,38 +163,4 @@ func hasScheme(addr string) bool {
 	return (len(addr) >= 7 && addr[:7] == "http://") ||
 		(len(addr) >= 8 && addr[:8] == "https://") ||
 		(len(addr) >= 9 && addr[:9] == "socks5://")
-}
-
-// ConvertToConnectionsResponse 将 service.ConnectionsData 转换为 model.ConnectionsResponse
-func ConvertToConnectionsResponse(data service.ConnectionsData) *model.ConnectionsResponse {
-	connections := make([]model.Connection, len(data.Connections))
-	for i, conn := range data.Connections {
-		connections[i] = model.Connection{
-			ID:            conn.ID,
-			Upload:        conn.Upload,
-			Download:      conn.Download,
-			Start:         conn.Start,
-			Chains:        conn.Chains,
-			Rule:          conn.Rule,
-			RulePayload:   conn.RulePayload,
-			DownloadSpeed: conn.DownloadSpeed,
-			UploadSpeed:   conn.UploadSpeed,
-			Metadata: model.Metadata{
-				Network:         conn.Metadata.Network,
-				Type:            conn.Metadata.Type,
-				SourceIP:        conn.Metadata.SourceIP,
-				DestinationIP:   conn.Metadata.DestinationIP,
-				SourcePort:      conn.Metadata.SourcePort,
-				DestinationPort: conn.Metadata.DestinationPort,
-				Host:            conn.Metadata.Host,
-				Process:         conn.Metadata.Process,
-				ProcessPath:     conn.Metadata.ProcessPath,
-			},
-		}
-	}
-	return &model.ConnectionsResponse{
-		DownloadTotal: data.DownloadTotal,
-		UploadTotal:   data.UploadTotal,
-		Connections:   connections,
-	}
 }

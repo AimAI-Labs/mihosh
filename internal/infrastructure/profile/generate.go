@@ -209,15 +209,6 @@ func generateOverrideConfig(selected Profile, path string, mergeBytes []byte, cl
 	return marshalNode(final)
 }
 
-// GenerateYAML 合并并序列化为 2 空格缩进的 YAML 字节。
-func GenerateYAML(raw, merge *yaml.Node) ([]byte, error) {
-	final, err := Generate(raw, merge)
-	if err != nil {
-		return nil, err
-	}
-	return marshalNode(final)
-}
-
 // GenerateYAMLWithPreserve 合并并序列化为 2 空格缩进的 YAML 字节，同时保留现有配置中的托管字段。
 func GenerateYAMLWithPreserve(raw, merge *yaml.Node, managedPath string) ([]byte, error) {
 	final, err := GenerateWithPreserve(raw, merge, managedPath)
