@@ -10,6 +10,8 @@ import { Tabs, Tab } from 'fumadocs-ui/components/tabs';
     Contains a Sparkline displaying real-time upload and download speeds. It also provides a memory usage chart to help you visualize Mihomo core's resource consumption.
 
     Click **S Test All** in the bottom-right menu or press uppercase `S` to measure latency for every site. Each site card shows its own result. Lowercase `s` tests the selected site.
+
+    The **IP** bar under the tab switcher shows the current exit IP. See the Exit IP section below for its data sources and refresh behavior.
   </Tab>
   <Tab value="Active">
     A list displaying details of all currently active connections, including: Source IP, Target Address, Upload/Download amount, and the specific node used. You can select a specific connection and forcefully close it.
@@ -18,6 +20,22 @@ import { Tabs, Tab } from 'fumadocs-ui/components/tabs';
     Records historical logs of closed connections, facilitating subsequent connection review and debugging.
   </Tab>
 </Tabs>
+
+## Exit IP
+
+The **IP** bar on the Traffic tab shows the current exit IP with its country, ASN, location, network (ISP / organization), timezone and coordinates. The data comes from third-party IP geolocation services. Mihosh queries them in order and uses the first successful response:
+
+| Order | Service | Endpoint |
+| --- | --- | --- |
+| 1 | IP.SB | `https://api.ip.sb/geoip` |
+| 2 | ipwho.is | `https://ipwho.is/` |
+| 3 | ip-api.com | `http://ip-api.com/json?fields=61439` |
+| 4 | ipapi.co | `https://ipapi.co/json/` |
+| 5 | geojs.io | `https://get.geojs.io/v1/ip/geo.json` |
+
+A service is skipped when the request fails, takes longer than 4 seconds, or returns no valid IP address. The request is sent through Mihomo's mixed port, so Mihomo routes it by the current mode and rules: behind a proxy node it reports that node's exit IP, and in Direct mode it reports your public IP. The request carries no Mihomo configuration or connection data.
+
+While the Traffic tab is open, the bar refreshes 5 minutes after a successful lookup and retries 30 seconds after a failure. It also looks up again when the selected node or the proxy mode changes. Click `↻` to refresh now. Press `i` to mask the address (display only) or `I` to open the details dialog, where `r` refreshes and `i` toggles masking.
 
 ## Shortcuts
 

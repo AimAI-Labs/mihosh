@@ -11,6 +11,8 @@ import { Tabs, Tab } from 'fumadocs-ui/components/tabs';
     包含微型图表 (Sparkline) 显示上传和下载的实时速度。同时提供内存使用情况图表，帮助你直观了解 Mihomo 核心的资源占用。
 
     点击右下角的「S 全测」或按大写 `S`，可测量所有网站的延时。各网站卡片会显示各自的结果。小写 `s` 测试选中的网站。
+
+    标签切换栏下方的「IP」栏显示当前出口 IP，数据来源和刷新方式见下文「出口 IP」一节。
   </Tab>
   <Tab value="活跃 (Active)">
     列表显示所有当前活跃的连接详情，包括：源 IP、目标地址、上传/下载量以及使用的具体节点。支持选中特定连接并强制关闭它。
@@ -19,6 +21,22 @@ import { Tabs, Tab } from 'fumadocs-ui/components/tabs';
     记录已关闭连接的历史日志，方便后续进行连接审查和调试。
   </Tab>
 </Tabs>
+
+## 出口 IP
+
+流量监控标签页中的「IP」栏显示当前出口 IP，以及国家或地区、ASN、位置、网络（服务商 / 组织）、时区和经纬度。数据来自第三方 IP 地理位置服务，Mihosh 按下表顺序查询，采用第一个成功的结果：
+
+| 顺序 | 服务 | 接口 |
+| --- | --- | --- |
+| 1 | IP.SB | `https://api.ip.sb/geoip` |
+| 2 | ipwho.is | `https://ipwho.is/` |
+| 3 | ip-api.com | `http://ip-api.com/json?fields=61439` |
+| 4 | ipapi.co | `https://ipapi.co/json/` |
+| 5 | geojs.io | `https://get.geojs.io/v1/ip/geo.json` |
+
+请求失败、超过 4 秒或返回数据中没有有效 IP 时，会跳过该服务。请求经由 Mihomo 的 mixed-port 发出，由 Mihomo 按当前模式和规则路由：走代理节点时显示该节点的出口 IP，直连模式下显示你的公网 IP。请求本身不携带 Mihomo 配置或连接数据。
+
+流量监控标签页打开期间，查询成功后 5 分钟刷新一次，失败后 30 秒重试一次；选中的节点或代理模式变化时也会重新查询。点击 `↻` 可立即刷新。按 `i` 隐藏地址（仅影响显示），按 `I` 打开详情弹窗，弹窗内 `r` 刷新、`i` 切换隐藏。
 
 ## 快捷操作
 
