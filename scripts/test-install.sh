@@ -34,6 +34,7 @@ case "$1" in
             rate_limit) exit 22 ;;
             missing_tag) echo '{"message":"missing tag"}' ;;
             legacy) echo '{"tag_name":"v2.0.0"}' ;;
+            legacy_missing) echo '{"tag_name":"v2.0.2"}' ;;
             *) echo '{"tag_name":"v2.0.1+build.1"}' ;;
         esac
         ;;
@@ -45,7 +46,7 @@ case "$1" in
         esac
         printf 200
         ;;
-    */v2.0.0/mihosh-darwin-arm64-v2.0.0.gz) printf 404; exit 22 ;;
+    */v2.0.0/mihosh-darwin-arm64-v2.0.0.gz|*/v2.0.2/mihosh-darwin-arm64-v2.0.2.gz) printf 404; exit 22 ;;
     */v2.0.0/mihosh-darwin-arm64.tar.gz|*/v2.0.1+build.1/mihosh-darwin-arm64.tar.gz)
         cp "$MIHOSH_FIXTURE/download/new.tar.gz" "$out"
         ;;
@@ -65,13 +66,16 @@ gzip -c "$fixture/download/mihosh" >"$fixture/download/new.gz"
 cd "$fixture"
 export PATH="$fixture/bin:/usr/bin:/bin"
 
-for failure in rate_limit missing_tag corrupt forbidden; do
+for failure in rate_limit missing_tag corrupt forbidden legacy_missing; do
     if MIHOSH_INSTALL_CASE="$failure" bash install.sh --install >"$fixture/output" 2>&1; then
         echo "Installer unexpectedly succeeded for $failure" >&2
         exit 1
     fi
     if [ "$failure" = rate_limit ] || [ "$failure" = missing_tag ]; then
         grep -q 'Failed to fetch latest version info.' "$fixture/output"
+    fi
+    if [ "$failure" = forbidden ] || [ "$failure" = legacy_missing ]; then
+        grep -q 'Download failed.' "$fixture/output"
     fi
     test ! -e "$fixture/install/bin/mihosh"
     test -z "$(find "$TMPDIR" -mindepth 1 -print)"

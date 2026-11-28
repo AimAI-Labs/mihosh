@@ -46,5 +46,8 @@ jobs:
       - name: Test installer
         run: bash scripts/test-install.sh
 
+      - name: Test release notes
+        run: bash scripts/test-release-notes.sh
+
       - name: Build
         run: go build .

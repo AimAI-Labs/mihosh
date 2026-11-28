@@ -80,7 +80,7 @@ wget -O "$archive" "https://gh-proxy.org/https://github.com/AimAI-Labs/mihosh/re
 
 ### Development / Prerelease (`dev`)
 
-To test upcoming changes or prereleases (`vX.Y.Z-rc.N` / `-beta.N` / `-alpha.N`), download a prerelease archive from [GitHub Releases](https://github.com/AimAI-Labs/mihosh/releases) or build directly from `dev`:
+To test upcoming changes or prereleases (`vX.Y.Z-rc.N` / `-beta.N` / `-alpha.N`), download a prerelease binary (or its `.gz` copy) from [GitHub Releases](https://github.com/AimAI-Labs/mihosh/releases) or build directly from `dev`:
 
 ```bash
 git clone --branch dev https://github.com/AimAI-Labs/mihosh.git
