@@ -99,6 +99,7 @@ type unlockClient struct {
 type unlockResponse struct {
 	code      int
 	body      string
+	lowerBody string
 	url       *url.URL
 	challenge bool
 }
@@ -190,10 +191,12 @@ func (r unlockResponse) traceRegion() string {
 	return ""
 }
 
-func (r unlockResponse) contains(text ...string) bool {
-	body := strings.ToLower(r.body)
+func (r *unlockResponse) contains(text ...string) bool {
+	if r.lowerBody == "" {
+		r.lowerBody = strings.ToLower(r.body)
+	}
 	for _, value := range text {
-		if strings.Contains(body, value) {
+		if strings.Contains(r.lowerBody, value) {
 			return true
 		}
 	}
