@@ -238,11 +238,12 @@ func (s *CoreService) applyMergeMutation(ctx context.Context, mutation mergeMuta
 	}
 	endpoint := config.ResolveMihomoEndpoint()
 	client := api.NewClient(endpoint, 1000)
+	reloadClient := api.NewClient(endpoint, managedReloadTimeoutMS)
 	rollback := func(cause error) (MihomoOverridesSaveResult, error) {
 		restoreErr := recoverManagedProfile(root)
 		var reloadErr error
 		if restoreErr == nil && running {
-			reloadErr = client.ReloadConfig(path)
+			reloadErr = reloadClient.ReloadConfig(path)
 			if reloadErr == nil {
 				reloadErr = s.refreshNetworkTUN(context.Background(), root)
 			}
@@ -257,7 +258,7 @@ func (s *CoreService) applyMergeMutation(ctx context.Context, mutation mergeMuta
 		return rollback(err)
 	}
 	if running {
-		if err = client.ReloadConfig(path); err != nil {
+		if err = reloadClient.ReloadConfig(path); err != nil {
 			return rollback(fmt.Errorf("managed override reload failed: %w", err))
 		}
 		if _, err = client.GetVersion(); err != nil {

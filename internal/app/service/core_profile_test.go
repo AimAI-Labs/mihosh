@@ -127,6 +127,27 @@ func TestManagedProfileReloadFailureRestoresFileAndMetadata(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, cfg.ActiveSub)
 }
+
+func TestManagedProfileAllowsSlowReload(t *testing.T) {
+	svc, uid, _ := prepareManagedProfile(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && r.URL.Path == "/configs" {
+			time.Sleep(1200 * time.Millisecond)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_, _ = w.Write([]byte("{\"version\":\"v1.2.3\"}"))
+	}))
+	defer server.Close()
+	path, err := config.ManagedMihomoConfigPath()
+	require.NoError(t, err)
+	require.NoError(t, config.WriteMihomoField(path, "external-controller", strings.TrimPrefix(server.URL, "http://")))
+	svc.process = &exec.Cmd{}
+	result, err := svc.ApplyProfile(context.Background(), uid, false)
+	require.NoError(t, err)
+	require.True(t, result.CoreApplied)
+}
+
 func TestManagedProfileValidationFailureDoesNotCommit(t *testing.T) {
 	svc, uid, old := prepareManagedProfile(t)
 	root, err := config.GetConfigDir()

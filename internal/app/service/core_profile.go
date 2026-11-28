@@ -26,6 +26,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const managedReloadTimeoutMS = 30_000
+
 type profileRecovery struct {
 	Config       []byte               `json:"config"`
 	ActiveSub    string               `json:"active_sub"`
@@ -477,6 +479,7 @@ func (s *CoreService) applyProfile(ctx context.Context, uid string, startIfStopp
 	}
 	endpoint := config.ResolveMihomoEndpoint()
 	client := api.NewClient(endpoint, 1000)
+	reloadClient := api.NewClient(endpoint, managedReloadTimeoutMS)
 	started := false
 	rollback := func(cause error) (ActivateResult, error) {
 		var stopErr error
@@ -486,7 +489,7 @@ func (s *CoreService) applyProfile(ctx context.Context, uid string, startIfStopp
 		restoreErr := recoverManagedProfile(root)
 		var reloadErr error
 		if restoreErr == nil && running {
-			reloadErr = client.ReloadConfig(path)
+			reloadErr = reloadClient.ReloadConfig(path)
 			if reloadErr == nil {
 				reloadErr = s.refreshNetworkTUN(context.Background(), root)
 			}
@@ -497,7 +500,7 @@ func (s *CoreService) applyProfile(ctx context.Context, uid string, startIfStopp
 		return rollback(err)
 	}
 	if running {
-		if err = client.ReloadConfig(path); err != nil {
+		if err = reloadClient.ReloadConfig(path); err != nil {
 			return rollback(fmt.Errorf("managed subscription reload failed: %w", err))
 		}
 		if _, err = client.GetVersion(); err != nil {
