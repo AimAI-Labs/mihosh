@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	_ "github.com/lib/pq"
 )
 
@@ -19,11 +20,18 @@ var (
 	ErrSnapshotNotFound = errors.New("remote sync snapshot not found")
 	// ErrIntegrityMismatch indicates the downloaded payload hash does not match stored metadata.
 	ErrIntegrityMismatch = errors.New("remote sync snapshot checksum mismatch")
+	// ErrRevisionConflict indicates the remote snapshot changed since the local sync.
+	ErrRevisionConflict = revisionConflict{}
 )
+
+type revisionConflict struct{}
+
+func (revisionConflict) Error() string { return i18n.T("sync.revision_conflict") }
 
 // SnapshotMeta describes a remote sync snapshot stored in PostgreSQL.
 type SnapshotMeta struct {
 	ProfileKey string    `json:"profile_key"`
+	Revision   int64     `json:"revision"`
 	SHA256     string    `json:"sha256"`
 	ContentSHA string    `json:"content_sha256,omitempty"`
 	Device     string    `json:"device"`
@@ -31,6 +39,11 @@ type SnapshotMeta struct {
 	Redacted   bool      `json:"redacted"`
 	SizeBytes  int       `json:"size_bytes"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type Revision struct {
+	Number int64
+	SHA256 string
 }
 
 // Snapshot carries both snapshot metadata and the compressed archive payload.
@@ -41,8 +54,9 @@ type Snapshot struct {
 
 // Store abstracts PostgreSQL cloud sync persistence for production and offline testing.
 type Store interface {
-	Push(ctx context.Context, snap Snapshot) error
+	Push(ctx context.Context, snap Snapshot, expected Revision) error
 	Pull(ctx context.Context, profileKey string) (Snapshot, error)
+	PullRevision(ctx context.Context, profileKey string, revision int64) (Snapshot, error)
 	Status(ctx context.Context, profileKey string) (SnapshotMeta, error)
 	Close() error
 }
@@ -56,40 +70,83 @@ CREATE TABLE IF NOT EXISTS mihosh_sync_snapshots (
 	device TEXT NOT NULL DEFAULT '',
 	app_version TEXT NOT NULL DEFAULT '',
 	redacted BOOLEAN NOT NULL DEFAULT TRUE,
-	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	revision BIGINT NOT NULL DEFAULT 1
 );
 `
 
 const addSyncContentSHAColumnSQL = `ALTER TABLE mihosh_sync_snapshots ADD COLUMN IF NOT EXISTS content_sha256 TEXT NOT NULL DEFAULT ''`
+const addSyncRevisionColumnSQL = `ALTER TABLE mihosh_sync_snapshots ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 1`
+
+const createSyncHistorySQL = `
+CREATE TABLE IF NOT EXISTS mihosh_sync_history (
+	profile_key TEXT NOT NULL,
+	revision BIGINT NOT NULL,
+	payload BYTEA NOT NULL,
+	sha256 TEXT NOT NULL,
+	content_sha256 TEXT NOT NULL,
+	device TEXT NOT NULL,
+	app_version TEXT NOT NULL,
+	redacted BOOLEAN NOT NULL,
+	updated_at TIMESTAMPTZ NOT NULL,
+	PRIMARY KEY (profile_key, revision)
+);
+`
 
 const (
 	postgresUndefinedTable  = "42P01"
 	postgresUndefinedColumn = "42703"
+	postgresDuplicateTable  = "42P07"
+	postgresUniqueViolation = "23505"
 )
 
-const upsertSyncSnapshotSQL = `
+const insertSyncSnapshotSQL = `
 INSERT INTO mihosh_sync_snapshots (profile_key, payload, sha256, content_sha256, device, app_version, redacted, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (profile_key) DO UPDATE SET
-	payload = EXCLUDED.payload,
-	sha256 = EXCLUDED.sha256,
-	content_sha256 = EXCLUDED.content_sha256,
-	device = EXCLUDED.device,
-	app_version = EXCLUDED.app_version,
-	redacted = EXCLUDED.redacted,
-	updated_at = EXCLUDED.updated_at
+ON CONFLICT (profile_key) DO NOTHING
+`
+
+const syncHistoryRetention = 10
+
+const replaceSyncSnapshotSQL = `
+WITH previous AS (
+	SELECT profile_key, revision, payload, sha256, content_sha256, device, app_version, redacted, updated_at
+	FROM mihosh_sync_snapshots
+	WHERE profile_key = $1 AND revision = $9 AND sha256 = $10
+	FOR UPDATE
+), changed AS (
+	UPDATE mihosh_sync_snapshots AS snapshot
+	SET payload = $2, sha256 = $3, content_sha256 = $4, device = $5,
+		app_version = $6, redacted = $7, updated_at = $8, revision = snapshot.revision + 1
+	FROM previous
+	WHERE snapshot.profile_key = previous.profile_key AND snapshot.revision = previous.revision
+		AND snapshot.sha256 = previous.sha256
+	RETURNING snapshot.profile_key
+), pruned AS (
+	DELETE FROM mihosh_sync_history WHERE profile_key IN (SELECT profile_key FROM changed)
+		AND revision <= $9 - $11
+)
+INSERT INTO mihosh_sync_history (profile_key, revision, payload, sha256, content_sha256, device, app_version, redacted, updated_at)
+SELECT previous.profile_key, revision, payload, sha256, content_sha256, device, app_version, redacted, updated_at
+FROM previous INNER JOIN changed ON changed.profile_key = previous.profile_key
 `
 
 const selectSyncSnapshotSQL = `
-SELECT profile_key, payload, sha256, content_sha256, device, app_version, redacted, updated_at
+SELECT profile_key, payload, sha256, content_sha256, device, app_version, redacted, updated_at, revision
 FROM mihosh_sync_snapshots
 WHERE profile_key = $1
 `
 
 const selectSyncStatusSQL = `
-SELECT profile_key, octet_length(payload), sha256, content_sha256, device, app_version, redacted, updated_at
+SELECT profile_key, octet_length(payload), sha256, content_sha256, device, app_version, redacted, updated_at, revision
 FROM mihosh_sync_snapshots
 WHERE profile_key = $1
+`
+
+const selectSyncHistorySQL = `
+SELECT profile_key, payload, sha256, content_sha256, device, app_version, redacted, updated_at, revision
+FROM mihosh_sync_history
+WHERE profile_key = $1 AND revision = $2
 `
 
 // PostgresStore implements Store backed by PostgreSQL via database/sql + lib/pq.
@@ -140,8 +197,19 @@ func postgresSQLState(err error) string {
 	return ""
 }
 
-// Push upserts a compressed sync snapshot for snap.Meta.ProfileKey.
-func (s *PostgresStore) Push(ctx context.Context, snap Snapshot) error {
+func (s *PostgresStore) createTable(ctx context.Context, query string) error {
+	_, err := s.db.ExecContext(ctx, query)
+	// Concurrent CREATE TABLE IF NOT EXISTS can race in the type catalog.
+	switch postgresSQLState(err) {
+	case postgresDuplicateTable, postgresUniqueViolation:
+		return nil
+	default:
+		return err
+	}
+}
+
+// Push creates revision 1 or atomically replaces the expected revision and archives it.
+func (s *PostgresStore) Push(ctx context.Context, snap Snapshot, expected Revision) error {
 	if s == nil || s.db == nil {
 		return errors.New("postgres store is closed")
 	}
@@ -154,21 +222,49 @@ func (s *PostgresStore) Push(ctx context.Context, snap Snapshot) error {
 	if updatedAt.IsZero() {
 		updatedAt = time.Now().UTC()
 	}
+	query := insertSyncSnapshotSQL
+	args := []any{key, snap.Payload, sum, snap.Meta.ContentSHA, snap.Meta.Device, snap.Meta.AppVersion, snap.Meta.Redacted, updatedAt}
+	if expected.Number > 0 {
+		query = replaceSyncSnapshotSQL
+		args = append(args, expected.Number, expected.SHA256, syncHistoryRetention)
+	}
 	writeSnapshot := func() error {
-		_, err := s.db.ExecContext(ctx, upsertSyncSnapshotSQL, key, snap.Payload, sum,
-			snap.Meta.ContentSHA, snap.Meta.Device, snap.Meta.AppVersion, snap.Meta.Redacted, updatedAt)
+		res, err := s.db.ExecContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		count, err := res.RowsAffected()
+		if err == nil && count == 0 {
+			return ErrRevisionConflict
+		}
 		return err
 	}
 	err := writeSnapshot()
-	if postgresSQLState(err) == postgresUndefinedTable {
-		if _, createErr := s.db.ExecContext(ctx, createSyncTableSQL); createErr != nil {
-			return fmt.Errorf("create sync snapshot table: %w", createErr)
-		}
-		err = writeSnapshot()
-	}
-	if postgresSQLState(err) == postgresUndefinedColumn {
-		if _, migrateErr := s.db.ExecContext(ctx, addSyncContentSHAColumnSQL); migrateErr != nil {
-			return fmt.Errorf("migrate sync snapshot table: %w", migrateErr)
+	for range 2 {
+		switch postgresSQLState(err) {
+		case postgresUndefinedTable:
+			if createErr := s.createTable(ctx, createSyncTableSQL); createErr != nil {
+				return fmt.Errorf("create sync snapshot table: %w", createErr)
+			}
+			if expected.Number > 0 {
+				if createErr := s.createTable(ctx, createSyncHistorySQL); createErr != nil {
+					return fmt.Errorf("create sync history table: %w", createErr)
+				}
+			}
+		case postgresUndefinedColumn:
+			if _, migrateErr := s.db.ExecContext(ctx, addSyncContentSHAColumnSQL); migrateErr != nil {
+				return fmt.Errorf("migrate sync snapshot table: %w", migrateErr)
+			}
+			if expected.Number > 0 {
+				if _, migrateErr := s.db.ExecContext(ctx, addSyncRevisionColumnSQL); migrateErr != nil {
+					return fmt.Errorf("migrate sync revision column: %w", migrateErr)
+				}
+			}
+		default:
+			if err == nil || errors.Is(err, ErrRevisionConflict) {
+				return err
+			}
+			return fmt.Errorf("push sync snapshot: %w", err)
 		}
 		err = writeSnapshot()
 	}
@@ -180,12 +276,20 @@ func (s *PostgresStore) Push(ctx context.Context, snap Snapshot) error {
 
 // Pull fetches the latest sync snapshot for profileKey and verifies its payload checksum.
 func (s *PostgresStore) Pull(ctx context.Context, profileKey string) (Snapshot, error) {
+	return s.pull(ctx, profileKey, 0)
+}
+
+func (s *PostgresStore) PullRevision(ctx context.Context, profileKey string, revision int64) (Snapshot, error) {
+	return s.pull(ctx, profileKey, revision)
+}
+
+func (s *PostgresStore) pull(ctx context.Context, profileKey string, revision int64) (Snapshot, error) {
 	if s == nil || s.db == nil {
 		return Snapshot{}, errors.New("postgres store is closed")
 	}
 	key := NormalizeProfileKey(profileKey)
 	var snap Snapshot
-	err := s.scanSnapshot(ctx, selectSyncSnapshotSQL, key,
+	dest := []any{
 		&snap.Meta.ProfileKey,
 		&snap.Payload,
 		&snap.Meta.SHA256,
@@ -194,7 +298,17 @@ func (s *PostgresStore) Pull(ctx context.Context, profileKey string) (Snapshot, 
 		&snap.Meta.AppVersion,
 		&snap.Meta.Redacted,
 		&snap.Meta.UpdatedAt,
-	)
+		&snap.Meta.Revision,
+	}
+	var err error
+	if revision == 0 {
+		err = s.scanSnapshot(ctx, selectSyncSnapshotSQL, key, dest...)
+	} else {
+		err = s.db.QueryRowContext(ctx, selectSyncHistorySQL, key, revision).Scan(dest...)
+		if errors.Is(err, sql.ErrNoRows) || postgresSQLState(err) == postgresUndefinedTable {
+			err = ErrSnapshotNotFound
+		}
+	}
 	if errors.Is(err, ErrSnapshotNotFound) {
 		return Snapshot{}, ErrSnapshotNotFound
 	}
@@ -224,6 +338,7 @@ func (s *PostgresStore) Status(ctx context.Context, profileKey string) (Snapshot
 		&meta.AppVersion,
 		&meta.Redacted,
 		&meta.UpdatedAt,
+		&meta.Revision,
 	)
 	if errors.Is(err, ErrSnapshotNotFound) {
 		return SnapshotMeta{}, ErrSnapshotNotFound
@@ -237,9 +352,12 @@ func (s *PostgresStore) Status(ctx context.Context, profileKey string) (Snapshot
 func (s *PostgresStore) scanSnapshot(ctx context.Context, query, key string, dest ...any) error {
 	err := s.db.QueryRowContext(ctx, query, key).Scan(dest...)
 	if postgresSQLState(err) == postgresUndefinedColumn {
-		// Legacy schemas do not have a content checksum. Read the existing snapshot without DDL.
-		legacyQuery := strings.Replace(query, "content_sha256", "''", 1)
+		// On legacy schemas, both columns can be read with defaults without DDL.
+		legacyQuery := strings.Replace(query, "updated_at, revision", "updated_at, 1", 1)
 		err = s.db.QueryRowContext(ctx, legacyQuery, key).Scan(dest...)
+		if postgresSQLState(err) == postgresUndefinedColumn {
+			err = s.db.QueryRowContext(ctx, strings.Replace(legacyQuery, "content_sha256", "''", 1), key).Scan(dest...)
+		}
 	}
 	if errors.Is(err, sql.ErrNoRows) || postgresSQLState(err) == postgresUndefinedTable {
 		return ErrSnapshotNotFound

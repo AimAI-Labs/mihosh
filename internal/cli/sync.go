@@ -96,6 +96,7 @@ func newSyncCommandWithFactory(factory func() *service.SyncService) *cobra.Comma
 
 	// 4. mihosh sync pull
 	var pullDSN, pullKey, pullOutput string
+	var pullRevision int64
 	pullCmd := &cobra.Command{
 		Use:     "pull",
 		Args:    cobra.NoArgs,
@@ -105,9 +106,12 @@ func newSyncCommandWithFactory(factory func() *service.SyncService) *cobra.Comma
 			if err != nil {
 				return wrapParameterError(err)
 			}
+			if pullRevision < 0 {
+				return wrapParameterError(fmt.Errorf("%s", i18n.T("cli.sync.pull.err_revision")))
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			res, err := factory().Pull(ctx, pullDSN, pullKey)
+			res, err := factory().PullRevision(ctx, pullDSN, pullKey, pullRevision)
 			if err != nil {
 				return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.sync.pull.err"), err))
 			}
@@ -116,6 +120,7 @@ func newSyncCommandWithFactory(factory func() *service.SyncService) *cobra.Comma
 	}
 	pullCmd.Flags().StringVar(&pullDSN, "dsn", "", "")
 	pullCmd.Flags().StringVar(&pullKey, "key", "", "")
+	pullCmd.Flags().Int64Var(&pullRevision, "revision", 0, "")
 	pullCmd.Flags().StringVarP(&pullOutput, "output", "o", string(outputFormatPlain), "")
 
 	// 5. mihosh sync status
@@ -185,6 +190,10 @@ func renderSyncRestoreResult(w io.Writer, res service.SyncRestoreResult, format 
 		_, _ = fmt.Fprintf(tw, "source\t%s\n", res.Source)
 		if res.ProfileKey != "" {
 			_, _ = fmt.Fprintf(tw, "profile_key\t%s\n", res.ProfileKey)
+			_, _ = fmt.Fprintf(tw, "revision\t%d\n", res.Revision)
+		}
+		if res.BackupPath != "" {
+			_, _ = fmt.Fprintf(tw, "backup_path\t%s\n", res.BackupPath)
 		}
 		_, _ = fmt.Fprintf(tw, "subs\t%d\n", res.SubsCount)
 		_, _ = fmt.Fprintf(tw, "merge\t%t\n", res.RestoredMerge)
@@ -195,6 +204,12 @@ func renderSyncRestoreResult(w io.Writer, res service.SyncRestoreResult, format 
 	case outputFormatPlain:
 		_, _ = fmt.Fprintf(w, "%s: %s (subs=%d, merge=%t, rules=%t, chains=%t, preserved=%d)\n",
 			i18n.T("cli.sync.import.ok"), res.Source, res.SubsCount, res.RestoredMerge, res.RestoredRules, res.RestoredChains, res.PreservedSecrets)
+		if res.Revision != 0 {
+			_, _ = fmt.Fprintf(w, "%s: %d\n", i18n.T("cli.sync.revision"), res.Revision)
+		}
+		if res.BackupPath != "" {
+			_, _ = fmt.Fprintf(w, "%s: %s\n", i18n.T("cli.sync.backup_path"), res.BackupPath)
+		}
 		return nil
 	default:
 		return fmt.Errorf("unsupported output format: %q", format)
@@ -209,6 +224,7 @@ func renderSyncPushResult(w io.Writer, res service.SyncPushResult, format output
 		tw := newTabWriter(w)
 		_, _ = fmt.Fprintf(tw, "FIELD\tVALUE\n")
 		_, _ = fmt.Fprintf(tw, "profile_key\t%s\n", res.ProfileKey)
+		_, _ = fmt.Fprintf(tw, "revision\t%d\n", res.Revision)
 		_, _ = fmt.Fprintf(tw, "dsn\t%s\n", res.DSN)
 		_, _ = fmt.Fprintf(tw, "size_bytes\t%d\n", res.SizeBytes)
 		_, _ = fmt.Fprintf(tw, "subs\t%d\n", res.SubsCount)
@@ -218,6 +234,7 @@ func renderSyncPushResult(w io.Writer, res service.SyncPushResult, format output
 	case outputFormatPlain:
 		_, _ = fmt.Fprintf(w, "%s: key=%s (%d bytes, subs=%d, redacted=%t/%d)\n",
 			i18n.T("cli.sync.push.ok"), res.ProfileKey, res.SizeBytes, res.SubsCount, res.Redacted, res.RedactedCount)
+		_, _ = fmt.Fprintf(w, "%s: %d\n", i18n.T("cli.sync.revision"), res.Revision)
 		return nil
 	default:
 		return fmt.Errorf("unsupported output format: %q", format)
@@ -237,6 +254,7 @@ func renderSyncStatusResult(w io.Writer, res service.SyncStatusResult, format ou
 		_, _ = fmt.Fprintf(tw, "local_sha256\t%s\n", res.LocalSHA256)
 		if res.RemoteSHA256 != "" {
 			_, _ = fmt.Fprintf(tw, "remote_sha256\t%s\n", res.RemoteSHA256)
+			_, _ = fmt.Fprintf(tw, "remote_revision\t%d\n", res.RemoteRevision)
 		}
 		if res.RemoteDevice != "" {
 			_, _ = fmt.Fprintf(tw, "remote_device\t%s\n", res.RemoteDevice)
@@ -250,8 +268,8 @@ func renderSyncStatusResult(w io.Writer, res service.SyncStatusResult, format ou
 			_, _ = fmt.Fprintf(w, "key=%s state=%s dsn=%s\n", res.ProfileKey, res.State, res.DSN)
 			return nil
 		}
-		_, _ = fmt.Fprintf(w, "key=%s state=%s device=%s updated=%s size=%d\n",
-			res.ProfileKey, res.State, res.RemoteDevice, res.RemoteUpdated.Format(time.RFC3339), res.RemoteSize)
+		_, _ = fmt.Fprintf(w, "key=%s state=%s device=%s updated=%s size=%d revision=%d\n",
+			res.ProfileKey, res.State, res.RemoteDevice, res.RemoteUpdated.Format(time.RFC3339), res.RemoteSize, res.RemoteRevision)
 		return nil
 	default:
 		return fmt.Errorf("unsupported output format: %q", format)

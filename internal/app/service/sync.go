@@ -46,11 +46,14 @@ type SyncRestoreResult struct {
 	RestoredChains   bool   `json:"restored_chains"`
 	PreservedSecrets int    `json:"preserved_secrets"`
 	Redacted         bool   `json:"redacted"`
+	Revision         int64  `json:"revision,omitempty"`
+	BackupPath       string `json:"backup_path,omitempty"`
 }
 
 // SyncPushResult summarizes a PostgreSQL cloud push operation.
 type SyncPushResult struct {
 	ProfileKey    string    `json:"profile_key"`
+	Revision      int64     `json:"revision"`
 	DSN           string    `json:"dsn"`
 	SizeBytes     int       `json:"size_bytes"`
 	PayloadSHA256 string    `json:"payload_sha256"`
@@ -68,6 +71,7 @@ type SyncStatusResult struct {
 	State          string    `json:"state"` // "in_sync", "diverged", "remote_empty"
 	LocalSHA256    string    `json:"local_sha256"`
 	RemoteSHA256   string    `json:"remote_sha256,omitempty"`
+	RemoteRevision int64     `json:"remote_revision,omitempty"`
 	RemoteDevice   string    `json:"remote_device,omitempty"`
 	RemoteVersion  string    `json:"remote_version,omitempty"`
 	RemoteSize     int       `json:"remote_size_bytes,omitempty"`
@@ -206,17 +210,28 @@ func (s *SyncService) ImportArchive(sourcePath string) (SyncRestoreResult, error
 // RestoreBundle applies a decoded Bundle to the local Mihosh configuration directory
 // using atomic writes and preserving local secrets whenever incoming fields are redacted.
 func (s *SyncService) RestoreBundle(bundle syncinfra.Bundle, source, profileKey string) (SyncRestoreResult, error) {
+	return s.restoreBundle(bundle, source, profileKey, "", syncinfra.Revision{}, 0)
+}
+
+func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey, destination string, head syncinfra.Revision, revision int64) (SyncRestoreResult, error) {
 	res := SyncRestoreResult{
 		Source:     source,
 		ProfileKey: profileKey,
 		Device:     bundle.Manifest.Device,
 		SubsCount:  len(bundle.Config.Subs),
 		Redacted:   bundle.Manifest.Redacted,
+		Revision:   revision,
 	}
 
 	var files config.ProfileFiles
+	var removed []profile.Profile
+	var localSources []profile.Profile
 	err := config.RestoreProfileFiles(func(cfg *config.Config) (config.ProfileFiles, error) {
-		var err error
+		// Keep a private archive of the local values before replacing metadata.
+		local, err := collectSyncRestoreBackup(cfg)
+		if err != nil {
+			return config.ProfileFiles{}, err
+		}
 		files, res.PreservedSecrets, err = prepareSyncProfileFiles(bundle)
 		if err != nil {
 			return config.ProfileFiles{}, err
@@ -294,11 +309,30 @@ func (s *SyncService) RestoreBundle(bundle syncinfra.Bundle, source, profileKey 
 			restoredSubs = append(restoredSubs, mergedSub)
 			validUIDs[mergedSub.UID] = struct{}{}
 		}
+		for _, previous := range cfg.Subs {
+			if previous.Source.Kind == profile.SourceLocal {
+				localSources = append(localSources, previous)
+			}
+			if _, retained := validUIDs[previous.UID]; !retained && previous.Source.Kind == profile.SourceRemote {
+				removed = append(removed, previous)
+			}
+		}
 		cfg.Subs = restoredSubs
 
 		cfg.ActiveSub = ""
 		if _, exists := validUIDs[bundle.Config.ActiveSub]; exists {
 			cfg.ActiveSub = bundle.Config.ActiveSub
+		}
+		root, err := config.GetConfigDir()
+		if err != nil {
+			return config.ProfileFiles{}, err
+		}
+		res.BackupPath = filepath.Join(root, "backups", "sync-before-restore.tar.gz")
+		if _, err := syncinfra.WriteArchiveFile(res.BackupPath, local); err != nil {
+			return config.ProfileFiles{}, fmt.Errorf("back up local configuration before sync restore: %w", err)
+		}
+		if destination != "" {
+			rememberSyncRevision(cfg, destination, head)
 		}
 		return files, nil
 	})
@@ -309,7 +343,62 @@ func (s *SyncService) RestoreBundle(bundle syncinfra.Bundle, source, profileKey 
 	res.RestoredMerge = files.Merge != nil
 	res.RestoredRules = files.Rules != nil
 	res.RestoredChains = files.Chains != nil
+	// Recheck ownership under the config lock after a successful commit. Local
+	// subscriptions can have their only source inside the raw directory.
+	if len(removed) > 0 {
+		_ = config.WithLockedConfig(func(cfg *config.Config) error {
+			protected := append(append([]profile.Profile(nil), cfg.Subs...), localSources...)
+			for _, sub := range removed {
+				if validateSyncSubUID(sub.UID) == nil && canRemoveSyncedCache(protected, sub.UID) {
+					_ = profile.DeleteProfileDir(sub.UID)
+				}
+			}
+			return nil
+		})
+	}
 	return res, nil
+}
+
+func collectSyncRestoreBackup(cfg *config.Config) (syncinfra.Bundle, error) {
+	merge, err := readOptionalSyncFile(profile.MergePath)
+	if err != nil {
+		return syncinfra.Bundle{}, err
+	}
+	rules, err := readOptionalSyncFile(profile.RuleEditsPath)
+	if err != nil {
+		return syncinfra.Bundle{}, err
+	}
+	chains, err := readOptionalSyncFile(profile.ChainEditsPath)
+	if err != nil {
+		return syncinfra.Bundle{}, err
+	}
+	return syncinfra.BuildBundle(cfg, merge, rules, chains, false)
+}
+
+func canRemoveSyncedCache(subs []profile.Profile, uid string) bool {
+	for _, sub := range subs {
+		if sub.UID == uid {
+			return false
+		}
+		// An explicitly local subscription can point to another profile's raw copy.
+		if sub.Source.Kind == profile.SourceLocal &&
+			strings.Contains(filepath.ToSlash(filepath.Clean(sub.Source.Path)), "/"+uid+"/") {
+			return false
+		}
+	}
+	return true
+}
+
+func syncDestination(dsn, key string) string {
+	return syncinfra.PayloadSHA256([]byte(dsn + "\x00" + key))
+}
+
+func rememberSyncRevision(cfg *config.Config, destination string, revision syncinfra.Revision) {
+	if cfg.SyncRevisions == nil {
+		cfg.SyncRevisions = make(map[string]config.SyncRevision)
+	}
+	cfg.SyncRevisions[destination] = config.SyncRevision{Number: revision.Number, SHA256: revision.SHA256}
+	cfg.Sync.LastSyncAt = time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
 }
 
 func validateSyncSubUID(uid string) error {
@@ -368,7 +457,13 @@ func (s *SyncService) Push(ctx context.Context, dsnOverride, keyOverride string,
 	if dsn == "" {
 		return SyncPushResult{}, errors.New("PostgreSQL DSN is not configured (pass --dsn, set MIHOSH_SYNC_PG_DSN, or configure in Settings)")
 	}
-	bundle, err := s.CollectLocalBundle(redact)
+	destination := syncDestination(dsn, key)
+	cfg, files, err := config.ReadProfileFiles()
+	if err != nil {
+		return SyncPushResult{}, err
+	}
+	expected := cfg.SyncRevisions[destination]
+	bundle, err := syncinfra.BuildBundle(cfg, files.Merge, files.Rules, files.Chains, redact)
 	if err != nil {
 		return SyncPushResult{}, err
 	}
@@ -391,6 +486,7 @@ func (s *SyncService) Push(ctx context.Context, dsnOverride, keyOverride string,
 	snap := syncinfra.Snapshot{
 		Meta: syncinfra.SnapshotMeta{
 			ProfileKey: key,
+			Revision:   expected.Number + 1,
 			SHA256:     syncinfra.PayloadSHA256(payload),
 			ContentSHA: contentSHA,
 			Device:     bundle.Manifest.Device,
@@ -401,15 +497,18 @@ func (s *SyncService) Push(ctx context.Context, dsnOverride, keyOverride string,
 		},
 		Payload: payload,
 	}
-	if err := store.Push(ctx, snap); err != nil {
+	if err := store.Push(ctx, snap, syncinfra.Revision{Number: expected.Number, SHA256: expected.SHA256}); err != nil {
 		return SyncPushResult{}, err
 	}
-	_ = config.Update(func(cfg *config.Config) error {
-		cfg.Sync.LastSyncAt = now.Format(time.RFC3339)
+	saveErr := config.Update(func(cfg *config.Config) error {
+		if cfg.SyncRevisions[destination] == expected {
+			rememberSyncRevision(cfg, destination, syncinfra.Revision{Number: snap.Meta.Revision, SHA256: snap.Meta.SHA256})
+		}
 		return nil
 	})
-	return SyncPushResult{
+	result := SyncPushResult{
 		ProfileKey:    key,
+		Revision:      snap.Meta.Revision,
 		DSN:           syncinfra.RedactDSN(dsn),
 		SizeBytes:     len(payload),
 		PayloadSHA256: snap.Meta.SHA256,
@@ -418,11 +517,19 @@ func (s *SyncService) Push(ctx context.Context, dsnOverride, keyOverride string,
 		RedactedCount: bundle.Manifest.RedactedCount,
 		SubsCount:     len(bundle.Config.Subs),
 		UpdatedAt:     now,
-	}, nil
+	}
+	if saveErr != nil {
+		return result, fmt.Errorf("pushed snapshot but could not save its local revision: %w", saveErr)
+	}
+	return result, nil
 }
 
 // Pull downloads the latest snapshot for profileKey from PostgreSQL and restores it locally.
 func (s *SyncService) Pull(ctx context.Context, dsnOverride, keyOverride string) (SyncRestoreResult, error) {
+	return s.PullRevision(ctx, dsnOverride, keyOverride, 0)
+}
+
+func (s *SyncService) PullRevision(ctx context.Context, dsnOverride, keyOverride string, revision int64) (SyncRestoreResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -440,19 +547,18 @@ func (s *SyncService) Pull(ctx context.Context, dsnOverride, keyOverride string)
 	if err != nil {
 		return SyncRestoreResult{}, err
 	}
+	head := syncinfra.Revision{Number: snap.Meta.Revision, SHA256: snap.Meta.SHA256}
+	if revision > 0 && revision != head.Number {
+		snap, err = store.PullRevision(ctx, key, revision)
+		if err != nil {
+			return SyncRestoreResult{}, err
+		}
+	}
 	bundle, err := syncinfra.DecodeArchive(snap.Payload)
 	if err != nil {
 		return SyncRestoreResult{}, err
 	}
-	res, err := s.RestoreBundle(bundle, syncinfra.RedactDSN(dsn), key)
-	if err != nil {
-		return res, err
-	}
-	_ = config.Update(func(cfg *config.Config) error {
-		cfg.Sync.LastSyncAt = time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
-		return nil
-	})
-	return res, nil
+	return s.restoreBundle(bundle, syncinfra.RedactDSN(dsn), key, syncDestination(dsn, key), head, snap.Meta.Revision)
 }
 
 // Status compares the local bundle content hash against the remote PostgreSQL snapshot.
@@ -524,6 +630,7 @@ func (s *SyncService) Status(ctx context.Context, dsnOverride, keyOverride strin
 		State:          state,
 		LocalSHA256:    localSHA,
 		RemoteSHA256:   remoteHash,
+		RemoteRevision: meta.Revision,
 		RemoteDevice:   meta.Device,
 		RemoteVersion:  meta.AppVersion,
 		RemoteSize:     meta.SizeBytes,

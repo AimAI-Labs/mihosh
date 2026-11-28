@@ -74,6 +74,9 @@ func writeConfigFile(cfg *Config, configDir, destination string) error {
 	if cfg.Sync != (SyncConfig{}) || writer.IsSet("sync") {
 		writer.Set("sync", cfg.Sync)
 	}
+	if len(cfg.SyncRevisions) > 0 || writer.IsSet("sync_revisions") {
+		writer.Set("sync_revisions", cfg.SyncRevisions)
+	}
 
 	return writeConfigAtomically(destination, 0600, writer.WriteConfigTo)
 }

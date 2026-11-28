@@ -14,21 +14,43 @@ import (
 )
 
 type memorySyncStore struct {
-	mu    sync.Mutex
-	snaps map[string]syncinfra.Snapshot
+	mu      sync.Mutex
+	snaps   map[string]syncinfra.Snapshot
+	history map[string]map[int64]syncinfra.Snapshot
 }
 
 func newMemorySyncStore() *memorySyncStore {
-	return &memorySyncStore{snaps: make(map[string]syncinfra.Snapshot)}
+	return &memorySyncStore{snaps: make(map[string]syncinfra.Snapshot), history: make(map[string]map[int64]syncinfra.Snapshot)}
 }
 
-func (m *memorySyncStore) Push(_ context.Context, snap syncinfra.Snapshot) error {
+func (m *memorySyncStore) Push(_ context.Context, snap syncinfra.Snapshot, expected syncinfra.Revision) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	key := syncinfra.NormalizeProfileKey(snap.Meta.ProfileKey)
+	previous, exists := m.snaps[key]
+	if expected != (syncinfra.Revision{Number: previous.Meta.Revision, SHA256: previous.Meta.SHA256}) {
+		return syncinfra.ErrRevisionConflict
+	}
+	if exists {
+		if m.history[key] == nil {
+			m.history[key] = make(map[int64]syncinfra.Snapshot)
+		}
+		m.history[key][previous.Meta.Revision] = previous
+	}
 	snap.Meta.ProfileKey = key
+	snap.Meta.Revision = expected.Number + 1
 	m.snaps[key] = snap
 	return nil
+}
+
+func (m *memorySyncStore) PullRevision(_ context.Context, profileKey string, revision int64) (syncinfra.Snapshot, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	snap, ok := m.history[syncinfra.NormalizeProfileKey(profileKey)][revision]
+	if !ok {
+		return syncinfra.Snapshot{}, syncinfra.ErrSnapshotNotFound
+	}
+	return snap, nil
 }
 
 func (m *memorySyncStore) Pull(_ context.Context, profileKey string) (syncinfra.Snapshot, error) {
@@ -239,6 +261,70 @@ func TestSyncServicePostgresPushStatusPull(t *testing.T) {
 	require.NotEmpty(t, cfgB.Sync.LastSyncAt)
 }
 
+func TestSyncPushRejectsStaleDeviceAndRestoresArchivedRevision(t *testing.T) {
+	store := newMemorySyncStore()
+	svc := &SyncService{openStore: func(context.Context, string) (syncinfra.Store, error) { return store, nil }}
+	deviceA, deviceB := t.TempDir(), t.TempDir()
+	seedSyncDevice(t, deviceA)
+	const dsn, key = "postgres://fixture@db.example.test/db", "review"
+	first, err := svc.Push(t.Context(), dsn, key, true)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, first.Revision)
+
+	t.Setenv("MIHOSH_CONFIG_DIR", deviceB)
+	_, err = svc.Push(t.Context(), dsn, key, true)
+	require.ErrorIs(t, err, syncinfra.ErrRevisionConflict)
+	_, err = svc.Pull(t.Context(), dsn, key)
+	require.NoError(t, err)
+
+	t.Setenv("MIHOSH_CONFIG_DIR", deviceA)
+	require.NoError(t, config.Update(func(cfg *config.Config) error { cfg.Theme = "gruvbox"; return nil }))
+	second, err := svc.Push(t.Context(), dsn, key, true)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, second.Revision)
+
+	t.Setenv("MIHOSH_CONFIG_DIR", deviceB)
+	_, err = svc.Push(t.Context(), dsn, key, true)
+	require.ErrorIs(t, err, syncinfra.ErrRevisionConflict)
+	_, err = svc.Pull(t.Context(), dsn, key)
+	require.NoError(t, err)
+	restored, err := svc.PullRevision(t.Context(), dsn, key, first.Revision)
+	require.NoError(t, err)
+	require.Equal(t, first.Revision, restored.Revision)
+	backup, err := syncinfra.ReadArchiveFile(restored.BackupPath)
+	require.NoError(t, err)
+	require.Equal(t, "gruvbox", backup.Config.Preferences.Theme)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	require.Equal(t, "nord", cfg.Theme)
+}
+
+func TestSyncRestoreCollectsRemovedRemoteCacheAndKeepsLocalSource(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	require.NoError(t, profile.WriteRaw("old-remote", []byte("proxies: []\n")))
+	require.NoError(t, profile.WriteRaw("local-only", []byte("proxies: []\n")))
+	remotePath, err := profile.RawPath("old-remote")
+	require.NoError(t, err)
+	localPath, err := profile.RawPath("local-only")
+	require.NoError(t, err)
+	cfg := config.DefaultConfig
+	cfg.Subs = []profile.Profile{
+		{UID: "old-remote", Source: profile.SubSource{Kind: profile.SourceRemote, URL: "https://sub.example.test/private"}},
+		{UID: "local-only", Source: profile.SubSource{Kind: profile.SourceLocal, Path: localPath}},
+	}
+	require.NoError(t, config.Save(&cfg))
+
+	incoming, err := syncinfra.BuildBundle(&config.DefaultConfig, nil, nil, nil, true)
+	require.NoError(t, err)
+	res, err := NewSyncService().RestoreBundle(incoming, "test", "")
+	require.NoError(t, err)
+	require.NoFileExists(t, remotePath)
+	require.FileExists(t, localPath)
+	backup, err := syncinfra.ReadArchiveFile(res.BackupPath)
+	require.NoError(t, err)
+	require.Equal(t, cfg.Subs, backup.Config.Subs)
+}
+
 func TestSyncStatusMatchesUnredactedRemoteAndValidatesBundle(t *testing.T) {
 	store := newMemorySyncStore()
 	svc := &SyncService{
@@ -336,7 +422,7 @@ func TestSyncStatusMatchesLegacyShellProxyFlag(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.Push(context.Background(), syncinfra.Snapshot{Meta: syncinfra.SnapshotMeta{
 		ProfileKey: "workstation", ContentSHA: hash, Redacted: true,
-	}}))
+	}}, syncinfra.Revision{}))
 
 	status, err := svc.Status(context.Background(), "", "")
 	require.NoError(t, err)

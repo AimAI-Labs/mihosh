@@ -31,10 +31,16 @@ type SyncConfig struct {
 	LastSyncAt string `mapstructure:"last_sync_at" yaml:"last_sync_at,omitempty"`
 }
 
+type SyncRevision struct {
+	Number int64  `mapstructure:"number" yaml:"number"`
+	SHA256 string `mapstructure:"sha256" yaml:"sha256"`
+}
+
 // Config 保存应用偏好、订阅元数据与内核管理设置。
 type Config struct {
 	Core                CoreConfig               `mapstructure:"core"`
 	Sync                SyncConfig               `mapstructure:"sync"`
+	SyncRevisions       map[string]SyncRevision  `mapstructure:"sync_revisions"`
 	TestURL             string                   `mapstructure:"test_url"`
 	Timeout             int                      `mapstructure:"timeout"`
 	Language            string                   `mapstructure:"language"`
