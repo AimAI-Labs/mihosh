@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/sub"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -130,6 +132,9 @@ func TestEveryPageWrapsInlineHelpBelowNotice(t *testing.T) {
 		i18n.SetLanguageOverride(language)
 		for page := layout.PageType(0); page < layout.PageCount; page++ {
 			m := Model{width: 32, height: 26, currentPage: page}
+			if page == layout.PageConnections {
+				m.connsState = connections.NewState("", []model.SiteTest{{Name: "Fixture"}}, nil, 0, nil)
+			}
 			m.notice.Message = messages.NoticeMsg{Text: "footer fixture", Level: messages.NoticeInfo}
 			arrangement := m.mainPageLayout()
 			if len(arrangement.help) < 2 {
@@ -137,7 +142,17 @@ func TestEveryPageWrapsInlineHelpBelowNotice(t *testing.T) {
 			}
 			assertNoticeRow(t, m, "footer fixture")
 			view := strings.Split(ansi.Strip(m.View()), "\n")
+			seenAction := false
 			for i, hints := range arrangement.help {
+				for _, hint := range hints {
+					if strings.ContainsAny(hint.Key, "↑↓←→") {
+						if seenAction {
+							t.Errorf("%s page %d: direction hint %q follows an action", language, page, hint.Key)
+						}
+					} else {
+						seenAction = true
+					}
+				}
 				y := arrangement.noticeRow() + 1 + i
 				want := ansi.Strip(common.FormatInlineHintRow(hints))
 				if !strings.HasSuffix(strings.TrimRight(view[y], " "), strings.TrimRight(want, " ")) {

@@ -146,11 +146,11 @@ func buildRulesInlineHelpHints(state PageState) []common.InlineHelpHint {
 			{Key: "Esc", Desc: i18n.T("help.rules_add.picker_back")},
 		}
 	}
-	// 策略选择二级弹窗：Tab 切分类 + ↑↓ 移动 + Enter 选中 + Esc 返回
+	// 策略选择二级弹窗：↑↓ 移动 + Tab 切分类 + Enter 选中 + Esc 返回
 	if state.ShowAddForm && state.AddForm.isProxyPickerOpen() {
 		return []common.InlineHelpHint{
-			{Key: "Tab", Desc: i18n.T("help.rules_add.picker_tab")},
 			{Key: "↑/↓", Desc: i18n.T("help.rules_add.picker_pick")},
+			{Key: "Tab", Desc: i18n.T("help.rules_add.picker_tab")},
 			{Key: "↵", Desc: i18n.T("help.rules_add.confirm")},
 			{Key: "Esc", Desc: i18n.T("help.rules_add.picker_back")},
 		}
@@ -159,8 +159,8 @@ func buildRulesInlineHelpHints(state PageState) []common.InlineHelpHint {
 	// 策略选择二级弹窗（编辑模式）：与添加模式共用相同的提示
 	if state.ShowEditForm && state.AddForm.isProxyPickerOpen() {
 		return []common.InlineHelpHint{
-			{Key: "Tab", Desc: i18n.T("help.rules_add.picker_tab")},
 			{Key: "↑/↓", Desc: i18n.T("help.rules_add.picker_pick")},
+			{Key: "Tab", Desc: i18n.T("help.rules_add.picker_tab")},
 			{Key: "↵", Desc: i18n.T("help.rules_add.confirm")},
 			{Key: "Esc", Desc: i18n.T("help.rules_add.picker_back")},
 		}
@@ -174,23 +174,23 @@ func buildRulesInlineHelpHints(state PageState) []common.InlineHelpHint {
 		}
 	}
 
-	// 添加规则弹窗：类型切换（横向 ◀▶）+ 字段切换（纵向）+ 确认 + 取消
+	// 添加规则弹窗：字段切换（纵向）+ 类型切换（横向 ◀▶）+ 确认 + 取消
 	if state.ShowAddForm {
 		return []common.InlineHelpHint{
+			{Key: "↑/↓", Desc: i18n.T("help.rules_add.field")},
 			{Key: "←/→", Desc: i18n.T("help.rules_add.type")},
 			{Key: "Space", Desc: i18n.T("help.rules_add.type_input")},
-			{Key: "↑/↓", Desc: i18n.T("help.rules_add.field")},
 			{Key: "↵", Desc: i18n.T("help.rules_add.confirm"), Tone: common.InlineHelpToneSuccess},
 			{Key: "Esc", Desc: i18n.T("help.rules_add.cancel")},
 		}
 	}
 
-	// 编辑规则弹窗：类型切换（横向 ◀▶）+ 字段切换（纵向）+ 确认 + 取消
+	// 编辑规则弹窗：字段切换（纵向）+ 类型切换（横向 ◀▶）+ 确认 + 取消
 	if state.ShowEditForm {
 		return []common.InlineHelpHint{
+			{Key: "↑/↓", Desc: i18n.T("help.rules_add.field")},
 			{Key: "←/→", Desc: i18n.T("help.rules_add.type")},
 			{Key: "Space", Desc: i18n.T("help.rules_add.type_input")},
-			{Key: "↑/↓", Desc: i18n.T("help.rules_add.field")},
 			{Key: "↵", Desc: i18n.T("help.rules_add.confirm"), Tone: common.InlineHelpToneSuccess},
 			{Key: "Esc", Desc: i18n.T("help.rules_add.cancel")},
 		}

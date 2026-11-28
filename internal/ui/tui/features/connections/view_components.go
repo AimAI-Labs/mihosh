@@ -687,9 +687,9 @@ func connectionsByViewMode(state PageState) []model.Connection {
 func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 	if s.dns.open {
 		return []common.InlineHelpHint{
+			{Key: "↑↓", Desc: i18n.T("conns.dns.hint_scroll")},
 			{Key: "↵", Desc: i18n.T("conns.dns.hint_query")},
 			{Key: "Tab", Desc: i18n.T("conns.dns.hint_type")},
-			{Key: "↑↓", Desc: i18n.T("conns.dns.hint_scroll")},
 			{Key: "Esc", Desc: i18n.T("conns.dns.hint_close")},
 		}
 	}
@@ -744,9 +744,9 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 		var hints []common.InlineHelpHint
 		if len(s.siteTests) > 0 {
 			hints = append(hints,
+				common.InlineHelpHint{Key: "←→", Desc: i18n.T("help.conns.hint_site")},
 				common.InlineHelpHint{Key: "S", Desc: i18n.T("help.conns.hint_test_all"), Tone: common.InlineHelpToneSuccess},
 				common.InlineHelpHint{Key: "s", Desc: i18n.T("help.conns.hint_test"), Tone: common.InlineHelpToneSuccess},
-				common.InlineHelpHint{Key: "←→", Desc: i18n.T("help.conns.hint_site")},
 			)
 		}
 		return append(hints,

@@ -27,9 +27,9 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 	if s.tab == 4 && !s.Editing && !s.Busy && s.task == "" && s.Err == nil {
 		if s.serviceFocus && s.hasServiceCard() {
 			hints := []common.InlineHelpHint{
+				{Key: "↑↓", Desc: i18n.T("core.inline.scroll")},
 				{Key: "←→", Desc: i18n.T("core.inline.select")},
 				{Key: "Enter", Desc: i18n.T("core.inline.run")},
-				{Key: "↑↓", Desc: i18n.T("core.inline.scroll")},
 				{Key: "Tab/Esc", Desc: i18n.T("core.tab.mihomo"), Action: "tab"},
 			}
 			return append(hints, common.InlineHelpHint{Key: "?", Desc: i18n.T("core.inline.help")})
@@ -45,8 +45,8 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 		return hints
 	}
 	hints := []common.InlineHelpHint{
-		{Key: "←→", Desc: i18n.T("core.inline.sections")},
 		{Key: "↑↓", Desc: i18n.T("core.inline.select")},
+		{Key: "←→", Desc: i18n.T("core.inline.sections")},
 		{Key: "Enter", Desc: i18n.T("core.inline.run")},
 	}
 	if s.isAdvancedPage() && !s.Editing && !s.Busy {
@@ -61,10 +61,8 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 		if s.tab == 3 {
 			primary = i18n.T("core.geo.update")
 		}
-		hints = append([]common.InlineHelpHint{
-			{Key: "Enter", Desc: primary},
-			{Key: "z", Desc: i18n.T("core.action.restart")},
-		}, hints[:2]...)
+		hints[2].Desc = primary
+		hints = append(hints, common.InlineHelpHint{Key: "z", Desc: i18n.T("core.action.restart")})
 		if s.tab == 1 {
 			hints = append(hints, common.InlineHelpHint{Key: "a", Desc: i18n.T("core.inline.activate")}, common.InlineHelpHint{Key: "4", Desc: i18n.T("core.tab.geo")})
 		} else {
@@ -114,10 +112,10 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 	}
 	help := common.InlineHelpHint{Key: "?", Desc: i18n.T("core.inline.help")}
 	if s.Busy {
-		hints = []common.InlineHelpHint{{Key: "←→", Desc: i18n.T("core.inline.sections")}, {Key: "↑↓", Desc: i18n.T("core.inline.select")}}
+		hints = hints[:2]
 		help = s.cancelHint()
 	} else if s.task != "" || s.Err != nil {
-		hints = []common.InlineHelpHint{{Key: "←→", Desc: i18n.T("core.inline.sections")}, {Key: "↑↓", Desc: i18n.T("core.inline.select")}}
+		hints = hints[:2]
 		help = common.InlineHelpHint{Key: "Enter/Esc", Desc: i18n.T("core.inline.dismiss")}
 	}
 	return append(hints, help)

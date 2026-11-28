@@ -173,9 +173,9 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 	}
 	return []common.InlineHelpHint{
 		{Key: "↑↓", Desc: i18n.T("help.logs.hint_select")},
+		{Key: "←→", Desc: i18n.T("help.logs.hint_scroll")},
 		{Key: "↵", Desc: i18n.T("help.logs.hint_detail")},
 		{Key: "[/]", Desc: i18n.T("help.logs.hint_level")},
-		{Key: "←→", Desc: i18n.T("help.logs.hint_scroll")},
 		pauseHint,
 		{Key: "/", Desc: i18n.T("help.logs.hint_search")},
 		{Key: "c", Desc: i18n.T("help.logs.hint_clear"), Tone: common.InlineHelpToneDanger},
