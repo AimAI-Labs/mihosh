@@ -175,7 +175,7 @@ func (s *CoreService) activateNetwork(ctx context.Context, root string, cfg *con
 		if err != nil {
 			return err
 		}
-		record.Applied = s.network.ProxyTarget(config.ResolveMihomoEndpoint().MixedPort)
+		record.Applied = changedProxySettings(record.Before, s.network.ProxyTarget(config.ResolveMihomoEndpoint().MixedPort))
 	}
 	if err = writeNetwork(root, record); err != nil {
 		return err
@@ -184,6 +184,16 @@ func (s *CoreService) activateNetwork(ctx context.Context, root string, cfg *con
 		return s.network.WriteProxy(ctx, record.Applied)
 	}
 	return nil
+}
+
+func changedProxySettings(before, target host.ProxySettings) host.ProxySettings {
+	changed := make(host.ProxySettings)
+	for key, value := range target {
+		if !reflect.DeepEqual(before[key], value) {
+			changed[key] = value
+		}
+	}
+	return changed
 }
 
 func (s *CoreService) refreshNetworkTUN(ctx context.Context, root string) error {
@@ -268,7 +278,7 @@ func (s *CoreService) SetSystemProxy(ctx context.Context, enabled bool) error {
 			if err != nil {
 				return err
 			}
-			record.Applied = s.network.ProxyTarget(config.ResolveMihomoEndpoint().MixedPort)
+			record.Applied = changedProxySettings(record.Before, s.network.ProxyTarget(config.ResolveMihomoEndpoint().MixedPort))
 			if err = writeNetwork(root, record); err != nil {
 				return err
 			}

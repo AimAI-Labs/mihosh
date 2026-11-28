@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -77,12 +78,13 @@ func hasPermittedCap(capability uint) bool {
 
 var desktopKeys = []string{"http.host", "http.port", "http.use-authentication", "https.host", "https.port", "socks.host", "socks.port", "ignore-hosts", "mode"}
 
+const desktopProxySchema = "org.gnome.system.proxy"
+
 func settingKey(key string) (string, string) {
-	schema := "org.gnome.system.proxy"
 	if group, name, ok := strings.Cut(key, "."); ok {
-		return schema + "." + group, name
+		return desktopProxySchema + "." + group, name
 	}
-	return schema, key
+	return desktopProxySchema, key
 }
 func (n *DesktopNetwork) ReadProxy(ctx context.Context) (ProxySettings, error) {
 	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
@@ -92,17 +94,38 @@ func (n *DesktopNetwork) ReadProxy(ctx context.Context) (ProxySettings, error) {
 			return nil, errors.New("GNOME system proxy requires a desktop D-Bus session; terminal on/off remains available")
 		}
 	}
-	settings := ProxySettings{}
-	for _, key := range desktopKeys {
-		schema, name := settingKey(key)
-		value, err := n.run(ctx, "gsettings", "get", schema, name)
-		if err != nil {
-			if errors.Is(err, exec.ErrNotFound) {
-				return nil, errors.New("GNOME system proxy requires gsettings (GNOME desktop); on headless or non-GNOME Linux, use terminal proxy (mihosh proxy on/off) or TUN instead")
-			}
-			return nil, fmt.Errorf("GNOME proxy settings unavailable: %w", err)
+	output, err := n.run(ctx, "gsettings", "list-recursively", desktopProxySchema)
+	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return nil, errors.New("GNOME system proxy requires gsettings (GNOME desktop); on headless or non-GNOME Linux, use terminal proxy (mihosh proxy on/off) or TUN instead")
 		}
-		settings[key] = Setting{Data: []byte(strings.TrimSpace(string(value))), Exists: true}
+		return nil, fmt.Errorf("GNOME proxy settings unavailable: %w", err)
+	}
+	settings := ProxySettings{}
+	for line := range strings.SplitSeq(string(output), "\n") {
+		schema, rest, ok := strings.Cut(line, " ")
+		if !ok {
+			continue
+		}
+		name, value, ok := strings.Cut(rest, " ")
+		if !ok {
+			continue
+		}
+		if schema != desktopProxySchema {
+			group, child := strings.CutPrefix(schema, desktopProxySchema+".")
+			if !child {
+				continue
+			}
+			name = group + "." + name
+		}
+		if slices.Contains(desktopKeys, name) {
+			settings[name] = Setting{Data: []byte(strings.TrimSpace(value)), Exists: true}
+		}
+	}
+	for _, key := range desktopKeys {
+		if !settings[key].Exists {
+			return nil, fmt.Errorf("GNOME proxy setting %s is unavailable", key)
+		}
 	}
 	return settings, nil
 }

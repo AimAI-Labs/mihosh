@@ -17,10 +17,19 @@ import (
 func TestProxyBackendPreservesValuesAndWritesModeLast(t *testing.T) {
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/isolated/test")
 	var writes []string
+	var reads int
 	n := &DesktopNetwork{Run: func(_ context.Context, name string, args ...string) ([]byte, error) {
 		require.Equal(t, "gsettings", name)
-		if args[0] == "get" {
-			return []byte("'original'\n"), nil
+		if args[0] == "list-recursively" {
+			reads++
+			require.Equal(t, []string{"list-recursively", desktopProxySchema}, args)
+			var fixture strings.Builder
+			for _, key := range desktopKeys {
+				schema, name := settingKey(key)
+				_, _ = fmt.Fprintf(&fixture, "%s %s 'original value'\n", schema, name)
+			}
+			_, _ = fmt.Fprintln(&fixture, "org.gnome.system.proxy.http authentication-password 'unmanaged'")
+			return []byte(fixture.String()), nil
 		}
 		writes = append(writes, args[2])
 		return nil, nil
@@ -28,6 +37,8 @@ func TestProxyBackendPreservesValuesAndWritesModeLast(t *testing.T) {
 	before, err := n.ReadProxy(context.Background())
 	require.NoError(t, err)
 	require.Len(t, before, len(desktopKeys))
+	require.Equal(t, 1, reads)
+	require.Equal(t, []byte("'original value'"), before["http.host"].Data)
 	require.NoError(t, n.WriteProxy(context.Background(), n.ProxyTarget(12345)))
 	require.Equal(t, "mode", writes[len(writes)-1])
 }
