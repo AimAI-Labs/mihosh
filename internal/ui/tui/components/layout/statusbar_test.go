@@ -3,6 +3,10 @@ package layout
 import (
 	"strings"
 	"testing"
+
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 func TestRenderNodeInfo_Normal(t *testing.T) {
@@ -63,5 +67,37 @@ func TestRenderStatusBar_WithNodeInfo(t *testing.T) {
 	}
 	if !strings.Contains(bar, "120ms") {
 		t.Errorf("expected '120ms' in status bar, got: %q", bar)
+	}
+}
+
+func TestRenderNodeInfo_FiveTierDelayColors(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() {
+		lipgloss.SetColorProfile(prev)
+		theme.SetTheme("tokyo-night")
+	})
+
+	samples := []struct {
+		delay int
+		text  string
+	}{
+		{50, "50ms"},
+		{150, "150ms"},
+		{300, "300ms"},
+		{600, "600ms"},
+		{900, "900ms"},
+	}
+
+	for _, themeName := range []string{"tokyo-night", "catppuccin"} {
+		theme.SetTheme(themeName)
+		th := theme.Current()
+		for tier, s := range samples {
+			result := renderNodeInfo("Rule", "GLOBAL", "HK-01", s.delay, 120)
+			want := lipgloss.NewStyle().Foreground(theme.Resolve(th.Latency[tier])).Render(s.text)
+			if !strings.Contains(result, want) {
+				t.Errorf("%s: renderNodeInfo(%dms) missing expected tier %d color sequence %q in %q", themeName, s.delay, tier, want, result)
+			}
+		}
 	}
 }

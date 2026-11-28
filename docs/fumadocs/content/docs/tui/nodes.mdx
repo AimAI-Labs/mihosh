@@ -8,10 +8,12 @@ description: Proxy nodes and policy group management
 - **Dual Panel Layout**: In widescreen mode, the proxy groups (policy groups) list is on the left/top, and the nodes list is on the right/bottom.
 - **Mode Switching**: The mode switch bar at the top allows you to quickly toggle between **Rule**, **Global**, and **Direct** modes.
 - **Latency Testing**: Click the latency indicator on the bottom status bar, or use the corresponding shortcut, to test node latency.
-- **Status Indicators**: The dot to the left of each node indicates its status:
-  - 🟢 Green: Latency < 100ms
-  - 🟡 Yellow: Latency 100-300ms
-  - 🔴 Red: Latency > 300ms
+- **Status Indicators**: The dot (and latency value) for each node uses a 5-tier color scale:
+  - Teal: Latency < 100ms
+  - Green: Latency 100-200ms
+  - Yellow: Latency 200-400ms
+  - Orange: Latency 400-800ms
+  - Red: Latency >= 800ms or test failed
 - **Special Nodes**:
   - `REJECT`: Displayed in red.
   - `DIRECT`: Displayed in gray.

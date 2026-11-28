@@ -2,6 +2,8 @@ package utils
 
 import (
 	"testing"
+
+	"github.com/charmbracelet/lipgloss"
 )
 
 func TestHexToHSL(t *testing.T) {
@@ -363,5 +365,38 @@ func TestHexToRGBToHex(t *testing.T) {
 		if r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255 {
 			t.Errorf("RGB values out of range for %s: (%d,%d,%d)", converted, r, g, b)
 		}
+	}
+}
+
+func TestGetDelayColor(t *testing.T) {
+	tests := []struct {
+		delay int
+		want  lipgloss.Color
+	}{
+		{-1, lipgloss.Color("#F7768E")},
+		{0, lipgloss.Color("#565F89")},
+		{1, lipgloss.Color("#73DACA")},
+		{99, lipgloss.Color("#73DACA")},
+		{100, lipgloss.Color("#9ECE6A")},
+		{199, lipgloss.Color("#9ECE6A")},
+		{200, lipgloss.Color("#E0AF68")},
+		{399, lipgloss.Color("#E0AF68")},
+		{400, lipgloss.Color("#FF9E64")},
+		{799, lipgloss.Color("#FF9E64")},
+		{800, lipgloss.Color("#F7768E")},
+		{1500, lipgloss.Color("#F7768E")},
+	}
+	for _, tt := range tests {
+		if got := GetDelayColor(tt.delay); got != tt.want {
+			t.Errorf("GetDelayColor(%d) = %q, want %q", tt.delay, got, tt.want)
+		}
+	}
+
+	positive := make(map[lipgloss.Color]bool, 5)
+	for _, d := range []int{50, 150, 300, 600, 900} {
+		positive[GetDelayColor(d)] = true
+	}
+	if len(positive) != 5 {
+		t.Errorf("expected 5 distinct positive-delay colors, got %d", len(positive))
 	}
 }

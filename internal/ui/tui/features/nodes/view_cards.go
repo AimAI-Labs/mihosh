@@ -8,7 +8,6 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
-	"github.com/AimAI-Labs/mihosh/pkg/utils"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -419,7 +418,7 @@ func cardHeader(state PageState, name string, group model.Group, b cardBox) stri
 	rightText, d := cardHeaderDelayText(state, group)
 	var right string
 	if d > 0 {
-		right = lipgloss.NewStyle().Foreground(theme.Resolve(utils.GetDelayColor(d))).Bold(true).Render(rightText)
+		right = lipgloss.NewStyle().Foreground(theme.Resolve(theme.DelayColor(d))).Bold(true).Render(rightText)
 	} else {
 		right = lipgloss.NewStyle().Foreground(theme.Resolve(common.Warning())).Render(rightText)
 	}
@@ -441,7 +440,7 @@ func cardSubtitle(state PageState, group model.Group) string {
 		if color, ok := parseHexColor(now); ok {
 			style = lipgloss.NewStyle().Foreground(theme.Resolve(color))
 		} else if d := resolveNowDelay(state, group); d > 0 {
-			style = lipgloss.NewStyle().Foreground(theme.Resolve(utils.GetDelayColor(d)))
+			style = lipgloss.NewStyle().Foreground(theme.Resolve(theme.DelayColor(d)))
 		}
 	}
 	return common.MutedStyle().Render("◎ ") + style.Render(now)
@@ -526,11 +525,11 @@ func renderGridCell(state PageState, b cardBox, idx int) (string, string) {
 	} else if name == group.Now {
 		nameColor = common.Success()
 	} else if d > 0 {
-		nameColor = utils.GetDelayColor(d)
+		nameColor = theme.DelayColor(d)
 	}
 	delayColor := common.Muted()
 	if d > 0 {
-		delayColor = utils.GetDelayColor(d)
+		delayColor = theme.DelayColor(d)
 	} else if d < 0 {
 		delayColor = common.Danger()
 	}
@@ -605,7 +604,7 @@ func cardDotColor(state PageState, name string) lipgloss.Color {
 	case d < 0:
 		return common.Danger()
 	case d > 0:
-		return utils.GetDelayColor(d)
+		return theme.DelayColor(d)
 	case name == "REJECT":
 		return common.Danger()
 	default:

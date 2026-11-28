@@ -259,12 +259,18 @@ func ColorStringsEqual(c1, c2 string) bool {
 
 func GetDelayColor(delay int) lipgloss.Color {
 	switch {
+	case delay < 0:
+		return lipgloss.Color("#F7768E")
 	case delay == 0:
-		return lipgloss.Color("#565f89")
+		return lipgloss.Color("#565F89")
 	case delay < 100:
+		return lipgloss.Color("#73DACA")
+	case delay < 200:
 		return lipgloss.Color("#9ECE6A")
-	case delay < 300:
+	case delay < 400:
 		return lipgloss.Color("#E0AF68")
+	case delay < 800:
+		return lipgloss.Color("#FF9E64")
 	default:
 		return lipgloss.Color("#F7768E")
 	}

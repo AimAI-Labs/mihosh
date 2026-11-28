@@ -48,10 +48,12 @@ None of Mihosh's components hardcode colors. Instead, they fetch colors semantic
 
 ### Latency Color Ladder
 
-The latency test colors follow a strict ladder strategy:
-- **< 100ms**: `Success` (Green)
-- **100 - 300ms**: `Warning` (Yellow)
-- **> 300ms**: `Danger` (Red)
+Node latency test colors follow a theme-aware 5-tier ladder strategy (backed by `theme.DelayColor` and `Theme.Latency`):
+- **< 100ms**: `Latency[0]` (Excellent / Teal)
+- **100 - 200ms**: `Latency[1]` (Good / Green)
+- **200 - 400ms**: `Latency[2]` (Fair / Yellow)
+- **400 - 800ms**: `Latency[3]` (Slow / Orange)
+- **>= 800ms**: `Latency[4]` (Very Slow / Red)
 
 ### Tokyo Night Palette Example
 

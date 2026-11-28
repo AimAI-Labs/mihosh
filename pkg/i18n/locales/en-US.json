@@ -651,9 +651,11 @@
   "help.global.quit": "Quit Program",
 
   "help.section.latency_colors": "Latency Colors",
-  "help.latency.green": "< 100ms",
-  "help.latency.yellow": "100 - 300ms",
-  "help.latency.red": "> 300ms",
+  "help.latency.excellent": "< 100ms",
+  "help.latency.good": "100 - 200ms",
+  "help.latency.fair": "200 - 400ms",
+  "help.latency.slow": "400 - 800ms",
+  "help.latency.very_slow": ">= 800ms",
 
   "help.section.nodes_search": "Node Search",
   "help.nodes_search.append": "Append",

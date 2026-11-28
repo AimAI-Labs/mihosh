@@ -46,16 +46,7 @@ func renderNodeInfo(mode, groupName, nodeName string, delay, width int) string {
 	// 延迟
 	var delayStr string
 	if delay > 0 {
-		var delayColor lipgloss.Color
-		switch {
-		case delay < 100:
-			delayColor = styles.Success()
-		case delay < 300:
-			delayColor = styles.Warning()
-		default:
-			delayColor = styles.Danger()
-		}
-		delayStr = lipgloss.NewStyle().Foreground(theme.Resolve(delayColor)).Render(fmt.Sprintf("%dms", delay))
+		delayStr = lipgloss.NewStyle().Foreground(theme.Resolve(theme.DelayColor(delay))).Render(fmt.Sprintf("%dms", delay))
 	} else {
 		delayStr = grayStyle.Render("--")
 	}

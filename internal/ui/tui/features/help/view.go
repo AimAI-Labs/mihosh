@@ -1,6 +1,7 @@
 package help
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
@@ -106,9 +107,11 @@ func buildHelpSections(ctx HelpContext) []section {
 		sections = append(sections, section{
 			title: i18n.T("help.section.latency_colors"),
 			bindings: []keybinding{
-				{"green", i18n.T("help.latency.green")},
-				{"yellow", i18n.T("help.latency.yellow")},
-				{"red", i18n.T("help.latency.red")},
+				{"0", i18n.T("help.latency.excellent")},
+				{"1", i18n.T("help.latency.good")},
+				{"2", i18n.T("help.latency.fair")},
+				{"3", i18n.T("help.latency.slow")},
+				{"4", i18n.T("help.latency.very_slow")},
 			},
 		})
 	case PageConnections:
@@ -734,16 +737,10 @@ func renderSection(sec section, width int) string {
 		desc := b.desc
 
 		if sec.title == i18n.T("help.section.latency_colors") {
-			var dot string
-			switch {
-			case strings.Contains(k, "绿") || strings.Contains(strings.ToLower(k), "green"):
-				dot = lipgloss.NewStyle().Foreground(common.TokyoGreen()).Render("●")
-			case strings.Contains(k, "黄") || strings.Contains(strings.ToLower(k), "yellow"):
-				dot = lipgloss.NewStyle().Foreground(common.TokyoYellow()).Render("●")
-			case strings.Contains(k, "红") || strings.Contains(strings.ToLower(k), "red"):
-				dot = lipgloss.NewStyle().Foreground(common.TokyoRed()).Render("●")
-			default:
-				dot = "●"
+			palette := theme.Current().Latency
+			dot := "●"
+			if idx, err := strconv.Atoi(k); err == nil && idx >= 0 && idx < len(palette) {
+				dot = lipgloss.NewStyle().Foreground(theme.Resolve(palette[idx])).Render("●")
 			}
 			description := strings.ReplaceAll(ansi.Wrap(desc, max(1, width-4), ""), "\n", "\n    ")
 			lines = append(lines, "  "+dot+" "+descStyle.Render(description))

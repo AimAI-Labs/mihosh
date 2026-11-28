@@ -7,10 +7,13 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	_ "github.com/mattn/go-runewidth"
+	"github.com/muesli/termenv"
 )
 
 // cardPointAt 返回第 groupIndex 张卡片内第 lineOffset 行（0=上边框）上的可点击坐标。
@@ -299,6 +302,82 @@ func TestNodesSearchReplacesModeBarAndKeepsWidth(t *testing.T) {
 			if !strings.Contains(bottom, "⛓") || (width >= 80 && !strings.Contains(bottom, "HK-01")) {
 				t.Fatalf("%s width=%d bottom line should still render active chain summary: %q", lang, width, bottom)
 			}
+		}
+	}
+}
+
+func TestNodeLatencyFiveTierColors(t *testing.T) {
+	i18n.Init()
+	prev := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() {
+		lipgloss.SetColorProfile(prev)
+		theme.SetTheme("tokyo-night")
+	})
+
+	delays := []struct {
+		name  string
+		delay int
+		err   string
+	}{
+		{"n-tier0", 50, ""},
+		{"n-tier1", 150, ""},
+		{"n-tier2", 300, ""},
+		{"n-tier3", 600, ""},
+		{"n-tier4", 900, ""},
+		{"n-err", -1, "timeout"},
+	}
+
+	proxies := make(map[string]model.Proxy, len(delays))
+	names := make([]string, 0, len(delays))
+	for _, item := range delays {
+		names = append(names, item.name)
+		proxies[item.name] = model.Proxy{
+			History: []model.Delay{{Delay: item.delay, Error: item.err}},
+		}
+	}
+	state := PageState{
+		GroupNames:     []string{"Proxy"},
+		SelectedGroup:  0,
+		SelectedProxy:  len(names) - 1, // Keep test rows unselected for foreground color assertions except last, or add extra row
+		CurrentProxies: names,
+		Proxies:        proxies,
+		Groups: map[string]model.Group{
+			"Proxy": {Type: "Selector", Now: "n-tier0", All: names},
+		},
+		Width:  100,
+		Height: 30,
+	}
+
+	for _, themeName := range []string{"tokyo-night", "catppuccin"} {
+		theme.SetTheme(themeName)
+		th := theme.Current()
+
+		for tier := 0; tier < 5; tier++ {
+			gotDot := cardDotColor(state, delays[tier].name)
+			if gotDot != th.Latency[tier] {
+				t.Fatalf("%s: cardDotColor(%s) = %q, want Latency[%d] %q", themeName, delays[tier].name, gotDot, tier, th.Latency[tier])
+			}
+		}
+		if gotErr := cardDotColor(state, "n-err"); gotErr != common.Danger() {
+			t.Fatalf("%s: cardDotColor(n-err) = %q, want Danger %q", themeName, gotErr, common.Danger())
+		}
+
+		// Render column list with an extra dummy selected row so none of our test rows get selected-row styling.
+		colState := state
+		colState.CurrentProxies = append(append([]string{}, names...), "n-tail")
+		colState.SelectedProxy = len(colState.CurrentProxies) - 1
+		out := RenderProxyListComponentWidth(colState, 20, 60)
+
+		for tier := 0; tier < 5; tier++ {
+			wantDelay := lipgloss.NewStyle().Foreground(theme.Resolve(th.Latency[tier])).Render(fitCell(fmt.Sprintf("%dms", delays[tier].delay), 7))
+			if !strings.Contains(out, wantDelay) {
+				t.Fatalf("%s: expected 5-tier delay %q in proxy list output:\n%q", themeName, wantDelay, out)
+			}
+		}
+		wantErrName := lipgloss.NewStyle().Foreground(theme.Resolve(common.Danger())).Render(fitCell("n-err", nodesDefaultNameLen))
+		if !strings.Contains(out, wantErrName) {
+			t.Fatalf("%s: expected failed node name rendered with Danger color %q:\n%q", themeName, wantErrName, out)
 		}
 	}
 }

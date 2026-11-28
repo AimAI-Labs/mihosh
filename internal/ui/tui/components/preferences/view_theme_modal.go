@@ -325,10 +325,10 @@ func renderThemePreviewCard(p theme.Theme, width int) []string {
 		return wrapRow(indicator+dot+nameStyle.Render(trimmedName)+spacer+delayStr, rowBg)
 	}
 
-	// Rows 3-5: Simulated nodes showing latency ladder (Success / Warning / Danger)
-	rowNode1 := formatNodeRow(true, "HK-01 Fast", "42ms", success)
-	rowNode2 := formatNodeRow(false, "JP-02 Edge", "168ms", warning)
-	rowNode3 := formatNodeRow(false, "US-03 Backup", "420ms", danger)
+	// Rows 3-5: Simulated nodes showing 5-tier latency colors from preview palette
+	rowNode1 := formatNodeRow(true, "HK-01 Fast", "42ms", theme.Resolve(p.DelayColor(42)))
+	rowNode2 := formatNodeRow(false, "JP-02 Edge", "260ms", theme.Resolve(p.DelayColor(260)))
+	rowNode3 := formatNodeRow(false, "US-03 Backup", "860ms", theme.Resolve(p.DelayColor(860)))
 
 	// Row 6: Simulated traffic & status bar
 	up := lipgloss.NewStyle().Background(bg).Foreground(success).Render("↑1.2MB/s")

@@ -23,6 +23,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#9D7CD8"),
 		Border:     lipgloss.Color("#414868"),
 		Active:     lipgloss.Color("#9ECE6A"),
+		Latency:    [5]lipgloss.Color{"#73DACA", "#9ECE6A", "#E0AF68", "#FF9E64", "#F7768E"},
 	},
 	"dark": {
 		Name:       "dark",
@@ -44,6 +45,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#D2A8FF"),
 		Border:     lipgloss.Color("#3E4656"),
 		Active:     lipgloss.Color("#7EE787"),
+		Latency:    [5]lipgloss.Color{"#56D4DD", "#7EE787", "#E3B341", "#FFA657", "#FF7B72"},
 	},
 	"light": {
 		Name:       "light",
@@ -65,6 +67,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#8250DF"),
 		Border:     lipgloss.Color("#D0D7DE"),
 		Active:     lipgloss.Color("#1A7F37"),
+		Latency:    [5]lipgloss.Color{"#0E7C86", "#1A7F37", "#9A6700", "#BC4C00", "#CF222E"},
 	},
 	"solarized-dark": {
 		Name:       "solarized-dark",
@@ -86,6 +89,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#6C71C4"),
 		Border:     lipgloss.Color("#586E75"),
 		Active:     lipgloss.Color("#859900"),
+		Latency:    [5]lipgloss.Color{"#2AA198", "#859900", "#B58900", "#CB4B16", "#DC322F"},
 	},
 	"solarized-light": {
 		Name:       "solarized-light",
@@ -107,6 +111,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#6C71C4"),
 		Border:     lipgloss.Color("#93A1A1"),
 		Active:     lipgloss.Color("#859900"),
+		Latency:    [5]lipgloss.Color{"#2AA198", "#859900", "#B58900", "#CB4B16", "#DC322F"},
 	},
 	"colorblind-dark": {
 		Name:       "colorblind-dark",
@@ -128,6 +133,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#CC79A7"),
 		Border:     lipgloss.Color("#465066"),
 		Active:     lipgloss.Color("#56B4E9"),
+		Latency:    [5]lipgloss.Color{"#7CE0C3", "#56B4E9", "#F0E442", "#E69F00", "#D55E00"},
 	},
 	"colorblind-light": {
 		Name:       "colorblind-light",
@@ -149,6 +155,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#CC79A7"),
 		Border:     lipgloss.Color("#CBD5E1"),
 		Active:     lipgloss.Color("#009E73"),
+		Latency:    [5]lipgloss.Color{"#0072B2", "#009E73", "#B87400", "#D55E00", "#AA3377"},
 	},
 	"terminal": {
 		Name:       "terminal",
@@ -170,6 +177,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("5"),
 		Border:     lipgloss.Color("8"),
 		Active:     lipgloss.Color("2"),
+		Latency:    [5]lipgloss.Color{"6", "2", "3", "9", "1"},
 	},
 	"catppuccin": {
 		Name:       "catppuccin",
@@ -191,6 +199,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#CBA6F7"),
 		Border:     lipgloss.Color("#45475A"),
 		Active:     lipgloss.Color("#A6E3A1"),
+		Latency:    [5]lipgloss.Color{"#94E2D5", "#A6E3A1", "#F9E2AF", "#FAB387", "#F38BA8"},
 	},
 	"catppuccin-latte": {
 		Name:       "catppuccin-latte",
@@ -212,6 +221,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#8839EF"),
 		Border:     lipgloss.Color("#ACB0BE"),
 		Active:     lipgloss.Color("#40A02B"),
+		Latency:    [5]lipgloss.Color{"#179299", "#40A02B", "#DF8E1D", "#FE640B", "#D20F39"},
 	},
 	"gruvbox": {
 		Name:       "gruvbox",
@@ -233,6 +243,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#B16286"),
 		Border:     lipgloss.Color("#504945"),
 		Active:     lipgloss.Color("#B8BB26"),
+		Latency:    [5]lipgloss.Color{"#8EC07C", "#B8BB26", "#FABD2F", "#FE8019", "#FB4934"},
 	},
 	"gruvbox-light": {
 		Name:       "gruvbox-light",
@@ -254,6 +265,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#8F3F71"),
 		Border:     lipgloss.Color("#BDAE93"),
 		Active:     lipgloss.Color("#79740E"),
+		Latency:    [5]lipgloss.Color{"#427B58", "#79740E", "#B57614", "#AF3A03", "#9D0006"},
 	},
 	"nord": {
 		Name:       "nord",
@@ -275,6 +287,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#B48EAD"),
 		Border:     lipgloss.Color("#4C566A"),
 		Active:     lipgloss.Color("#A3BE8C"),
+		Latency:    [5]lipgloss.Color{"#8FBCBB", "#A3BE8C", "#EBCB8B", "#D08770", "#BF616A"},
 	},
 	"dracula": {
 		Name:       "dracula",
@@ -296,6 +309,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#BD93F9"),
 		Border:     lipgloss.Color("#6272A4"),
 		Active:     lipgloss.Color("#50FA7B"),
+		Latency:    [5]lipgloss.Color{"#8BE9FD", "#50FA7B", "#F1FA8C", "#FFB86C", "#FF5555"},
 	},
 	"kanagawa": {
 		Name:       "kanagawa",
@@ -317,6 +331,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#957FB8"),
 		Border:     lipgloss.Color("#54546D"),
 		Active:     lipgloss.Color("#98BB6C"),
+		Latency:    [5]lipgloss.Color{"#7AA89F", "#98BB6C", "#E6C384", "#FFA066", "#FF5D62"},
 	},
 	"one-dark": {
 		Name:       "one-dark",
@@ -338,6 +353,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#C678DD"),
 		Border:     lipgloss.Color("#4B5263"),
 		Active:     lipgloss.Color("#98C379"),
+		Latency:    [5]lipgloss.Color{"#56B6C2", "#98C379", "#E5C07B", "#D19A66", "#E06C75"},
 	},
 	"rose-pine": {
 		Name:       "rose-pine",
@@ -359,6 +375,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#C4A7E7"),
 		Border:     lipgloss.Color("#403D52"),
 		Active:     lipgloss.Color("#9CCFD8"),
+		Latency:    [5]lipgloss.Color{"#9CCFD8", "#56949F", "#F6C177", "#EA9A97", "#EB6F92"},
 	},
 	"everforest": {
 		Name:       "everforest",
@@ -380,5 +397,6 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#D699B6"),
 		Border:     lipgloss.Color("#56635F"),
 		Active:     lipgloss.Color("#A7C080"),
+		Latency:    [5]lipgloss.Color{"#83C092", "#A7C080", "#DBBC7F", "#E69875", "#E67E80"},
 	},
 }

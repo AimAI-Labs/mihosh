@@ -7,7 +7,6 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
-	"github.com/AimAI-Labs/mihosh/pkg/utils"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -323,7 +322,7 @@ func RenderGroupListComponentWidth(state PageState, groupMaxLines, width int) st
 		} else if group.Now == "DIRECT" {
 			dotColor = common.TokyoMuted()
 		} else if d := resolveNowDelay(state, group); d > 0 {
-			dotColor = utils.GetDelayColor(d)
+			dotColor = theme.DelayColor(d)
 		}
 		dotStr := lipgloss.NewStyle().Foreground(theme.Resolve(dotColor)).Render("●")
 
@@ -390,7 +389,11 @@ func RenderProxyListComponentWidth(state PageState, proxyMaxLines, width int) st
 			hasCustomColor = true
 		} else if exists && len(proxy.History) > 0 {
 			lastEntry := proxy.History[len(proxy.History)-1]
-			nodeColor = utils.GetDelayColor(lastEntry.Delay)
+			if lastEntry.Error != "" || lastEntry.Delay < 0 {
+				nodeColor = common.Danger()
+			} else {
+				nodeColor = theme.DelayColor(lastEntry.Delay)
+			}
 		} else if name == currentNode {
 			nodeColor = common.TokyoGreen()
 		} else {
@@ -410,7 +413,7 @@ func RenderProxyListComponentWidth(state PageState, proxyMaxLines, width int) st
 				if hasCustomColor {
 					delayStr = lipgloss.NewStyle().Foreground(theme.Resolve(nodeColor)).Render(delayText)
 				} else {
-					delayStr = lipgloss.NewStyle().Foreground(theme.Resolve(utils.GetDelayColor(lastDelay))).Render(delayText)
+					delayStr = lipgloss.NewStyle().Foreground(theme.Resolve(theme.DelayColor(lastDelay))).Render(delayText)
 				}
 			}
 		}

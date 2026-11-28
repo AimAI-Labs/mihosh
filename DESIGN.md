@@ -20,9 +20,9 @@ Tokyo Night 源自 [Tokyo Night VS Code 主题](https://github.com/enkia/tokyo-n
 | 次要文字 | `TokyoMuted` | `#565F89` | 灰色/禁用/辅助信息 |
 | 蓝色 | `TokyoBlue` | `#7AA2F7` | 主强调色/边框/标题 |
 | 青色 | `TokyoCyan` | `#7DCFFF` | 选中态指示器/高亮 |
-| 绿色 | `TokyoGreen` | `#9ECE6A` | 成功/低延迟（<100ms） |
-| 黄色 | `TokyoYellow` | `#E0AF68` | 警告/中延迟（100-300ms） |
-| 红色 | `TokyoRed` | `#F7768E` | 错误/高延迟（>300ms） |
+| 绿色 | `TokyoGreen` | `#9ECE6A` | 成功/较快延迟（100–200ms） |
+| 黄色 | `TokyoYellow` | `#E0AF68` | 警告/中等延迟（200–400ms） |
+| 红色 | `TokyoRed` | `#F7768E` | 错误/超时/极慢延迟（>=800ms） |
 | 紫色 | `TokyoPurple` | `#BB9AF7` | 图表下载/强调 |
 
 ### 语义色映射
@@ -36,17 +36,28 @@ Tokyo Night 源自 [Tokyo Night VS Code 主题](https://github.com/enkia/tokyo-n
 | 主操作 | `TokyoBlue` | 边框、标题、模式切换激活态 |
 | 禁用/静音 | `TokyoMuted` | 未选中文字、分隔线、滚动轨道 |
 
-### 延迟色阶梯
+### 延迟色阶梯（5 级）
+
+节点延迟采用主题感知的 5 级色阶梯（`theme.DelayColor(delay)` / `Theme.Latency`）：
+
+- `< 0`（失败）：`t.Danger`
+- `== 0`（未测试）：`t.Muted`
+- `< 100ms`（极快）：`t.Latency[0]`
+- `100 – 200ms`（较快）：`t.Latency[1]`
+- `200 – 400ms`（中等）：`t.Latency[2]`
+- `400 – 800ms`（较慢）：`t.Latency[3]`
+- `>= 800ms`（很慢）：`t.Latency[4]`
 
 ```go
-func GetDelayColor(delay int) lipgloss.Color {
-    t := theme.Current()
-    switch {
-    case delay == 0:   return t.Muted     // 未测试
-    case delay < 100:  return t.Success   // 快
-    case delay < 300:  return t.Warning   // 中
-    default:           return t.Danger    // 慢
+func (t Theme) DelayColor(delay int) lipgloss.Color {
+    if delay < 0 {
+        return t.Danger
     }
+    tier := DelayTier(delay) // [0..4], <= 0 returns -1
+    if tier < 0 {
+        return t.Muted
+    }
+    return t.Latency[tier]
 }
 ```
 
@@ -74,6 +85,7 @@ func GetDelayColor(delay int) lipgloss.Color {
 | `Active` | 扩展 | 活跃状态指示 |
 | `Orange` | 扩展 | 橙色强调 |
 | `Purple` | 扩展 | 紫色强调/图表下载 |
+| `Latency` | 扩展 | 5 级节点延迟色阶梯 `[5]lipgloss.Color` |
 
 可用主题（共 18 套）：`tokyo-night`（默认）、`dark`、`light`、`solarized-dark`、`solarized-light`、`colorblind-dark`、`colorblind-light`、`terminal`、`catppuccin`、`catppuccin-latte`、`gruvbox`、`gruvbox-light`、`nord`、`dracula`、`kanagawa`、`one-dark`、`rose-pine`、`everforest`。
 

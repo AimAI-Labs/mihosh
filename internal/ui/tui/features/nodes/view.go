@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -184,7 +185,13 @@ func buildTestResultDetailLines(results []TestResultEntry, width int) []string {
 			// 成功条目
 			lines = append(lines, fmt.Sprintf("[%02d] %s", i+1, entry.Name))
 			delayText := fmt.Sprintf("%dms", entry.Delay)
-			lines = append(lines, wrapWithPrefix(i18n.T("nodes.delay_prefix"), delayText, width)...)
+			prefix := i18n.T("nodes.delay_prefix")
+			if displayWidth(prefix)+displayWidth(delayText) <= width {
+				styledDelay := lipgloss.NewStyle().Foreground(theme.Resolve(theme.DelayColor(entry.Delay))).Render(delayText)
+				lines = append(lines, prefix+styledDelay)
+			} else {
+				lines = append(lines, wrapWithPrefix(prefix, delayText, width)...)
+			}
 			if entry.TestURL != "" {
 				lines = append(lines, wrapWithPrefix(i18n.T("nodes.raw_prefix"), entry.TestURL, width)...)
 			}

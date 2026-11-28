@@ -14,9 +14,9 @@
      │                                   m           Mode                 │
      │  Latency Colors                   v           Toggle Layout        │
      │    ● < 100ms                      g           Locate Active        │
-     │    ● 100 - 300ms                              Node                 │
-     │    ● > 300ms                      c           Configure Proxy      │
-     │                                               Chain                │
+     │    ● 100 - 200ms                              Node                 │
+     │    ● 200 - 400ms                  c           Configure Proxy      │
+     │    ● 400 - 800ms                              Chain                │
      │  ↑↓ / PgUp PgDn / wheel to scroll                                  │
      │                                                                    │yout
      ╰────────────────────────────────────────────────────────────────────╯More

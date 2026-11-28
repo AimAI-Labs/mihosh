@@ -651,9 +651,11 @@
   "help.global.quit": "退出程序",
 
   "help.section.latency_colors": "延迟颜色",
-  "help.latency.green": "< 100ms",
-  "help.latency.yellow": "100 – 300ms",
-  "help.latency.red": "> 300ms",
+  "help.latency.excellent": "< 100ms",
+  "help.latency.good": "100 – 200ms",
+  "help.latency.fair": "200 – 400ms",
+  "help.latency.slow": "400 – 800ms",
+  "help.latency.very_slow": ">= 800ms",
 
   "help.section.nodes_search": "节点搜索",
   "help.nodes_search.append": "追加",

@@ -38,10 +38,57 @@ type Theme struct {
 	Info    lipgloss.Color
 
 	// 扩展
-	Orange lipgloss.Color
-	Purple lipgloss.Color
-	Border lipgloss.Color
-	Active lipgloss.Color
+	Orange  lipgloss.Color
+	Purple  lipgloss.Color
+	Border  lipgloss.Color
+	Active  lipgloss.Color
+	Latency [5]lipgloss.Color // 延迟色阶梯（5 级：极快 -> 快 -> 中 -> 慢 -> 很慢）
+}
+
+// 节点延迟 5 级分级阈值（毫秒，半开区间：[0,100), [100,200), [200,400), [400,800), [800,+∞)）
+const (
+	DelayThresholdExcellent = 100
+	DelayThresholdGood      = 200
+	DelayThresholdFair      = 400
+	DelayThresholdSlow      = 800
+)
+
+// DelayTier 将延迟毫秒数映射到 5 级索引 [0..4]；<= 0 返回 -1。
+func DelayTier(delay int) int {
+	if delay <= 0 {
+		return -1
+	}
+	switch {
+	case delay < DelayThresholdExcellent:
+		return 0
+	case delay < DelayThresholdGood:
+		return 1
+	case delay < DelayThresholdFair:
+		return 2
+	case delay < DelayThresholdSlow:
+		return 3
+	default:
+		return 4
+	}
+}
+
+// DelayColor 返回指定主题下对应延迟的语义色：
+// delay < 0 返回 Danger（失败），delay == 0 返回 Muted（未测速），
+// delay > 0 按 5 档阶梯返回 t.Latency[0..4]。
+func (t Theme) DelayColor(delay int) lipgloss.Color {
+	if delay < 0 {
+		return t.Danger
+	}
+	tier := DelayTier(delay)
+	if tier < 0 {
+		return t.Muted
+	}
+	return t.Latency[tier]
+}
+
+// DelayColor 返回当前激活主题下的节点延迟颜色。
+func DelayColor(delay int) lipgloss.Color {
+	return Current().DelayColor(delay)
 }
 
 var current atomic.Pointer[Theme]

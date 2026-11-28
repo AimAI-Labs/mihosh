@@ -25,6 +25,16 @@ func TestBuiltinThemesComplete(t *testing.T) {
 			th.Orange == "" || th.Purple == "" || th.Border == "" || th.Active == "" {
 			t.Errorf("theme %q has empty or mismatched fields", name)
 		}
+		seenLatency := make(map[lipgloss.Color]bool, len(th.Latency))
+		for i, c := range th.Latency {
+			if c == "" {
+				t.Errorf("theme %q Latency[%d] is empty", name, i)
+			}
+			if seenLatency[c] {
+				t.Errorf("theme %q has duplicate Latency color %q", name, c)
+			}
+			seenLatency[c] = true
+		}
 	}
 }
 
@@ -167,5 +177,64 @@ func TestResolveMatchesLipglossProfilesAndHandlesInvalidColors(t *testing.T) {
 		if got := Resolve(raw); got != raw {
 			t.Fatalf("Resolve(%q) = %#v, want original input", raw, got)
 		}
+	}
+}
+
+func TestDelayTierAndDelayColor(t *testing.T) {
+	tierCases := []struct {
+		delay int
+		want  int
+	}{
+		{-10, -1},
+		{-1, -1},
+		{0, -1},
+		{1, 0},
+		{99, 0},
+		{100, 1},
+		{199, 1},
+		{200, 2},
+		{399, 2},
+		{400, 3},
+		{799, 3},
+		{800, 4},
+		{2000, 4},
+	}
+	for _, tc := range tierCases {
+		if got := DelayTier(tc.delay); got != tc.want {
+			t.Errorf("DelayTier(%d) = %d, want %d", tc.delay, got, tc.want)
+		}
+	}
+
+	for _, name := range []string{"tokyo-night", "light", "rose-pine", "colorblind-dark", "colorblind-light", "terminal"} {
+		th, ok := Get(name)
+		if !ok {
+			t.Fatalf("Get(%q) failed", name)
+		}
+		if got := th.DelayColor(-1); got != th.Danger {
+			t.Errorf("%s: DelayColor(-1) = %q, want Danger %q", name, got, th.Danger)
+		}
+		if got := th.DelayColor(0); got != th.Muted {
+			t.Errorf("%s: DelayColor(0) = %q, want Muted %q", name, got, th.Muted)
+		}
+		samples := []int{50, 150, 300, 600, 900}
+		for tier, d := range samples {
+			if got := th.DelayColor(d); got != th.Latency[tier] {
+				t.Errorf("%s: DelayColor(%d) = %q, want Latency[%d] %q", name, d, got, tier, th.Latency[tier])
+			}
+		}
+	}
+
+	termTheme, _ := Get("terminal")
+	for i, c := range termTheme.Latency {
+		if Resolve(c) != c {
+			t.Errorf("terminal Latency[%d] %q did not pass through Resolve unchanged", i, c)
+		}
+	}
+
+	defer SetTheme("tokyo-night")
+	SetTheme("catppuccin")
+	catTheme, _ := Get("catppuccin")
+	if got := DelayColor(250); got != catTheme.Latency[2] {
+		t.Errorf("package DelayColor(250) under catppuccin = %q, want %q", got, catTheme.Latency[2])
 	}
 }
