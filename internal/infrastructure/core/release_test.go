@@ -123,7 +123,7 @@ func TestReleaseListFallbackDoesNotTrustAcceleratorMetadata(t *testing.T) {
 	if err != nil || len(page.Releases) != 1 {
 		t.Fatalf("%+v %v", page, err)
 	}
-	if strings.Join(routes, ",") != "direct,proxy:localhost:8888,accelerator:gh-proxy.org" {
+	if strings.Join(routes, ",") != "proxy:localhost:8888,direct,accelerator:gh-proxy.org" {
 		t.Fatalf("fallback order: %v", routes)
 	}
 	r := page.Releases[0]
@@ -210,8 +210,8 @@ func TestListedReleaseDownloadsTheSelectedAssetWithoutActivation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if downloaded != input[1].Assets[0].URL || installed.Version != "v9.0.0" {
-		t.Fatal("download did not use the selected row")
+	if downloaded != "https://gh-proxy.org/"+input[1].Assets[0].URL || installed.Route != "accelerator:gh-proxy.org" || installed.Version != "v9.0.0" {
+		t.Fatalf("download did not use expected route or row: url=%s installed=%+v", downloaded, installed)
 	}
 	binary, _ := BinaryPath(root, "v9.0.0", "linux")
 	actual, err := os.ReadFile(binary)

@@ -21,9 +21,9 @@ const MaxAssetBytes int64 = 256 << 20
 
 // Accelerator describes a prefix gateway's supported resources.
 type Accelerator struct {
-	URL      string `mapstructure:"url" json:"url"`
-	Metadata bool   `mapstructure:"metadata" json:"metadata"`
-	Asset    bool   `mapstructure:"asset" json:"asset"`
+	URL      string `mapstructure:"url" yaml:"url" json:"url"`
+	Metadata bool   `mapstructure:"metadata" yaml:"metadata" json:"metadata"`
+	Asset    bool   `mapstructure:"asset" yaml:"asset" json:"asset"`
 }
 
 func DefaultAccelerators() []Accelerator {
@@ -115,14 +115,14 @@ func (f *Fetcher) routes(raw string, metadata bool) ([]Route, error) {
 	if err := validateSource(raw); err != nil {
 		return nil, err
 	}
-	routes := []Route{{Name: "direct"}}
+	var proxies []Route
 	seen := map[string]bool{}
 	addProxy := func(p *url.URL) {
 		if p == nil || seen[p.String()] {
 			return
 		}
 		seen[p.String()] = true
-		routes = append(routes, Route{Name: "proxy:" + p.Host, Proxy: p})
+		proxies = append(proxies, Route{Name: "proxy:" + p.Host, Proxy: p})
 	}
 	if f.Proxy != "" {
 		p, err := ParseDownloadProxy(f.Proxy)
@@ -146,8 +146,13 @@ func (f *Fetcher) routes(raw string, metadata bool) ([]Route, error) {
 			addProxy(p)
 		}
 	}
+	var accelerators []Route
 	for _, a := range f.Accelerators {
-		if metadata && !a.Metadata || !metadata && !a.Asset {
+		useMetadata, useAsset := a.Metadata, a.Asset
+		if !useMetadata && !useAsset {
+			useMetadata, useAsset = true, true
+		}
+		if metadata && !useMetadata || !metadata && !useAsset {
 			continue
 		}
 		u, err := url.Parse(a.URL)
@@ -159,7 +164,21 @@ func (f *Fetcher) routes(raw string, metadata bool) ([]Route, error) {
 			continue
 		}
 		seen[base] = true
-		routes = append(routes, Route{Name: "accelerator:" + u.Host, Gateway: base})
+		accelerators = append(accelerators, Route{Name: "accelerator:" + u.Host, Gateway: base})
+	}
+	direct := Route{Name: "direct"}
+	routes := make([]Route, 0, len(proxies)+len(accelerators)+1)
+	routes = append(routes, proxies...)
+	if metadata {
+		// Metadata digests are only trusted from official proxy/direct routes;
+		// keep direct ahead of accelerators so trusted digests are not bypassed.
+		routes = append(routes, direct)
+		routes = append(routes, accelerators...)
+	} else {
+		// Asset downloads verify an independently trusted SHA-256 digest;
+		// prefer available proxy, then accelerators, then direct fallback.
+		routes = append(routes, accelerators...)
+		routes = append(routes, direct)
 	}
 	return routes, nil
 }

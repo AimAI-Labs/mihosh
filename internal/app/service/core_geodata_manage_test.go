@@ -171,7 +171,7 @@ func TestGeoDataUpdateDownloadsVerifiedOfficialAssetAndRefreshesFileStatus(t *te
 			if err := json.NewEncoder(w).Encode(release); err != nil {
 				t.Error(err)
 			}
-		case r.Host == "github.com" && r.URL.Path == "/MetaCubeX/meta-rules-dat/releases/download/latest/country-lite.mmdb":
+		case r.Host == "gh-proxy.org" && r.URL.Path == "/"+assetURL:
 			if _, err := w.Write([]byte(body)); err != nil {
 				t.Error(err)
 			}
@@ -199,7 +199,7 @@ func TestGeoDataUpdateDownloadsVerifiedOfficialAssetAndRefreshesFileStatus(t *te
 	if err := svc.UpdateGeoData(ctx, "mmdb", func(p coreinfra.Progress) { progress = p }); err != nil {
 		t.Fatal(err)
 	}
-	if requests.Load() != 2 || progress.Downloaded != int64(len(body)) {
+	if requests.Load() != 2 || progress.Downloaded != int64(len(body)) || progress.Route != "accelerator:gh-proxy.org" {
 		t.Fatalf("requests=%d progress=%+v", requests.Load(), progress)
 	}
 	data, err := os.ReadFile(path)

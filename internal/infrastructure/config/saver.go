@@ -8,10 +8,49 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/fsutil"
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
 )
+
+type persistedCoreConfig struct {
+	Runtime                string              `yaml:"runtime"`
+	SystemProxy            bool                `yaml:"system_proxy"`
+	TUN                    bool                `yaml:"tun"`
+	DownloadTimeoutSeconds int                 `yaml:"download_timeout_seconds"`
+	ExternalController     string              `yaml:"external_controller"`
+	ExternalSecret         string              `yaml:"external_secret"`
+	ExternalMixedPort      int                 `yaml:"external_mixed_port"`
+	Mode                   string              `yaml:"mode"`
+	Version                string              `yaml:"version"`
+	PendingVersion         string              `yaml:"pending_version"`
+	PreviousVersion        string              `yaml:"previous_version"`
+	Proxy                  string              `yaml:"proxy"`
+	Accelerators           *[]core.Accelerator `yaml:"accelerators,omitempty"`
+}
+
+func persistedCoreConfigFrom(c CoreConfig) persistedCoreConfig {
+	out := persistedCoreConfig{
+		Runtime:                c.Runtime,
+		SystemProxy:            c.SystemProxy,
+		TUN:                    c.TUN,
+		DownloadTimeoutSeconds: c.DownloadTimeoutSeconds,
+		ExternalController:     c.ExternalController,
+		ExternalSecret:         c.ExternalSecret,
+		ExternalMixedPort:      c.ExternalMixedPort,
+		Mode:                   c.Mode,
+		Version:                c.Version,
+		PendingVersion:         c.PendingVersion,
+		PreviousVersion:        c.PreviousVersion,
+		Proxy:                  c.Proxy,
+	}
+	if c.Accelerators != nil {
+		list := append([]core.Accelerator{}, c.Accelerators...)
+		out.Accelerators = &list
+	}
+	return out
+}
 
 // Save 保存配置文件
 func Save(cfg *Config) error {
@@ -72,7 +111,7 @@ func writeConfigFile(cfg *Config, configDir, destination string) error {
 		writer.Set(subscriptionUsageKey, records)
 	}
 	writer.Set("active_sub", cfg.ActiveSub)
-	writer.Set("core", cfg.Core)
+	writer.Set("core", persistedCoreConfigFrom(cfg.Core))
 	if cfg.Sync != (SyncConfig{}) || writer.IsSet("sync") {
 		writer.Set("sync", cfg.Sync)
 	}

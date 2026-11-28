@@ -78,15 +78,42 @@ func TestDownloadUsesEarliestRetryWhenAllRoutesAreLimited(t *testing.T) {
 func TestDefaultAcceleratorRoutes(t *testing.T) {
 	f := NewFetcher()
 	f.envProxy = nil
+	routes, err := f.routes(testAssetURL, false)
+	wantAsset := []Route{{Name: "accelerator:gh-proxy.org", Gateway: "https://gh-proxy.org/"}, {Name: "direct"}}
+	if err != nil || !reflect.DeepEqual(routes, wantAsset) {
+		t.Fatalf("metadata=false routes=%v err=%v", routes, err)
+	}
+	routes, err = f.routes(testAssetURL, true)
+	wantMeta := []Route{{Name: "direct"}, {Name: "accelerator:gh-proxy.org", Gateway: "https://gh-proxy.org/"}}
+	if err != nil || !reflect.DeepEqual(routes, wantMeta) {
+		t.Fatalf("metadata=true routes=%v err=%v", routes, err)
+	}
+	f.Proxy = "http://localhost:8888"
+	proxyURL, _ := ParseDownloadProxy(f.Proxy)
+	routes, err = f.routes(testAssetURL, false)
+	wantProxyAsset := []Route{{Name: "proxy:localhost:8888", Proxy: proxyURL}, {Name: "accelerator:gh-proxy.org", Gateway: "https://gh-proxy.org/"}, {Name: "direct"}}
+	if err != nil || !reflect.DeepEqual(routes, wantProxyAsset) {
+		t.Fatalf("proxy metadata=false routes=%v err=%v", routes, err)
+	}
+	routes, err = f.routes(testAssetURL, true)
+	wantProxyMeta := []Route{{Name: "proxy:localhost:8888", Proxy: proxyURL}, {Name: "direct"}, {Name: "accelerator:gh-proxy.org", Gateway: "https://gh-proxy.org/"}}
+	if err != nil || !reflect.DeepEqual(routes, wantProxyMeta) {
+		t.Fatalf("proxy metadata=true routes=%v err=%v", routes, err)
+	}
+	f.Proxy = ""
+	f.Accelerators = []Accelerator{{URL: "https://mirror.example"}}
 	for _, metadata := range []bool{false, true} {
-		routes, err := f.routes(testAssetURL, metadata)
-		want := []Route{{Name: "direct"}, {Name: "accelerator:gh-proxy.org", Gateway: "https://gh-proxy.org/"}}
-		if err != nil || !reflect.DeepEqual(routes, want) {
-			t.Fatalf("metadata=%v routes=%v err=%v", metadata, routes, err)
+		routes, err = f.routes(testAssetURL, metadata)
+		if err != nil || len(routes) != 2 {
+			t.Fatalf("omitted capability flags metadata=%v routes=%v err=%v", metadata, routes, err)
 		}
 	}
+	f.Accelerators = []Accelerator{{URL: "http://unsafe.example"}}
+	if _, err := f.routes(testAssetURL, false); err == nil {
+		t.Fatal("invalid accelerator URL with omitted flags was accepted")
+	}
 	f.Accelerators = []Accelerator{}
-	routes, err := f.routes(testAssetURL, false)
+	routes, err = f.routes(testAssetURL, false)
 	if err != nil || len(routes) != 1 || routes[0].Name != "direct" {
 		t.Fatalf("disabled accelerators: routes=%v err=%v", routes, err)
 	}
@@ -136,7 +163,7 @@ func TestRoutesAndResponseValidation(t *testing.T) {
 	if err != nil || route.Trusted() {
 		t.Fatalf("route=%+v err=%v", route, err)
 	}
-	want := []string{"direct", "direct", "proxy:localhost:8888", "accelerator:gh-proxy.org"}
+	want := []string{"proxy:localhost:8888", "direct", "direct", "accelerator:gh-proxy.org"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v", got)
 	}
@@ -150,25 +177,35 @@ func TestDirectSuccessSkipsProxyAndGateway(t *testing.T) {
 		}
 		return 200, "{}", nil
 	})
-	f.Proxy = "http://localhost:8888"
-	_, _, err := f.Metadata(context.Background(), releaseAPI+"latest", func([]byte) error { return nil })
-	if err != nil || calls != 1 {
-		t.Fatalf("calls=%d err=%v", calls, err)
+	_, route, err := f.Metadata(context.Background(), releaseAPI+"latest", func([]byte) error { return nil })
+	if err != nil || calls != 1 || route.Name != "direct" || !route.Trusted() {
+		t.Fatalf("calls=%d route=%v err=%v", calls, route, err)
 	}
 }
 func TestProxySuccessSkipsGateway(t *testing.T) {
 	calls := 0
 	f := testFetcher(t, func(route Route, _ *http.Request) (int, string, error) {
 		calls++
-		if route.Name == "direct" {
+		return 200, "{}", nil
+	})
+	f.Proxy = "http://localhost:8888"
+	_, route, err := f.Metadata(context.Background(), releaseAPI+"latest", func([]byte) error { return nil })
+	if err != nil || calls != 1 || route.Name != "proxy:localhost:8888" || !route.Trusted() {
+		t.Fatalf("calls=%d route=%v err=%v", calls, route, err)
+	}
+
+	calls = 0
+	f = testFetcher(t, func(route Route, _ *http.Request) (int, string, error) {
+		calls++
+		if route.Proxy != nil {
 			return 502, "", nil
 		}
 		return 200, "{}", nil
 	})
 	f.Proxy = "http://localhost:8888"
-	_, route, err := f.Metadata(context.Background(), releaseAPI+"latest", func([]byte) error { return nil })
-	if err != nil || calls != 3 || !route.Trusted() {
-		t.Fatalf("calls=%d route=%v err=%v", calls, route, err)
+	_, route, err = f.Metadata(context.Background(), releaseAPI+"latest", func([]byte) error { return nil })
+	if err != nil || calls != 3 || route.Name != "direct" || !route.Trusted() {
+		t.Fatalf("proxy fallback calls=%d route=%v err=%v", calls, route, err)
 	}
 }
 func TestDownloadRestartsAndVerifiesBeforeCommit(t *testing.T) {
@@ -181,25 +218,80 @@ func TestDownloadRestartsAndVerifiesBeforeCommit(t *testing.T) {
 	var got []string
 	f := testFetcher(t, func(route Route, _ *http.Request) (int, string, error) {
 		got = append(got, route.Name)
-		if route.Name == "direct" {
+		if route.Gateway != "" {
 			return 200, "corrupt", nil
 		}
 		return 200, body, nil
 	})
 	route, err := f.Download(context.Background(), testAssetURL, destination, hex.EncodeToString(digest[:]))
-	if err != nil || route.Gateway == "" {
+	if err != nil || route.Name != "direct" {
 		t.Fatalf("%v %v", route, err)
 	}
 	data, _ := os.ReadFile(destination)
 	if string(data) != body {
 		t.Fatalf("got %q", data)
 	}
-	if len(got) != 2 {
+	if !reflect.DeepEqual(got, []string{"accelerator:gh-proxy.org", "direct"}) {
 		t.Fatalf("routes %v", got)
 	}
 	if _, err := os.Stat(destination + ".part"); !os.IsNotExist(err) {
 		t.Fatal("part left behind")
 	}
+}
+func TestAssetDownloadPrefersProxyThenAcceleratorThenDirect(t *testing.T) {
+	body := "verified accelerated asset"
+	sum := sha256.Sum256([]byte(body))
+	digest := hex.EncodeToString(sum[:])
+
+	t.Run("no proxy uses configured accelerator before direct", func(t *testing.T) {
+		var got []string
+		f := testFetcher(t, func(route Route, req *http.Request) (int, string, error) {
+			got = append(got, route.Name)
+			if !strings.HasPrefix(req.URL.String(), "https://mirror.example/"+testAssetURL) {
+				t.Fatalf("unexpected URL: %s", req.URL)
+			}
+			return 200, body, nil
+		})
+		f.Accelerators = []Accelerator{{URL: "https://mirror.example", Metadata: true, Asset: true}}
+		route, err := f.Download(context.Background(), testAssetURL, filepath.Join(t.TempDir(), "asset.gz"), digest)
+		if err != nil || route.Name != "accelerator:mirror.example" || !reflect.DeepEqual(got, []string{"accelerator:mirror.example"}) {
+			t.Fatalf("got=%v route=%+v err=%v", got, route, err)
+		}
+	})
+
+	t.Run("proxy failure falls back to accelerator before direct", func(t *testing.T) {
+		var got []string
+		f := testFetcher(t, func(route Route, _ *http.Request) (int, string, error) {
+			got = append(got, route.Name)
+			if route.Proxy != nil {
+				return 502, "", nil
+			}
+			return 200, body, nil
+		})
+		f.Proxy = "http://localhost:8888"
+		f.Accelerators = []Accelerator{{URL: "https://mirror.example", Metadata: true, Asset: true}}
+		route, err := f.Download(context.Background(), testAssetURL, filepath.Join(t.TempDir(), "asset.gz"), digest)
+		if err != nil || route.Name != "accelerator:mirror.example" || !reflect.DeepEqual(got, []string{"proxy:localhost:8888", "proxy:localhost:8888", "accelerator:mirror.example"}) {
+			t.Fatalf("got=%v route=%+v err=%v", got, route, err)
+		}
+	})
+
+	t.Run("proxy and accelerator failures fall back to direct", func(t *testing.T) {
+		var got []string
+		f := testFetcher(t, func(route Route, _ *http.Request) (int, string, error) {
+			got = append(got, route.Name)
+			if route.Name != "direct" {
+				return 502, "", nil
+			}
+			return 200, body, nil
+		})
+		f.Proxy = "http://localhost:8888"
+		f.Accelerators = []Accelerator{{URL: "https://mirror.example", Metadata: true, Asset: true}}
+		route, err := f.Download(context.Background(), testAssetURL, filepath.Join(t.TempDir(), "asset.gz"), digest)
+		if err != nil || route.Name != "direct" || !reflect.DeepEqual(got, []string{"proxy:localhost:8888", "proxy:localhost:8888", "accelerator:mirror.example", "accelerator:mirror.example", "direct"}) {
+			t.Fatalf("got=%v route=%+v err=%v", got, route, err)
+		}
+	})
 }
 func TestDownloadFailurePreservesPreviousFile(t *testing.T) {
 	destination := filepath.Join(t.TempDir(), "asset.gz")
@@ -298,8 +390,12 @@ func TestAcceleratorCapabilityAndProxyDeduplication(t *testing.T) {
 	f.envProxy = func(*http.Request) (*url.URL, error) { return url.Parse(f.Proxy) }
 	f.Accelerators = []Accelerator{{"https://asset.example/", false, true}, {"https://api.example/", true, false}, {"https://api.example", true, false}}
 	routes, err := f.routes(releaseAPI+"latest", true)
-	if err != nil || len(routes) != 3 || routes[2].Name != "accelerator:api.example" {
-		t.Fatalf("%v %v", routes, err)
+	if err != nil || len(routes) != 3 || routes[0].Name != "proxy:localhost:8888" || routes[1].Name != "direct" || routes[2].Name != "accelerator:api.example" {
+		t.Fatalf("metadata routes=%v err=%v", routes, err)
+	}
+	routes, err = f.routes(testAssetURL, false)
+	if err != nil || len(routes) != 3 || routes[0].Name != "proxy:localhost:8888" || routes[1].Name != "accelerator:asset.example" || routes[2].Name != "direct" {
+		t.Fatalf("asset routes=%v err=%v", routes, err)
 	}
 }
 

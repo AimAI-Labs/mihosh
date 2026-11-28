@@ -157,7 +157,7 @@ Regular `go test ./...` never mutates real system services or desktop proxies. `
 
 ## Download fallback and verification
 
-Release queries and asset downloads independently try **official direct access → available HTTP(S) proxies → GitHub accelerators**. The proxy stage is skipped when none is available. Direct and accelerator requests explicitly bypass environment proxies. The proxy stage considers configured, applicable environment and node-capable managed proxies in that order; environment proxies honor `NO_PROXY`.
+Asset downloads try **available HTTP(S) proxies → GitHub accelerators → official direct access**; release metadata queries try **available HTTP(S) proxies → official direct access → GitHub accelerators** so official digests remain independently trusted. The proxy stage is skipped when none is available. Direct and accelerator requests explicitly bypass environment proxies. The proxy stage considers configured, applicable environment and node-capable managed proxies in that order; environment proxies honor `NO_PROXY`.
 
 Built-in endpoints are `https://gh-proxy.org/` and its same-service compatibility endpoint `https://gh-proxy.com/`. Use `e` in Core → Downloads to reorder or add endpoints, or leave the list empty to disable them. Advanced capability settings are available in application configuration:
 
