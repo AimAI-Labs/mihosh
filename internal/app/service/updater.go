@@ -28,9 +28,12 @@ import (
 )
 
 const (
-	githubAPIURL  = "https://api.github.com/repos/AimAI-Labs/mihosh/releases/latest"
-	releaseBase   = "https://github.com/AimAI-Labs/mihosh/releases/"
-	maxUpdateSize = 128 << 20
+	githubAPIURL      = "https://api.github.com/repos/AimAI-Labs/mihosh/releases/latest"
+	releaseBase       = "https://github.com/AimAI-Labs/mihosh/releases/"
+	maxUpdateSize     = 128 << 20
+	updateCheckTTL    = 24 * time.Hour
+	updateErrorTTL    = 5 * time.Minute
+	maxUpdateMetadata = 4 << 20
 )
 
 // githubRelease represents the JSON structure of a GitHub release.
@@ -50,33 +53,97 @@ type githubRelease struct {
 func CheckUpdate(ctx context.Context, currentVersion string) (*model.UpdateInfo, error) {
 	client := configuredUpdateHTTPClient(10 * time.Second)
 	defer client.CloseIdleConnections()
-	return checkUpdate(ctx, client, githubAPIURL, currentVersion)
+	cachePath := ""
+	if root, err := config.GetConfigDir(); err == nil {
+		cachePath = filepath.Join(root, "runtime", "mihosh-update.json")
+	}
+	return checkUpdate(ctx, client, githubAPIURL, currentVersion, cachePath, time.Now())
 }
 
-func checkUpdate(ctx context.Context, client updateRequestClient, endpoint, currentVersion string) (*model.UpdateInfo, error) {
+type updateCheckCache struct {
+	CheckedAt time.Time      `json:"checked_at"`
+	Release   *githubRelease `json:"release,omitempty"`
+	ETag      string         `json:"etag,omitempty"`
+	Failed    bool           `json:"failed,omitempty"`
+}
+
+func checkUpdate(ctx context.Context, client updateRequestClient, endpoint, currentVersion, cachePath string, now time.Time) (*model.UpdateInfo, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var cache updateCheckCache
+	if cachePath != "" {
+		if file, err := os.Open(cachePath); err == nil {
+			if err := json.NewDecoder(io.LimitReader(file, maxUpdateMetadata)).Decode(&cache); err != nil {
+				cache = updateCheckCache{}
+			}
+			_ = file.Close()
+		}
+	}
+	age := now.Sub(cache.CheckedAt)
+	if age >= 0 {
+		if cache.Failed && age < updateErrorTTL {
+			return nil, nil
+		}
+		if !cache.Failed && cache.Release != nil && age < updateCheckTTL {
+			return cachedUpdateInfo(*cache.Release, currentVersion), nil
+		}
+	}
+
+	etag := ""
+	if cache.Release != nil {
+		etag = cache.ETag
+	}
+	release, etag, err := fetchUpdateRelease(ctx, client, endpoint, etag)
+	cache.CheckedAt = now
+	cache.Failed = err != nil || release == nil && cache.Release == nil
+	if release != nil {
+		cache.Release, cache.ETag = release, etag
+	}
+	if cachePath != "" && ctx.Err() == nil {
+		if data, encodeErr := json.Marshal(cache); encodeErr == nil {
+			_ = fsutil.WriteFileAtomic(cachePath, data, fsutil.WriteOptions{Perm: 0600, DirPerm: 0700, EnsureDir: true})
+		}
+	}
+	if err != nil || cache.Release == nil {
+		return nil, err
+	}
+	return cachedUpdateInfo(*cache.Release, currentVersion), nil
+}
+
+func fetchUpdateRelease(ctx context.Context, client updateRequestClient, endpoint, etag string) (*githubRelease, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil, fmt.Errorf("create request failed: %w", err)
+		return nil, "", fmt.Errorf("create request failed: %w", err)
+	}
+	if etag != "" && !strings.ContainsAny(etag, "\r\n") {
+		req.Header.Set("If-None-Match", etag)
 	}
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", safeUpdateRequestError(err))
+		return nil, "", fmt.Errorf("request failed: %w", safeUpdateRequestError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	if resp.StatusCode == http.StatusNotModified && req.Header.Get("If-None-Match") != "" {
+		return nil, "", nil
+	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
+		return nil, "", fmt.Errorf("unexpected status code: %d", resp.StatusCode)
 	}
 
 	var release githubRelease
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&release); err != nil {
-		return nil, fmt.Errorf("decode json failed: %w", err)
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxUpdateMetadata)).Decode(&release); err != nil {
+		return nil, "", fmt.Errorf("decode json failed: %w", err)
 	}
+	return &release, resp.Header.Get("ETag"), nil
+}
 
+func cachedUpdateInfo(release githubRelease, currentVersion string) *model.UpdateInfo {
 	latest := "v" + strings.TrimPrefix(release.TagName, "v")
 	if release.Draft || release.Prerelease || !semver.IsValid(latest) || semver.Prerelease(latest) != "" {
-		return nil, nil
+		return nil
 	}
 
 	// 正式构建（通过 -ldflags 注入了 semver 版本号）才做版本比对；
@@ -86,12 +153,12 @@ func checkUpdate(ctx context.Context, client updateRequestClient, endpoint, curr
 		current := "v" + strings.TrimPrefix(currentVersion, "v")
 		// 仅当远程版本严格大于本地版本时才提示更新
 		if !semver.IsValid(current) || semver.Compare(current, latest) >= 0 {
-			return nil, nil
+			return nil
 		}
 	}
 
 	executable, _ := os.Executable()
-	return release.updateInfo(currentVersion, runtime.GOOS, runtime.GOARCH, executable), nil
+	return release.updateInfo(currentVersion, runtime.GOOS, runtime.GOARCH, executable)
 }
 
 func (r githubRelease) updateInfo(currentVersion, goos, goarch, executable string) *model.UpdateInfo {

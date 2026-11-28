@@ -19,7 +19,47 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
+	"github.com/stretchr/testify/require"
 )
+
+func TestUpdateCheckCacheRevalidatesAndBacksOffAfterFailure(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch requests.Add(1) {
+		case 1:
+			w.Header().Set("ETag", "\"fixture\"")
+			_, _ = w.Write([]byte("{\"tag_name\":\"v2.0.0\"}"))
+		case 2:
+			if received := r.Header.Get("If-None-Match"); received != "\"fixture\"" {
+				t.Errorf("expected conditional request, got %q", received)
+			}
+			w.WriteHeader(http.StatusNotModified)
+		default:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer server.Close()
+	cache := filepath.Join(t.TempDir(), "runtime", "mihosh-update.json")
+	now := time.Now()
+	check := func(at time.Time, version string) (*model.UpdateInfo, error) {
+		return checkUpdate(t.Context(), server.Client(), server.URL, version, cache, at)
+	}
+	info, err := check(now, "v1.0.0")
+	require.NoError(t, err)
+	require.Equal(t, "v2.0.0", info.Version)
+	info, err = check(now.Add(time.Hour), "v2.0.0")
+	require.NoError(t, err)
+	require.Nil(t, info)
+	require.EqualValues(t, 1, requests.Load())
+	info, err = check(now.Add(updateCheckTTL), "v1.0.0")
+	require.NoError(t, err)
+	require.Equal(t, "v2.0.0", info.Version)
+	_, err = check(now.Add(2*updateCheckTTL), "v1.0.0")
+	require.Error(t, err)
+	_, err = check(now.Add(2*updateCheckTTL+time.Minute), "v1.0.0")
+	require.NoError(t, err)
+	require.EqualValues(t, 3, requests.Load())
+}
 
 func TestUpdateSelectsExactVerifiedReleaseAsset(t *testing.T) {
 	digest := strings.Repeat("a", 64)
@@ -86,7 +126,7 @@ func TestCheckUpdateOnlyOffersStableReleases(t *testing.T) {
 				_, _ = fmt.Fprintf(w, `{"tag_name":%q,"draft":%t,"prerelease":%t}`, tc.latest, tc.draft, tc.prerelease)
 			}))
 			defer server.Close()
-			info, err := checkUpdate(context.Background(), server.Client(), server.URL, tc.current)
+			info, err := checkUpdate(context.Background(), server.Client(), server.URL, tc.current, "", time.Now())
 			if err != nil || (info != nil) != tc.want {
 				t.Fatalf("checkUpdate() = %+v, %v, want update: %t", info, err, tc.want)
 			}
