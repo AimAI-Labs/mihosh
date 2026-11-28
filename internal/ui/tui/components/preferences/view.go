@@ -141,7 +141,7 @@ func GetSettingValue(state PageState, key string) string {
 }
 
 // buildSettingsLayoutBase 抽取基础布局的渲染逻辑，供高度计算和最终渲染复用
-func buildSettingsLayoutBase(state PageState, width int) (parts []string, descRow string, versionText string) {
+func buildSettingsLayoutBase(state PageState, width int) (parts []string, descRow string) {
 	// Tab Bar
 	title := "settings.tab.mihosh"
 	if state.ActiveTab == 1 {
@@ -179,15 +179,6 @@ func buildSettingsLayoutBase(state PageState, width int) (parts []string, descRo
 	// 渲染选中项描述（信息行右侧，配置框右下方提示）已按需求取消
 	var descPart string
 
-	// 渲染版本信息（左下角，状态栏上方）
-	mihomoVer := state.MihomoVersion
-	if mihomoVer == "" {
-		mihomoVer = "..."
-	}
-	mihoshLink := utils.CreateHyperlink("https://github.com/AimAI-Labs/mihosh", "Mihosh "+model.Version)
-	mihomoLink := utils.CreateHyperlink("https://github.com/MetaCubeX/mihomo", "Mihomo "+mihomoVer)
-	versionText = fmt.Sprintf("%s | Built: %s | %s", mihoshLink, model.Date, mihomoLink)
-
 	// 描述行：左侧警告（如果有），右侧描述，与配置框同宽
 	rowWidth := max(1, width-2)
 	var warningPart string
@@ -210,12 +201,12 @@ func buildSettingsLayoutBase(state PageState, width int) (parts []string, descRo
 
 	parts = []string{tabBar, "", settingsPanel}
 
-	return parts, descRow, versionText
+	return parts, descRow
 }
 
 // CalculateViewportHeight 计算系统状态面板的剩余高度
 func CalculateViewportHeight(state PageState, width, height int) int {
-	parts, descRow, _ := buildSettingsLayoutBase(state, width)
+	parts, descRow := buildSettingsLayoutBase(state, width)
 	usedHeight := lipgloss.Height(lipgloss.JoinVertical(lipgloss.Left, append(parts, descRow)...))
 	return height - usedHeight - 7
 }
@@ -230,7 +221,7 @@ func RenderEmbedded(state PageState, width int) string {
 }
 
 func renderSettingsPage(state PageState, width, height int, standalone bool) string {
-	parts, descRow, versionText := buildSettingsLayoutBase(state, width)
+	parts, descRow := buildSettingsLayoutBase(state, width)
 	if !standalone {
 		parts = parts[2:] // Core already supplies the section header.
 	}
@@ -244,7 +235,7 @@ func renderSettingsPage(state PageState, width, height int, standalone bool) str
 		parts = append(parts, statusView)
 	}
 
-	if standalone || strings.TrimSpace(ansi.Strip(descRow)) != "" {
+	if (standalone && state.ActiveTab == 1) || strings.TrimSpace(ansi.Strip(descRow)) != "" {
 		parts = append(parts, descRow)
 	}
 	mainContent := lipgloss.JoinVertical(lipgloss.Left, parts...)
@@ -254,21 +245,10 @@ func renderSettingsPage(state PageState, width, height int, standalone bool) str
 		if state.ActiveTab == 0 {
 			space := height - lipgloss.Height(mainContent) - 1
 			if space >= 2 && width >= len("mihosh") {
-				logo := mihoshLogo
-				if lipgloss.Width(logo) > width || lipgloss.Height(logo) >= space {
-					logo = "mihosh"
-				}
-				styled := lipgloss.NewStyle().Bold(true).Foreground(theme.Resolve(theme.Current().Primary)).Render(logo)
-				padding := max(1, (space-lipgloss.Height(logo))/2)
-				mainContent += "\n" + strings.Repeat("\n", padding) + lipgloss.PlaceHorizontal(width, lipgloss.Center, styled)
+				mainContent += "\n" + renderMihoshBranding(state.MihomoVersion, width, space)
 			}
 		}
 		mainContent = lipgloss.PlaceVertical(height, lipgloss.Top, mainContent)
-	}
-
-	// 将版本信息叠加在左下角（状态栏上方）
-	if standalone {
-		mainContent = overlayVersionAtBottomLeft(mainContent, versionText, width, height)
 	}
 
 	if standalone {
@@ -290,32 +270,33 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 	})
 }
 
-// overlayVersionAtBottomLeft 将版本信息叠加在页面左下角（状态栏上方一行）。
-func overlayVersionAtBottomLeft(page, versionText string, width, height int) string {
-	if versionText == "" {
-		return page
+func renderMihoshBranding(mihomoVersion string, width, height int) string {
+	const versionRows = 3
+	logo := mihoshLogo
+	if lipgloss.Width(logo) > width || lipgloss.Height(logo)+versionRows > height {
+		logo = "mihosh"
 	}
+	indent := (width - lipgloss.Width(logo)) / 2
+	content := lipgloss.NewStyle().Bold(true).Foreground(theme.Resolve(theme.Current().Primary)).Render(logo)
 
-	lines := strings.Split(page, "\n")
-	targetLine := height - 1 // 状态栏占最后一行，版本信息位于其上方一行
-	if targetLine < 0 || targetLine >= len(lines) {
-		return page
+	if height >= lipgloss.Height(logo)+versionRows {
+		if mihomoVersion == "" {
+			mihomoVersion = "..."
+		}
+		availableWidth := width - indent
+		mihosh := common.TruncateDisplay("Mihosh "+model.Version, availableWidth)
+		built := common.TruncateDisplay("Built: "+model.Date, availableWidth)
+		mihomo := common.TruncateDisplay("Mihomo "+mihomoVersion, availableWidth)
+		style := lipgloss.NewStyle().Foreground(common.TokyoMuted())
+		content = strings.Join([]string{
+			content,
+			style.Render(utils.CreateHyperlink("https://github.com/AimAI-Labs/mihosh", mihosh)),
+			style.Render(built),
+			style.Render(utils.CreateHyperlink("https://github.com/MetaCubeX/mihomo", mihomo)),
+		}, "\n")
 	}
-
-	versionLine := lipgloss.NewStyle().
-		Foreground(common.TokyoMuted()).
-		Render(versionText)
-	// 宽度限制：保留原始行其余内容（叠加后可能被版本文字覆盖前缀，这里采用左对齐替换整行更安全）
-	maxWidth := width - 2
-	if maxWidth < 1 {
-		maxWidth = 1
-	}
-	versionLine = common.TruncateDisplay(versionLine, maxWidth)
-
-	// 用版本行替换目标行（左对齐，右侧保留空白），保证不影响右下角帮助浮层位置
-	lines[targetLine] = versionLine + strings.Repeat(" ", max(0, width-lipgloss.Width(versionLine)-1))
-
-	return strings.Join(lines, "\n")
+	padding := (height - lipgloss.Height(content)) / 2
+	return strings.Repeat("\n", padding) + lipgloss.NewStyle().PaddingLeft(indent).Render(content)
 }
 
 // ============================================================

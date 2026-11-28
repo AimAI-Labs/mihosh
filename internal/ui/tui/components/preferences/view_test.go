@@ -1,11 +1,15 @@
 package preferences
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRenderSettingsPagePreservesLayout(t *testing.T) {
@@ -38,18 +42,41 @@ func TestRenderSettingsPagePreservesLayout(t *testing.T) {
 }
 
 func TestSettingsLogoUsesAvailableSpace(t *testing.T) {
-	state := PageState{Config: &config.Config{}}
-	full := stripANSISettings(RenderSettingsPage(state, 80, 32))
-	if !strings.Contains(full, strings.Split(mihoshLogo, "\n")[4]) {
-		t.Fatal("settings did not show the ASCII logo in the available space")
+	const mihomoVersion = "v1.19.34-测试版本"
+	state := PageState{Config: &config.Config{}, MihomoVersion: mihomoVersion}
+	asciiLastLine := mihoshLogo[strings.LastIndexByte(mihoshLogo, '\n')+1:]
+	for _, tc := range []struct {
+		name          string
+		width, height int
+		logoLastLine  string
+	}{
+		{"wide", 80, 32, asciiLastLine},
+		{"narrow", 36, 32, "mihosh"},
+		{"short", 80, 18, "mihosh"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			view := RenderSettingsPage(state, tc.width, tc.height)
+			lines := strings.Split(ansi.Strip(view), "\n")
+			require.Len(t, lines, tc.height)
+			require.Empty(t, strings.TrimSpace(lines[tc.height-1]), "footer must stay clear")
+
+			indent := strings.Repeat(" ", (tc.width-ansi.StringWidth(tc.logoLastLine))/2)
+			logoEnd := slices.IndexFunc(lines, func(line string) bool {
+				return strings.TrimRight(line, " ") == indent+tc.logoLastLine
+			})
+			require.NotEqual(t, -1, logoEnd, "logo must be centered")
+			require.Less(t, logoEnd+3, tc.height-1, "version rows must fit above the footer")
+			require.Equal(t, indent+"Mihosh "+model.Version, strings.TrimRight(lines[logoEnd+1], " "))
+			require.Equal(t, indent+"Built: "+model.Date, strings.TrimRight(lines[logoEnd+2], " "))
+			mihomoText := ansi.Truncate("Mihomo "+mihomoVersion, tc.width-len(indent), "~")
+			require.Equal(t, indent+mihomoText, strings.TrimRight(lines[logoEnd+3], " "))
+			require.Contains(t, view, "\x1b]8;;https://github.com/AimAI-Labs/mihosh\x1b\\")
+			require.Contains(t, view, "\x1b]8;;https://github.com/MetaCubeX/mihomo\x1b\\")
+		})
 	}
-	narrow := stripANSISettings(RenderSettingsPage(state, 36, 32))
-	if !strings.Contains(narrow, "\n               mihosh") {
-		t.Fatal("narrow settings did not center the short logo")
-	}
-	if strings.Contains(RenderEmbedded(state, 80), strings.Split(mihoshLogo, "\n")[4]) {
-		t.Fatal("the logo appeared in embedded preferences")
-	}
+	embedded := ansi.Strip(RenderEmbedded(state, 80))
+	require.NotContains(t, embedded, asciiLastLine)
+	require.NotContains(t, embedded, "Mihomo "+mihomoVersion)
 }
 
 func stripANSISettings(s string) string {
