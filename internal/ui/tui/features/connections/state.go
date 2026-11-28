@@ -72,9 +72,11 @@ type State struct {
 	connGen   uint64
 	topNCache *topNCache
 
-	client    *service.Client
-	timeout   int
-	chartData *model.ChartData
+	client         *service.Client
+	timeout        int
+	chartData      *model.ChartData
+	chartStyle     components.TrafficChartStyle
+	chartTimeRange components.TrafficTimeRange
 
 	siteBatch        service.TestBatch
 	siteTestIndices  []int
@@ -90,17 +92,35 @@ type State struct {
 func NewState(proxyAddr string, siteTests []model.SiteTest, client *service.Client, timeout int, chartData *model.ChartData) State {
 	fl := common.NewFilterList()
 	return State{
-		closedConns: make([]model.Connection, common.ClosedConnCap),
-		closedTimes: make([]time.Time, common.ClosedConnCap),
-		sortDesc:    true,
-		proxyAddr:   proxyAddr,
-		siteTests:   siteTests,
-		filterList:  fl,
-		topNCache:   &topNCache{},
-		client:      client,
-		timeout:     timeout,
-		chartData:   chartData,
+		closedConns:    make([]model.Connection, common.ClosedConnCap),
+		closedTimes:    make([]time.Time, common.ClosedConnCap),
+		sortDesc:       true,
+		proxyAddr:      proxyAddr,
+		siteTests:      siteTests,
+		filterList:     fl,
+		topNCache:      &topNCache{},
+		client:         client,
+		timeout:        timeout,
+		chartData:      chartData,
+		chartStyle:     components.ChartStyleSmooth,
+		chartTimeRange: components.ChartRange1m,
 	}
+}
+
+// ChartStyle 返回当前流量监控图表样式
+func (s State) ChartStyle() components.TrafficChartStyle {
+	return components.NormalizeChartOptions(components.ChartRenderOptions{
+		Style:     s.chartStyle,
+		TimeRange: s.chartTimeRange,
+	}).Style
+}
+
+// ChartTimeRange 返回当前流量监控图表时间窗口
+func (s State) ChartTimeRange() components.TrafficTimeRange {
+	return components.NormalizeChartOptions(components.ChartRenderOptions{
+		Style:     s.chartStyle,
+		TimeRange: s.chartTimeRange,
+	}).TimeRange
 }
 
 func (s *State) ensureClosedRing() {
@@ -258,6 +278,8 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		DetailRightScroll:    s.connDetailRightPanel.ScrollTop,
 		DetailFocusPanel:     s.connDetailFocusPanel,
 		ChartData:            chartData,
+		ChartStyle:           s.ChartStyle(),
+		ChartTimeRange:       s.ChartTimeRange(),
 		ViewMode:             s.connViewMode,
 		ClosedConnections:    s.visibleClosedConnections(),
 		SiteTests:            s.siteTests,
@@ -289,6 +311,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			next := NewState(msg.ProxyURL, model.DefaultSiteTests(), s.client, s.timeout, s.chartData)
 			next.unlock.width = s.unlock.width
 			next.currentIPFetcher = s.currentIPFetcher
+			next.chartStyle = s.chartStyle
+			next.chartTimeRange = s.chartTimeRange
 			return next, nil
 		}
 		if msg.Invalidate || msg.ProxyURL != s.proxyAddr {
@@ -393,9 +417,13 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return s, nil
 		}
 
-		// 流量监控 tab：响应站点测速、选择和 IP 隐显/弹窗切换
+		// 流量监控 tab：响应站点测速、图表切换、选择和 IP 隐显/弹窗切换
 		if s.connViewMode == ConnViewTraffic {
 			switch {
+			case msg.String() == "v":
+				s.chartStyle = (s.ChartStyle() + 1) % components.ChartStyleCount
+			case msg.String() == "t":
+				s.chartTimeRange = components.NextTrafficTimeRange(s.ChartTimeRange())
 			case msg.String() == "i":
 				s = s.ToggleCurrentIPMask()
 			case msg.String() == "I":

@@ -94,6 +94,23 @@ func (s State) HandleMouseLeft(
 		}
 		return s, nil
 
+	case MouseTargetChartStyle:
+		if hit.Index >= 0 && hit.Index < int(components.ChartStyleCount) {
+			s.chartStyle = components.TrafficChartStyle(hit.Index)
+		} else {
+			s.chartStyle = (s.ChartStyle() + 1) % components.ChartStyleCount
+		}
+		return s, nil
+
+	case MouseTargetChartTimeRange:
+		switch components.TrafficTimeRange(hit.Index) {
+		case components.ChartRange1m, components.ChartRange5m, components.ChartRange10m:
+			s.chartTimeRange = components.TrafficTimeRange(hit.Index)
+		default:
+			s.chartTimeRange = components.NextTrafficTimeRange(s.ChartTimeRange())
+		}
+		return s, nil
+
 	case MouseTargetViewTraffic:
 		s.setConnViewMode(ConnViewTraffic)
 		return s.EnsureCurrentIP()

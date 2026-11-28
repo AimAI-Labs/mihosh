@@ -3,6 +3,13 @@ package components
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRenderSpeedChartOnlyShowsMaxYAxisLabel(t *testing.T) {
@@ -48,4 +55,131 @@ func findChartCenterLine(t *testing.T, chart string) string {
 	}
 	t.Fatalf("expected chart to contain a center axis, got \n%s", chart)
 	return ""
+}
+
+func containsBrailleRune(s string) bool {
+	for _, r := range s {
+		if r >= 0x2800 && r <= 0x28FF {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRenderTrafficLineChartSmoothAndLinear(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("zh-CN")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+
+	base := time.Date(2026, 11, 28, 14, 30, 0, 0, time.UTC)
+	up := make([]int64, 30)
+	down := make([]int64, 30)
+	ts := make([]time.Time, 30)
+	for i := 0; i < 30; i++ {
+		up[i] = int64((i%10 + 1) * 100 * 1024)
+		down[i] = int64((i%15 + 2) * 200 * 1024)
+		ts[i] = base.Add(time.Duration(i*2) * time.Second)
+	}
+
+	smooth := ansi.Strip(RenderTrafficLineChart(up, down, ts, FormatSpeed, 80, 9, ChartRenderOptions{
+		Style:     ChartStyleSmooth,
+		TimeRange: ChartRange1m,
+	}))
+	linear := ansi.Strip(RenderTrafficLineChart(up, down, ts, FormatSpeed, 80, 9, ChartRenderOptions{
+		Style:     ChartStyleLinear,
+		TimeRange: ChartRange1m,
+	}))
+
+	require.True(t, containsBrailleRune(smooth), "expected Braille runes in smooth chart")
+	require.True(t, containsBrailleRune(linear), "expected Braille runes in linear chart")
+	require.NotEqual(t, smooth, linear, "smooth and linear charts should render differently")
+
+	// Legends, live speeds, peak, 3 Y-axis ticks (top, mid, 0 B/s), and MM:SS time axis
+	for _, view := range []string{smooth, linear} {
+		require.Contains(t, view, i18n.T("conns.chart_legend_up"))
+		require.Contains(t, view, i18n.T("conns.chart_legend_down"))
+		require.Contains(t, view, "0 B/s")
+		require.Contains(t, view, "30:00")
+		require.Contains(t, view, "30:58")
+		require.GreaterOrEqual(t, strings.Count(view, "┤"), 2, "expected top and mid Y-axis ticks")
+	}
+
+	// 5m / 10m range with >2m span uses HH:MM labels
+	tsLong := []time.Time{base, base.Add(5 * time.Minute)}
+	longView := ansi.Strip(RenderTrafficLineChart([]int64{1024, 2048}, []int64{4096, 8192}, tsLong, FormatSpeed, 80, 9, ChartRenderOptions{
+		Style:     ChartStyleSmooth,
+		TimeRange: ChartRange5m,
+	}))
+	require.Contains(t, longView, "14:30")
+	require.Contains(t, longView, "14:35")
+}
+
+func TestRenderChartsSectionStylesShareIdenticalHeight(t *testing.T) {
+	i18n.Init()
+	chart := model.NewChartData(60)
+	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 20; i++ {
+		chart.AddSpeedDataAt(int64((i+1)*1024), int64((i+1)*4096), base.Add(time.Duration(i)*time.Second))
+	}
+
+	for _, maxH := range []int{0, 6} {
+		for _, style := range []TrafficChartStyle{ChartStyleSmooth, ChartStyleLinear, ChartStyleBar} {
+			got := RenderChartsSectionWithOptions(chart, 100, maxH, ChartRenderOptions{Style: style, TimeRange: ChartRange1m})
+			require.Empty(t, got, "expected empty chart when maxHeight=%d", maxH)
+		}
+	}
+
+	for _, tc := range []struct {
+		maxH   int
+		expect int
+	}{
+		{7, 7},
+		{9, 9},
+		{11, 11},
+		{20, 11},
+	} {
+		for _, style := range []TrafficChartStyle{ChartStyleSmooth, ChartStyleLinear, ChartStyleBar} {
+			out := RenderChartsSectionWithOptions(chart, 100, tc.maxH, ChartRenderOptions{Style: style, TimeRange: ChartRange1m})
+			require.Equal(t, tc.expect, lipgloss.Height(out), "height mismatch for style=%d maxH=%d", style, tc.maxH)
+		}
+	}
+}
+
+func TestRenderTrafficLineChartWindowSlicingAndEdgeCases(t *testing.T) {
+	i18n.Init()
+
+	// Empty data & zero data render cleanly without panic
+	emptyChart := model.NewChartData(60)
+	for _, style := range []TrafficChartStyle{ChartStyleSmooth, ChartStyleLinear} {
+		out := RenderChartsSectionWithOptions(emptyChart, 80, 11, ChartRenderOptions{Style: style, TimeRange: ChartRange1m})
+		require.Equal(t, 11, lipgloss.Height(out))
+		require.Contains(t, ansi.Strip(out), "1.0 KB/s")
+	}
+
+	// Single sample
+	singleChart := model.NewChartData(60)
+	singleChart.AddSpeedData(512, 1024)
+	singleOut := RenderChartsSectionWithOptions(singleChart, 80, 11, ChartRenderOptions{Style: ChartStyleSmooth, TimeRange: ChartRange1m})
+	require.Equal(t, 11, lipgloss.Height(singleOut))
+
+	// >600 samples across 1m / 5m / 10m
+	bigChart := model.NewChartData(1000)
+	base := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	for i := 0; i < 700; i++ {
+		bigChart.AddSpeedDataAt(int64(i*100), int64(i*200), base.Add(time.Duration(i)*time.Second))
+	}
+	up1, _, _ := sliceTrafficWindow(bigChart, ChartRange1m)
+	up5, _, _ := sliceTrafficWindow(bigChart, ChartRange5m)
+	up10, _, _ := sliceTrafficWindow(bigChart, ChartRange10m)
+	require.Equal(t, 61, len(up1))
+	require.Equal(t, 301, len(up5))
+	require.Equal(t, 601, len(up10))
+
+	// Narrow widths (28 and 40) never wrap or exceed panelWidth
+	for _, w := range []int{28, 40} {
+		out := RenderChartsSectionWithOptions(bigChart, w, 11, ChartRenderOptions{Style: ChartStyleSmooth, TimeRange: ChartRange10m})
+		for _, line := range strings.Split(out, "\n") {
+			require.LessOrEqual(t, lipgloss.Width(line), w, "line exceeded width=%d: %q", w, ansi.Strip(line))
+		}
+	}
 }

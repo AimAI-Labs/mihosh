@@ -27,7 +27,9 @@ type PageState struct {
 	DetailRightScroll  int               // 详情右侧页面滚动偏移
 	DetailFocusPanel   int               // 详情当前焦点面板
 	// 图表数据
-	ChartData *model.ChartData
+	ChartData      *model.ChartData
+	ChartStyle     components.TrafficChartStyle
+	ChartTimeRange components.TrafficTimeRange
 	// 视图模式
 	ViewMode          int                // 0=流量监控, 1=活跃连接, 2=历史连接
 	ClosedConnections []model.Connection // 已关闭的连接历史
@@ -65,7 +67,7 @@ func RenderConnectionsPage(state PageState) string {
 
 	var page string
 	if state.ViewMode == ConnViewTraffic {
-		modeSwitch := RenderConnModeSwitchComponent(state.ViewMode, state.Width, state.InlineMode, state.Paused, state.PausedUpdates)
+		modeSwitch := renderConnModeSwitch(state)
 		ipBar := components.RenderCurrentIPBar(state.CurrentIP, state.Width)
 		page = renderTrafficTab(state, []string{modeSwitch, ipBar})
 	} else {
@@ -89,7 +91,15 @@ func renderTrafficTab(state PageState, content []string) string {
 	maxChartHeight := calcMaxChartHeight(state)
 
 	// 渲染监控图表区域
-	chartsSection := components.RenderChartsSection(state.ChartData, state.Width, maxChartHeight)
+	chartsSection := components.RenderChartsSectionWithOptions(
+		state.ChartData,
+		state.Width,
+		maxChartHeight,
+		components.ChartRenderOptions{
+			Style:     state.ChartStyle,
+			TimeRange: state.ChartTimeRange,
+		},
+	)
 	if chartsSection != "" {
 		content = append(content, chartsSection)
 		content = append(content, "")

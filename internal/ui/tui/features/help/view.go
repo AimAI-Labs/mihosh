@@ -286,6 +286,8 @@ func buildConnectionsSections(ctx HelpContext) []section {
 			title: i18n.T("help.section.conns_traffic"),
 			bindings: []keybinding{
 				{"h", i18n.T("help.conns_traffic.switch")},
+				{"v", i18n.T("help.conns_traffic.chart_style")},
+				{"t", i18n.T("help.conns_traffic.chart_range")},
 				{"←/→", i18n.T("help.conns_traffic.select_site")},
 				{"s", i18n.T("help.conns_traffic.test_site")},
 				{"S", i18n.T("help.conns_traffic.test_all")},

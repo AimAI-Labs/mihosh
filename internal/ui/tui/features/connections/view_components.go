@@ -40,6 +40,8 @@ const (
 	MouseTargetIPMaskToggle
 	MouseTargetIPRefresh
 	MouseTargetIPDetail
+	MouseTargetChartStyle
+	MouseTargetChartTimeRange
 )
 
 // MouseHit 是 connections 页面鼠标命中结果
@@ -111,7 +113,15 @@ func ResolveMouseHit(state PageState, pageX, pageY int) MouseHit {
 			return MouseHit{Target: ConnectionsMouseTargetNone, Index: -1}
 		}
 		if state.ChartData != nil {
-			chartsSection := components.RenderChartsSection(state.ChartData, state.Width, calcMaxChartHeight(state))
+			chartsSection := components.RenderChartsSectionWithOptions(
+				state.ChartData,
+				state.Width,
+				calcMaxChartHeight(state),
+				components.ChartRenderOptions{
+					Style:     state.ChartStyle,
+					TimeRange: state.ChartTimeRange,
+				},
+			)
 			if chartsSection != "" {
 				h := lipgloss.Height(chartsSection)
 				if pageY >= line && pageY < line+h {
@@ -176,7 +186,19 @@ func resolveViewModeHit(state PageState, pageX, pageY int) (MouseHit, bool) {
 				}
 			}
 
-			if state.ViewMode == ConnViewActive || state.ViewMode == ConnViewHistory {
+			if state.ViewMode == ConnViewTraffic {
+				leftWidth := x - 1
+				innerWidth := max(1, state.Width-2)
+				_, spans := layoutTrafficModeControls(innerWidth, leftWidth, components.ChartRenderOptions{
+					Style:     state.ChartStyle,
+					TimeRange: state.ChartTimeRange,
+				})
+				for _, sp := range spans {
+					if pageX >= sp.startX && pageX < sp.endX {
+						return MouseHit{Target: sp.target, Index: sp.index}, true
+					}
+				}
+			} else if state.ViewMode == ConnViewActive || state.ViewMode == ConnViewHistory {
 				toggleLabel := " Inline ◫ "
 				toggleWidth := lipgloss.Width(toggleLabel)
 				innerWidth := state.Width - 2
@@ -215,6 +237,153 @@ func connPauseLabel(paused bool, pausedUpdates int) string {
 	return " " + common.SymbolPause + " " + i18n.T("conns.pause_btn") + " "
 }
 
+type modeControlSpan struct {
+	startX int
+	endX   int
+	target MouseTarget
+	index  int
+}
+
+func trafficChartRangeLabel(r components.TrafficTimeRange) string {
+	switch r {
+	case components.ChartRange5m:
+		return i18n.T("conns.chart_range_5m")
+	case components.ChartRange10m:
+		return i18n.T("conns.chart_range_10m")
+	default:
+		return i18n.T("conns.chart_range_1m")
+	}
+}
+
+func trafficChartStyleLabel(s components.TrafficChartStyle) string {
+	switch s {
+	case components.ChartStyleLinear:
+		return i18n.T("conns.chart_style_linear")
+	case components.ChartStyleBar:
+		return i18n.T("conns.chart_style_bar")
+	default:
+		return i18n.T("conns.chart_style_smooth")
+	}
+}
+
+func layoutTrafficModeControls(innerWidth, leftWidth int, opts components.ChartRenderOptions) (string, []modeControlSpan) {
+	opts = components.NormalizeChartOptions(opts)
+
+	activeStyle := lipgloss.NewStyle().
+		Background(theme.Resolve(common.TokyoSelected())).
+		Foreground(theme.Resolve(common.TokyoCyan())).
+		Bold(true)
+	inactiveStyle := lipgloss.NewStyle().
+		Foreground(theme.Resolve(common.TokyoBlue()))
+	separatorStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoMuted()))
+
+	ranges := components.TrafficTimeRanges()
+	styles := []components.TrafficChartStyle{
+		components.ChartStyleSmooth,
+		components.ChartStyleLinear,
+		components.ChartStyleBar,
+	}
+
+	type segment struct {
+		rendered  string
+		width     int
+		target    MouseTarget
+		index     int
+		clickable bool
+	}
+
+	var fullSegs []segment
+	for i, r := range ranges {
+		label := " " + trafficChartRangeLabel(r) + " "
+		rendered := inactiveStyle.Render(label)
+		if r == opts.TimeRange {
+			rendered = activeStyle.Render(label)
+		}
+		fullSegs = append(fullSegs, segment{
+			rendered:  rendered,
+			width:     lipgloss.Width(rendered),
+			target:    MouseTargetChartTimeRange,
+			index:     int(r),
+			clickable: true,
+		})
+		if i < len(ranges)-1 {
+			sep := separatorStyle.Render("│")
+			fullSegs = append(fullSegs, segment{rendered: sep, width: lipgloss.Width(sep)})
+		}
+	}
+
+	fullSegs = append(fullSegs, segment{rendered: "  ", width: 2})
+
+	for i, st := range styles {
+		label := " " + trafficChartStyleLabel(st) + " "
+		rendered := inactiveStyle.Render(label)
+		if st == opts.Style {
+			rendered = activeStyle.Render(label)
+		}
+		fullSegs = append(fullSegs, segment{
+			rendered:  rendered,
+			width:     lipgloss.Width(rendered),
+			target:    MouseTargetChartStyle,
+			index:     int(st),
+			clickable: true,
+		})
+		if i < len(styles)-1 {
+			sep := separatorStyle.Render("│")
+			fullSegs = append(fullSegs, segment{rendered: sep, width: lipgloss.Width(sep)})
+		}
+	}
+
+	fullWidth := 0
+	for _, seg := range fullSegs {
+		fullWidth += seg.width
+	}
+
+	if leftWidth+1+fullWidth <= innerWidth {
+		rightStartX := 1 + innerWidth - fullWidth
+		curX := rightStartX
+		var b strings.Builder
+		var spans []modeControlSpan
+		for _, seg := range fullSegs {
+			b.WriteString(seg.rendered)
+			if seg.clickable {
+				spans = append(spans, modeControlSpan{
+					startX: curX,
+					endX:   curX + seg.width,
+					target: seg.target,
+					index:  seg.index,
+				})
+			}
+			curX += seg.width
+		}
+		return b.String(), spans
+	}
+
+	rangePill := activeStyle.Render(" " + trafficChartRangeLabel(opts.TimeRange) + " ")
+	stylePill := activeStyle.Render(" " + trafficChartStyleLabel(opts.Style) + " ")
+	rangeW := lipgloss.Width(rangePill)
+	styleW := lipgloss.Width(stylePill)
+	compactWidth := rangeW + 1 + styleW
+	if leftWidth+1+compactWidth <= innerWidth {
+		rightStartX := 1 + innerWidth - compactWidth
+		return rangePill + " " + stylePill, []modeControlSpan{
+			{
+				startX: rightStartX,
+				endX:   rightStartX + rangeW,
+				target: MouseTargetChartTimeRange,
+				index:  -1,
+			},
+			{
+				startX: rightStartX + rangeW + 1,
+				endX:   rightStartX + rangeW + 1 + styleW,
+				target: MouseTargetChartStyle,
+				index:  -1,
+			},
+		}
+	}
+
+	return "", nil
+}
+
 // RenderConnModeSwitchComponent 渲染连接页面模式切换按钮（带边框，与节点模式切换风格一致）
 func RenderConnModeSwitchComponent(viewMode int, width int, inlineMode bool, pauseArgs ...any) string {
 	paused := false
@@ -229,6 +398,18 @@ func RenderConnModeSwitchComponent(viewMode int, width int, inlineMode bool, pau
 			pausedUpdates = v
 		}
 	}
+	return renderConnModeSwitch(PageState{
+		ViewMode:       viewMode,
+		Width:          width,
+		InlineMode:     inlineMode,
+		Paused:         paused,
+		PausedUpdates:  pausedUpdates,
+		ChartStyle:     components.ChartStyleSmooth,
+		ChartTimeRange: components.ChartRange1m,
+	})
+}
+
+func renderConnModeSwitch(state PageState) string {
 	modes := []struct {
 		Label string
 		Value int
@@ -239,17 +420,17 @@ func RenderConnModeSwitchComponent(viewMode int, width int, inlineMode bool, pau
 	}
 
 	activeStyle := lipgloss.NewStyle().
-		Background(common.TokyoSelected()).
-		Foreground(common.TokyoCyan()).
+		Background(theme.Resolve(common.TokyoSelected())).
+		Foreground(theme.Resolve(common.TokyoCyan())).
 		Bold(true)
 	inactiveStyle := lipgloss.NewStyle().
-		Foreground(common.TokyoBlue())
-	separatorStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
+		Foreground(theme.Resolve(common.TokyoBlue()))
+	separatorStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoMuted()))
 
 	var parts []string
 	for i, m := range modes {
 		label := " " + m.Label + " "
-		if viewMode == m.Value {
+		if state.ViewMode == m.Value {
 			parts = append(parts, activeStyle.Render(label))
 		} else {
 			parts = append(parts, inactiveStyle.Render(label))
@@ -259,51 +440,69 @@ func RenderConnModeSwitchComponent(viewMode int, width int, inlineMode bool, pau
 		}
 	}
 
-	var toggleStr string
-	var pauseStr string
-	if viewMode == ConnViewActive || viewMode == ConnViewHistory {
-		label := " Inline ◫ "
-		if inlineMode {
-			toggleStr = activeStyle.Render(label)
-		} else {
-			toggleStr = inactiveStyle.Render(label)
-		}
-		pauseLabel := connPauseLabel(paused, pausedUpdates)
-		if paused {
-			pauseStr = lipgloss.NewStyle().
-				Background(theme.Resolve(theme.Current().Warning)).
-				Foreground(theme.Resolve(theme.Current().Background)).
-				Bold(true).
-				Render(pauseLabel)
-		} else {
-			pauseStr = lipgloss.NewStyle().
-				Foreground(common.TokyoMuted()).
-				Render(pauseLabel)
-		}
-	}
-
 	content := lipgloss.JoinHorizontal(lipgloss.Left, parts...)
 
 	// 计算内边框宽度
-	innerWidth := width - 2
+	innerWidth := state.Width - 2
 	if innerWidth < 1 {
 		innerWidth = 1
 	}
 
-	// 填充内容到指定宽度，并将 pauseStr + toggleStr 放在最右侧
 	contentWidth := lipgloss.Width(content)
-	toggleWidth := lipgloss.Width(toggleStr)
-	pauseWidth := lipgloss.Width(pauseStr)
-	if pauseWidth > 0 && contentWidth+pauseWidth+1+toggleWidth <= innerWidth {
-		content += strings.Repeat(" ", innerWidth-contentWidth-pauseWidth-1-toggleWidth) + pauseStr + " " + toggleStr
-	} else if contentWidth+toggleWidth <= innerWidth {
-		content += strings.Repeat(" ", innerWidth-contentWidth-toggleWidth) + toggleStr
+
+	if state.ViewMode == ConnViewTraffic {
+		rightStr, _ := layoutTrafficModeControls(innerWidth, contentWidth, components.ChartRenderOptions{
+			Style:     state.ChartStyle,
+			TimeRange: state.ChartTimeRange,
+		})
+		if rightStr != "" {
+			rightWidth := lipgloss.Width(rightStr)
+			if contentWidth+rightWidth <= innerWidth {
+				content += strings.Repeat(" ", innerWidth-contentWidth-rightWidth) + rightStr
+			} else {
+				content = common.PadString(ansi.Truncate(content, innerWidth, ""), innerWidth)
+			}
+		} else {
+			content = common.PadString(ansi.Truncate(content, innerWidth, ""), innerWidth)
+		}
 	} else {
-		content = common.PadString(ansi.Truncate(content, innerWidth, ""), innerWidth)
+		var toggleStr string
+		var pauseStr string
+		if state.ViewMode == ConnViewActive || state.ViewMode == ConnViewHistory {
+			label := " Inline ◫ "
+			if state.InlineMode {
+				toggleStr = activeStyle.Render(label)
+			} else {
+				toggleStr = inactiveStyle.Render(label)
+			}
+			pauseLabel := connPauseLabel(state.Paused, state.PausedUpdates)
+			if state.Paused {
+				pauseStr = lipgloss.NewStyle().
+					Background(theme.Resolve(theme.Current().Warning)).
+					Foreground(theme.Resolve(theme.Current().Background)).
+					Bold(true).
+					Render(pauseLabel)
+			} else {
+				pauseStr = lipgloss.NewStyle().
+					Foreground(theme.Resolve(common.TokyoMuted())).
+					Render(pauseLabel)
+			}
+		}
+
+		// 填充内容到指定宽度，并将 pauseStr + toggleStr 放在最右侧
+		toggleWidth := lipgloss.Width(toggleStr)
+		pauseWidth := lipgloss.Width(pauseStr)
+		if pauseWidth > 0 && contentWidth+pauseWidth+1+toggleWidth <= innerWidth {
+			content += strings.Repeat(" ", innerWidth-contentWidth-pauseWidth-1-toggleWidth) + pauseStr + " " + toggleStr
+		} else if contentWidth+toggleWidth <= innerWidth {
+			content += strings.Repeat(" ", innerWidth-contentWidth-toggleWidth) + toggleStr
+		} else {
+			content = common.PadString(ansi.Truncate(content, innerWidth, ""), innerWidth)
+		}
 	}
 
 	// 渲染带边框的模式切换栏
-	borderStyle := lipgloss.NewStyle().Foreground(common.TokyoBlue())
+	borderStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoBlue()))
 	topLine := borderStyle.Render(theme.Frame().TopLeft + strings.Repeat("─", innerWidth) + theme.Frame().TopRight)
 	middleLine := borderStyle.Render("│") + content + borderStyle.Render("│")
 	bottomLine := borderStyle.Render(theme.Frame().BottomLeft + strings.Repeat("─", innerWidth) + theme.Frame().BottomRight)
@@ -457,6 +656,8 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 			)
 		}
 		return append(hints,
+			common.InlineHelpHint{Key: "v", Desc: i18n.T("help.conns.hint_chart_style"), Tone: common.InlineHelpToneInfo},
+			common.InlineHelpHint{Key: "t", Desc: i18n.T("help.conns.hint_chart_range"), Tone: common.InlineHelpToneInfo},
 			common.InlineHelpHint{Key: "i", Desc: i18n.T("help.conns.hint_ip_mask")},
 			common.InlineHelpHint{Key: "I", Desc: i18n.T("help.conns.hint_ip_detail"), Tone: common.InlineHelpToneInfo},
 			common.InlineHelpHint{Key: "h", Desc: i18n.T("help.conns.hint_switch")},

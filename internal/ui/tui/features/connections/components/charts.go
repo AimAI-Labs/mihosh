@@ -24,6 +24,69 @@ const (
 // chartSectionChrome 图表面板边框占用行数（上下边框）
 const chartSectionChrome = 3 // 上边框(1) + 中轴(1) + 下边框(1)
 
+// TrafficChartStyle 流量监控图表渲染样式
+type TrafficChartStyle int
+
+const (
+	ChartStyleSmooth TrafficChartStyle = iota // 平滑曲线（Clash Verge Rev bezier）
+	ChartStyleLinear                          // 线性折线（Clash Verge Rev line）
+	ChartStyleBar                             // 对称柱状图（原有样式）
+	ChartStyleCount
+)
+
+// TrafficTimeRange 流量监控图表时间窗口（分钟）
+type TrafficTimeRange int
+
+const (
+	ChartRange1m  TrafficTimeRange = 1
+	ChartRange5m  TrafficTimeRange = 5
+	ChartRange10m TrafficTimeRange = 10
+)
+
+// ChartRenderOptions 流量监控图表渲染选项
+type ChartRenderOptions struct {
+	Style     TrafficChartStyle
+	TimeRange TrafficTimeRange
+}
+
+// DefaultChartRenderOptions 返回默认图表渲染选项
+func DefaultChartRenderOptions() ChartRenderOptions {
+	return ChartRenderOptions{
+		Style:     ChartStyleSmooth,
+		TimeRange: ChartRange1m,
+	}
+}
+
+// NormalizeChartOptions 规范化图表样式与时间窗口选项
+func NormalizeChartOptions(opts ChartRenderOptions) ChartRenderOptions {
+	if opts.Style < 0 || opts.Style >= ChartStyleCount {
+		opts.Style = ChartStyleSmooth
+	}
+	switch opts.TimeRange {
+	case ChartRange1m, ChartRange5m, ChartRange10m:
+	default:
+		opts.TimeRange = ChartRange1m
+	}
+	return opts
+}
+
+// NextTrafficTimeRange 切换到下一个时间窗口（1m -> 5m -> 10m -> 1m）
+func NextTrafficTimeRange(r TrafficTimeRange) TrafficTimeRange {
+	switch r {
+	case ChartRange1m:
+		return ChartRange5m
+	case ChartRange5m:
+		return ChartRange10m
+	default:
+		return ChartRange1m
+	}
+}
+
+// TrafficTimeRanges 返回支持的时间窗口列表
+func TrafficTimeRanges() []TrafficTimeRange {
+	return []TrafficTimeRange{ChartRange1m, ChartRange5m, ChartRange10m}
+}
+
 // ComputeChartSectionHeight 根据可用高度计算图表区域实际占用行数。
 // maxHeight <= 0 或空间不足时返回 0。
 func ComputeChartSectionHeight(maxHeight int) int {
@@ -42,18 +105,25 @@ func ComputeChartSectionHeight(maxHeight int) int {
 	return 2*halfH + chartSectionChrome
 }
 
-// RenderChartsSection 渲染监控图表区域（对称柱状图）
+// RenderChartsSection 渲染监控图表区域（使用默认样式与时间窗口）
 // maxHeight 控制图表最大行数，实现高度响应式；<= 0 时表示可用高度不足，隐藏图表。
 func RenderChartsSection(chartData *model.ChartData, width int, maxHeight int) string {
+	return RenderChartsSectionWithOptions(chartData, width, maxHeight, DefaultChartRenderOptions())
+}
+
+// RenderChartsSectionWithOptions 根据样式与时间窗口选项渲染监控图表区域。
+// 三种图表样式共享相同的面板总高度（7 / 9 / 11 行），切换样式不会引起垂直布局抖动。
+func RenderChartsSectionWithOptions(chartData *model.ChartData, width int, maxHeight int, opts ChartRenderOptions) string {
 	if chartData == nil || maxHeight <= 0 {
 		return ""
 	}
 
-	// 动态计算 halfHeight
-	halfH := min(maxSymmetricHalfHeight, (maxHeight-chartSectionChrome)/2)
-	if halfH < minSymmetricHalfHeight {
+	panelHeight := ComputeChartSectionHeight(maxHeight)
+	if panelHeight == 0 {
 		return ""
 	}
+
+	opts = NormalizeChartOptions(opts)
 
 	panelWidth := width // 与导航栏宽度对齐
 	if panelWidth < chartPanelMinW {
@@ -65,13 +135,30 @@ func RenderChartsSection(chartData *model.ChartData, width int, maxHeight int) s
 		chartWidth = 16
 	}
 
-	body := RenderSpeedChart(
-		chartData.SpeedUpHistory,
-		chartData.SpeedDownHistory,
-		FormatSpeed,
-		chartWidth,
-		halfH,
-	)
+	up, down, ts := sliceTrafficWindow(chartData, opts.TimeRange)
+
+	var body string
+	if opts.Style == ChartStyleBar {
+		halfH := (panelHeight - chartSectionChrome) / 2
+		body = RenderSpeedChart(
+			up,
+			down,
+			FormatSpeed,
+			chartWidth,
+			halfH,
+		)
+	} else {
+		bodyHeight := panelHeight - 2
+		body = RenderTrafficLineChart(
+			up,
+			down,
+			ts,
+			FormatSpeed,
+			chartWidth,
+			bodyHeight,
+			opts,
+		)
+	}
 	return common.RenderTokyoPanel(i18n.T("conns.chart_title"), body, panelWidth)
 }
 
