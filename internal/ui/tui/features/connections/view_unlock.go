@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	unlockGridTop   = 3 // Dialog border, heading, and spacer.
-	unlockGridInset = 2 // Dialog border and padding.
+	unlockGridTop    = 3 // Dialog border, heading, and spacer.
+	unlockGridInset  = 2 // Dialog border and padding.
+	unlockCardHeight = 5
 )
 
 type unlockCardLayout struct {
@@ -59,7 +60,7 @@ func (u unlockView) popup(width, height int) (dialog.Dialog, unlockCardLayout) {
 			widths[column] = gridWidth / columns
 		}
 		widths[columns-1] += gridWidth % columns
-		grid = common.LayoutCardGrid(len(u.items), u.cursor, 0, available, 5, widths...)
+		grid = common.LayoutCardGrid(len(u.items), u.cursor, 0, available, unlockCardHeight, widths...)
 		cards := grid.Render(func(index, width, height int) string {
 			return renderUnlockCard(u.items[index], index == grid.Window.Selected, width, height)
 		})
@@ -89,12 +90,11 @@ func renderUnlockCard(item unlockItem, selected bool, width, height int) string 
 		status, tone, border = "checking", palette.Info, palette.Info
 		action = "⟳"
 	}
-	name, titleColor := item.name, palette.Bright
+	frame, titleColor := theme.Frame(), palette.Bright
 	if selected {
-		name = common.SymbolSelectActive + name
-		titleColor = palette.Primary
+		frame, border, titleColor = lipgloss.DoubleBorder(), palette.Primary, palette.Primary
 	}
-	title := lipgloss.NewStyle().Foreground(theme.Resolve(titleColor)).Bold(true).Render(name)
+	title := lipgloss.NewStyle().Foreground(theme.Resolve(titleColor)).Bold(true).Render(item.name)
 	if height < 3 {
 		line := lipgloss.NewStyle().Width(width).Render(ansi.Truncate(title, width, "…"))
 		return lipgloss.PlaceVertical(height, lipgloss.Top, line)
@@ -116,5 +116,5 @@ func renderUnlockCard(item unlockItem, selected bool, width, height int) string 
 		checked = lipgloss.PlaceHorizontal(inner, lipgloss.Right, checked)
 	}
 	rows := []string{common.CardHeading(inner, title, action), result, checked}
-	return common.RenderCard(width, border, rows[:height-2])
+	return common.RenderCardWithBorder(width, frame, border, rows[:height-2])
 }
