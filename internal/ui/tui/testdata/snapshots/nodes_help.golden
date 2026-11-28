@@ -13,10 +13,10 @@
      │    q / Ctrl+C  Quit Program       a           Test All             │
      │                                   m           Mode                 │
      │  Latency Colors                   v           Toggle Layout        │
-     │    ● < 100ms                      g           Locate Active        │
-     │    ● 100 - 200ms                              Node                 │
-     │    ● 200 - 400ms                  c           Configure Proxy      │
-     │    ● 400 - 800ms                              Chain                │
+     │    ● < 100ms      ● 100 - 200ms   g           Locate Active        │
+     │    ● 200 - 400ms  ● 400 - 800ms               Node                 │
+     │    ● >= 800ms                     c           Configure Proxy      │
+     │                                               Chain                │
      │  ↑↓ / PgUp PgDn / wheel to scroll                                  │
      │                                                                    │yout
      ╰────────────────────────────────────────────────────────────────────╯More

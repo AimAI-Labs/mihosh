@@ -35,6 +35,9 @@ func TestBuiltinThemesComplete(t *testing.T) {
 			}
 			seenLatency[c] = true
 		}
+		if th.Latency[len(th.Latency)-1] != th.Danger {
+			t.Errorf("theme %q Latency[4] = %q, want Danger %q", name, th.Latency[len(th.Latency)-1], th.Danger)
+		}
 	}
 }
 

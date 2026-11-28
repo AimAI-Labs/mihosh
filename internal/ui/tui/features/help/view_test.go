@@ -22,28 +22,44 @@ func TestRenderHelpPage_LatencyColors(t *testing.T) {
 		i18n.SetLanguageOverride("")
 	})
 
+	sizes := []struct {
+		width, height int
+	}{
+		{80, 24},
+		{100, 30},
+	}
+
 	for _, lang := range []string{"zh-CN", "en-US"} {
 		i18n.SetLanguageOverride(lang)
 		for _, themeName := range []string{"tokyo-night", "catppuccin"} {
 			theme.SetTheme(themeName)
-			output := RenderHelpPage(100, 30)
 			th := theme.Current()
-			for i, c := range th.Latency {
-				expectedDot := lipgloss.NewStyle().Foreground(theme.Resolve(c)).Render("●")
-				if !strings.Contains(output, expectedDot) {
-					t.Errorf("%s/%s: expected output to contain tier %d dot %q", lang, themeName, i, expectedDot)
+			for _, sz := range sizes {
+				output := RenderHelpPage(sz.width, sz.height)
+				for i, c := range th.Latency {
+					expectedDot := lipgloss.NewStyle().Foreground(theme.Resolve(c)).Render("●")
+					if !strings.Contains(output, expectedDot) {
+						t.Errorf("%s/%s (%dx%d): expected output to contain tier %d dot %q", lang, themeName, sz.width, sz.height, i, expectedDot)
+					}
+				}
+				stripped := ansi.Strip(output)
+				for _, key := range []string{
+					"help.latency.excellent",
+					"help.latency.good",
+					"help.latency.fair",
+					"help.latency.slow",
+					"help.latency.very_slow",
+				} {
+					if want := i18n.T(key); !strings.Contains(stripped, want) {
+						t.Errorf("%s/%s (%dx%d): expected output to contain %q", lang, themeName, sz.width, sz.height, want)
+					}
 				}
 			}
-			stripped := ansi.Strip(output)
-			for _, key := range []string{
-				"help.latency.excellent",
-				"help.latency.good",
-				"help.latency.fair",
-				"help.latency.slow",
-				"help.latency.very_slow",
-			} {
-				if want := i18n.T(key); !strings.Contains(stripped, want) {
-					t.Errorf("%s/%s: expected output to contain %q", lang, themeName, want)
+
+			narrow := ansi.Strip(RenderHelpPage(40, 24))
+			for _, line := range strings.Split(narrow, "\n") {
+				if lipgloss.Width(line) > 40 {
+					t.Errorf("%s/%s (40x24): line width %d exceeds 40: %q", lang, themeName, lipgloss.Width(line), line)
 				}
 			}
 		}

@@ -732,20 +732,46 @@ func renderSection(sec section, width int) string {
 		lines = append(lines, descStyle.Render(ansi.Wrap(note, max(1, width), "")))
 	}
 
+	if sec.title == i18n.T("help.section.latency_colors") {
+		palette := theme.Current().Latency
+		dots := make([]string, len(sec.bindings))
+		items := make([]string, len(sec.bindings))
+		leftW, rightW := 0, 0
+		for i, b := range sec.bindings {
+			dot := "●"
+			if idx, err := strconv.Atoi(b.key); err == nil && idx >= 0 && idx < len(palette) {
+				dot = lipgloss.NewStyle().Foreground(theme.Resolve(palette[idx])).Render("●")
+			}
+			dots[i] = dot
+			items[i] = dot + " " + descStyle.Render(b.desc)
+			if w := lipgloss.Width(items[i]); i%2 == 0 {
+				leftW = max(leftW, w)
+			} else {
+				rightW = max(rightW, w)
+			}
+		}
+		if len(items) > 1 && 2+leftW+2+rightW <= width {
+			for i := 0; i < len(items); i += 2 {
+				if i+1 < len(items) {
+					pad := strings.Repeat(" ", leftW-lipgloss.Width(items[i])+2)
+					lines = append(lines, "  "+items[i]+pad+items[i+1])
+				} else {
+					lines = append(lines, "  "+items[i])
+				}
+			}
+		} else {
+			for i, b := range sec.bindings {
+				description := strings.ReplaceAll(ansi.Wrap(b.desc, max(1, width-4), ""), "\n", "\n    ")
+				lines = append(lines, "  "+dots[i]+" "+descStyle.Render(description))
+			}
+		}
+		lines = append(lines, "") // 分区间距
+		return strings.Join(lines, "\n")
+	}
+
 	for _, b := range sec.bindings {
 		k := b.key
 		desc := b.desc
-
-		if sec.title == i18n.T("help.section.latency_colors") {
-			palette := theme.Current().Latency
-			dot := "●"
-			if idx, err := strconv.Atoi(k); err == nil && idx >= 0 && idx < len(palette) {
-				dot = lipgloss.NewStyle().Foreground(theme.Resolve(palette[idx])).Render("●")
-			}
-			description := strings.ReplaceAll(ansi.Wrap(desc, max(1, width-4), ""), "\n", "\n    ")
-			lines = append(lines, "  "+dot+" "+descStyle.Render(description))
-			continue
-		}
 
 		keyLines := strings.Split(ansi.Wrap(k, keyWidth, ""), "\n")
 		descLines := strings.Split(ansi.Wrap(desc, max(1, width-keyWidth-2), ""), "\n")

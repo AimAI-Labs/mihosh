@@ -155,7 +155,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("#CC79A7"),
 		Border:     lipgloss.Color("#CBD5E1"),
 		Active:     lipgloss.Color("#009E73"),
-		Latency:    [5]lipgloss.Color{"#0072B2", "#009E73", "#B87400", "#D55E00", "#AA3377"},
+		Latency:    [5]lipgloss.Color{"#0072B2", "#009E73", "#B87400", "#AA3377", "#D55E00"},
 	},
 	"terminal": {
 		Name:       "terminal",
@@ -177,7 +177,7 @@ var builtinThemes = map[string]Theme{
 		Purple:     lipgloss.Color("5"),
 		Border:     lipgloss.Color("8"),
 		Active:     lipgloss.Color("2"),
-		Latency:    [5]lipgloss.Color{"6", "2", "3", "9", "1"},
+		Latency:    [5]lipgloss.Color{"6", "2", "3", "5", "1"},
 	},
 	"catppuccin": {
 		Name:       "catppuccin",
