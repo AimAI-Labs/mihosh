@@ -765,7 +765,7 @@
 
   "help.section.conns_traffic": "Traffic Monitor",
   "help.conns_traffic.switch": "Switch",
-  "help.conns_traffic.chart_style": "Switch chart style (Smooth / Linear / Bar)",
+  "help.conns_traffic.chart_style": "Switch chart style (∿ Smooth / ╱╲ Linear / ▂▆▄ Bar)",
   "help.conns_traffic.chart_range": "Switch chart time range (1m / 5m / 10m)",
   "help.conns_traffic.select_site": "Site",
   "help.conns_traffic.test_site": "Test",

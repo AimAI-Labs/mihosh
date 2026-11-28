@@ -765,7 +765,7 @@
 
   "help.section.conns_traffic": "流量监控",
   "help.conns_traffic.switch": "切换",
-  "help.conns_traffic.chart_style": "切换图表样式（平滑 / 线性 / 柱状）",
+  "help.conns_traffic.chart_style": "切换图表样式（∿ 平滑 / ╱╲ 线性 / ▂▆▄ 柱状）",
   "help.conns_traffic.chart_range": "切换图表时间范围（1m / 5m / 10m）",
   "help.conns_traffic.select_site": "选站",
   "help.conns_traffic.test_site": "测速",

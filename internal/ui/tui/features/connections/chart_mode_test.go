@@ -49,6 +49,14 @@ func TestTrafficChartMouseClickSelectsExactStyleAndRangeWideMode(t *testing.T) {
 
 	const width, height = 120, 32
 
+	wideBar := ansi.Strip(renderConnModeSwitch(s.ToPageState(chart, width, height)))
+	require.Contains(t, wideBar, chartStyleIconSmooth)
+	require.Contains(t, wideBar, chartStyleIconLinear)
+	require.Contains(t, wideBar, chartStyleIconBar)
+	for _, oldText := range []string{"平滑", "线性", "柱状", "Smooth", "Linear", "Bar"} {
+		require.NotContains(t, wideBar, oldText)
+	}
+
 	// Click 10m range button
 	x, y, ok := findConnMousePoint(s, width, height, MouseTargetChartTimeRange, int(components.ChartRange10m))
 	require.True(t, ok, "expected 10m button hit in wide mode")
@@ -93,6 +101,7 @@ func TestTrafficChartModeSwitchCompactAndUltraNarrow(t *testing.T) {
 	for _, line := range strings.Split(compactBar, "\n") {
 		require.Equal(t, compactW, lipgloss.Width(line))
 	}
+	require.Contains(t, ansi.Strip(compactBar), chartStyleIconSmooth)
 
 	rx, ry, ok := findConnMousePoint(s, compactW, height, MouseTargetChartTimeRange, -1)
 	require.True(t, ok, "expected compact time range pill hit")
@@ -103,6 +112,13 @@ func TestTrafficChartModeSwitchCompactAndUltraNarrow(t *testing.T) {
 	require.True(t, ok, "expected compact style pill hit")
 	s, _ = s.HandleMouseLeft(sx, sy, compactW, height)
 	require.Equal(t, components.ChartStyleLinear, s.ChartStyle())
+	require.Contains(t, ansi.Strip(renderConnModeSwitch(s.ToPageState(chart, compactW, height))), chartStyleIconLinear)
+
+	sx, sy, ok = findConnMousePoint(s, compactW, height, MouseTargetChartStyle, -1)
+	require.True(t, ok, "expected compact style pill hit for bar")
+	s, _ = s.HandleMouseLeft(sx, sy, compactW, height)
+	require.Equal(t, components.ChartStyleBar, s.ChartStyle())
+	require.Contains(t, ansi.Strip(renderConnModeSwitch(s.ToPageState(chart, compactW, height))), chartStyleIconBar)
 
 	// Ultra-narrow width (32): no panic and exact width preserved
 	const ultraW = 32

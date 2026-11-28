@@ -255,14 +255,20 @@ func trafficChartRangeLabel(r components.TrafficTimeRange) string {
 	}
 }
 
+const (
+	chartStyleIconSmooth = "∿"
+	chartStyleIconLinear = "╱╲"
+	chartStyleIconBar    = "▂▆▄"
+)
+
 func trafficChartStyleLabel(s components.TrafficChartStyle) string {
 	switch s {
 	case components.ChartStyleLinear:
-		return i18n.T("conns.chart_style_linear")
+		return chartStyleIconLinear
 	case components.ChartStyleBar:
-		return i18n.T("conns.chart_style_bar")
+		return chartStyleIconBar
 	default:
-		return i18n.T("conns.chart_style_smooth")
+		return chartStyleIconSmooth
 	}
 }
 
