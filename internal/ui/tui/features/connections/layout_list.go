@@ -75,14 +75,22 @@ func layoutConnectionList(state PageState) connectionListLayout {
 	headerStyle := lipgloss.NewStyle().Bold(true).Foreground(common.TokyoBlue())
 	parts = append(parts, components.RenderTableHeader(headerStyle, state.Width),
 		common.TableBorderStyle().Render(strings.Repeat("─", max(state.Width-2, 1))))
-	layout := connectionListLayout{
-		header:      strings.Join(parts, "\n"),
-		connections: queryConnections(connectionsByViewMode(state), q, time.Now()),
+	conns := queryConnections(connectionsByViewMode(state), q, time.Now())
+	layout := resolveConnectionListLayout(state, len(conns))
+	layout.header = strings.Join(parts, "\n")
+	layout.connections = conns
+	return layout
+}
+
+func resolveConnectionListLayout(state PageState, total int) connectionListLayout {
+	q := resolvePageQuery(state)
+	layout := connectionListLayout{rowsY: connectionsModeSwitchHeight + 3} // Blank row, column header and divider.
+	filterShown := state.FilterMode && state.FilterInput != "" || !state.FilterMode && q.Text != ""
+	if q.SortBy != ConnSortDefault || q.Protocol != "" || q.Field != ConnFilterAll || filterShown {
+		layout.rowsY++
 	}
-	layout.rowsY = lipgloss.Height(layout.header)
 	// Keep the existing three-row footer/hint budget and inline split.
 	maxDisplay := max(1, state.Height-layout.rowsY-3)
-	total := len(layout.connections)
 	if state.InlineMode && total > 0 {
 		layout.detailHeight = max(5, maxDisplay/2)
 		maxDisplay = max(3, maxDisplay-layout.detailHeight)

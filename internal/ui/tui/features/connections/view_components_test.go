@@ -321,3 +321,34 @@ func TestResolveConnectionsMouseHit_TrafficTab_TopNAndChart(t *testing.T) {
 		t.Fatalf("expected to find topN hit in traffic tab")
 	}
 }
+
+func TestTrafficHitBoundsFollowRenderedChartStyles(t *testing.T) {
+	chart := model.NewChartData(60)
+	for _, width := range []int{30, 120} {
+		for _, height := range []int{12, 26, 40} {
+			for style := components.ChartStyleSmooth; style < components.ChartStyleCount; style++ {
+				state := PageState{
+					Width: width, Height: height, ViewMode: ConnViewTraffic,
+					ChartData: chart, ChartStyle: style,
+					TopNItems: []components.TopNItem{{Name: "multi\nline", TotalBytes: 1}},
+				}
+				body := components.RenderChartsSectionWithOptions(chart, width, calcMaxChartHeight(state), components.ChartRenderOptions{Style: style})
+				line := connectionsModeSwitchHeight + 1
+				if body != "" {
+					lastChartRow := line + strings.Count(body, "\n")
+					if hit := ResolveMouseHit(state, 0, lastChartRow); hit.Target != MouseTargetChart {
+						t.Fatalf("width %d height %d style %d: last chart row returned %+v", width, height, style, hit)
+					}
+					line = lastChartRow + 2
+				}
+				lastTopNRow := line + strings.Count(components.RenderTopNSection(state.TopNItems, width), "\n")
+				if hit := ResolveMouseHit(state, 0, lastTopNRow); hit.Target != MouseTargetTopN {
+					t.Fatalf("width %d height %d style %d: last TopN row returned %+v", width, height, style, hit)
+				}
+				if hit := ResolveMouseHit(state, 0, lastTopNRow+1); hit.Target == MouseTargetTopN {
+					t.Errorf("width %d height %d style %d: TopN hit extends beyond the panel", width, height, style)
+				}
+			}
+		}
+	}
+}

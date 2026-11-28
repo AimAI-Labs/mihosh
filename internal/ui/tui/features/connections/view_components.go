@@ -54,7 +54,7 @@ type MouseHit struct {
 
 // ResolveMouseHit 根据 pageContent 内的坐标定位命中的连接行/网站卡片。
 func ResolveMouseHit(state PageState, pageX, pageY int) MouseHit {
-	if pageX < 0 || pageY < 0 {
+	if pageX < 0 || pageX >= state.Width || pageY < 0 {
 		return MouseHit{Target: ConnectionsMouseTargetNone, Index: -1}
 	}
 
@@ -114,35 +114,17 @@ func ResolveMouseHit(state PageState, pageX, pageY int) MouseHit {
 			}
 			return MouseHit{Target: ConnectionsMouseTargetNone, Index: -1}
 		}
-		if state.ChartData != nil {
-			chartsSection := components.RenderChartsSectionWithOptions(
-				state.ChartData,
-				state.Width,
-				calcMaxChartHeight(state),
-				components.ChartRenderOptions{
-					Style:        state.ChartStyle,
-					TimeRange:    state.ChartTimeRange,
-					HideUpload:   state.ChartHideUp,
-					HideDownload: state.ChartHideDown,
-				},
-			)
-			if chartsSection != "" {
-				h := lipgloss.Height(chartsSection)
-				if pageY >= line && pageY < line+h {
-					return MouseHit{Target: MouseTargetChart}
-				}
-				line += h + 1
+		if h := components.ComputeChartSectionHeight(calcMaxChartHeight(state)); h > 0 {
+			if pageY >= line && pageY < line+h {
+				return MouseHit{Target: MouseTargetChart}
 			}
+			line += h + 1
 		}
-		if len(state.TopNItems) > 0 {
-			topNSection := components.RenderTopNSection(state.TopNItems, state.Width)
-			if topNSection != "" {
-				h := lipgloss.Height(topNSection)
-				if pageY >= line && pageY < line+h {
-					return MouseHit{Target: MouseTargetTopN}
-				}
-				line += h + 1
+		if h := components.TopNSectionHeight(len(state.TopNItems)); h > 0 {
+			if pageY >= line && pageY < line+h {
+				return MouseHit{Target: MouseTargetTopN}
 			}
+			line += h + 1
 		}
 		if len(state.SiteTests) > 0 {
 			siteStart := line
@@ -159,7 +141,8 @@ func ResolveMouseHit(state PageState, pageX, pageY int) MouseHit {
 	if state.ViewMode == ConnViewActive && state.Connections == nil {
 		return MouseHit{Target: ConnectionsMouseTargetNone, Index: -1}
 	}
-	return layoutConnectionList(state).hit(pageX, pageY, state.Width)
+	count := countConnectionsByQuery(connectionsByViewMode(state), resolvePageQuery(state))
+	return resolveConnectionListLayout(state, count).hit(pageX, pageY, state.Width)
 }
 
 func resolveViewModeHit(state PageState, pageX, pageY int) (MouseHit, bool) {
@@ -654,9 +637,7 @@ func calcMaxChartHeight(state PageState) int {
 			cardRows := (len(state.SiteTests) + layoutCols - 1) / layoutCols
 			otherUsed += 2 + cardRows*connectionsSiteCardHeight + 1
 		}
-		if len(state.TopNItems) > 0 {
-			otherUsed += len(state.TopNItems) + 2
-		}
+		otherUsed += components.TopNSectionHeight(len(state.TopNItems))
 		return state.Height - otherUsed
 	}
 	// 活跃/历史 tab：不渲染图表

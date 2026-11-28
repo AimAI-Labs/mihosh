@@ -251,7 +251,11 @@ func (s State) HandleMouseScroll(up bool, mainX, mainY, mainWidth, mainHeight in
 		return s, nil
 	}
 
-	layout := layoutConnectionList(s.ToPageState(s.chartData, mainWidth, mainHeight))
+	if s.connViewMode == ConnViewTraffic {
+		return s, nil
+	}
+	count := s.filteredConnCount()
+	layout := resolveConnectionListLayout(s.ToPageState(s.chartData, mainWidth, mainHeight), count)
 	if layout.hit(mainX, mainY, mainWidth).Target == MouseTargetInlineDetail {
 		s.inlineDetailFocused = true
 		s.inlineDetailPanel.SetMaxScroll(50)
@@ -263,7 +267,6 @@ func (s State) HandleMouseScroll(up bool, mainX, mainY, mainWidth, mainHeight in
 	}
 	s.inlineDetailFocused = false
 
-	count := s.filteredConnCount()
 	s.filterList.SetItemCount(count)
 	if up {
 		if s.filterList.Cursor > 0 {

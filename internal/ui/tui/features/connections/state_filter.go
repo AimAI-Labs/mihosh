@@ -116,8 +116,10 @@ func (s State) filteredConnections() []model.Connection {
 
 // filteredConnCount 过滤后的连接数量
 func (s State) filteredConnCount() int {
-	conns := s.visibleSourceConnections()
-	query := s.currentQuery()
+	return countConnectionsByQuery(s.visibleSourceConnections(), s.currentQuery())
+}
+
+func countConnectionsByQuery(conns []model.Connection, query ConnQuery) int {
 	if !query.HasEffectiveFilter() {
 		return len(conns)
 	}

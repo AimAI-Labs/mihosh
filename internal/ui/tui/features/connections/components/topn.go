@@ -14,6 +14,13 @@ type TopNItem struct {
 	TotalBytes int64
 }
 
+func TopNSectionHeight(itemCount int) int {
+	if itemCount == 0 {
+		return 0
+	}
+	return itemCount + 2 // Single-line rows and two borders.
+}
+
 // RenderTopNSection 渲染吞吐量 Top N 排行榜
 func RenderTopNSection(items []TopNItem, width int) string {
 	if len(items) == 0 {
@@ -32,7 +39,7 @@ func RenderTopNSection(items []TopNItem, width int) string {
 	// contentWidth = 面板宽度 - 左右边框(2) - 左右padding(2) = panelWidth - 4
 	contentWidth := panelWidth - 4
 
-	var lines []string
+	lines := make([]string, 0, len(items))
 
 	maxBytes := items[0].TotalBytes // 第一项是最大的
 
@@ -66,7 +73,7 @@ func RenderTopNSection(items []TopNItem, width int) string {
 	}
 
 	for _, item := range items {
-		name := item.Name
+		name := strings.ReplaceAll(item.Name, "\n", " ")
 		name = common.TruncateDisplay(name, nameWidth)
 		name = common.PadString(name, nameWidth)
 
