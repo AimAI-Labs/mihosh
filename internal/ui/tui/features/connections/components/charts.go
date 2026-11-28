@@ -45,8 +45,10 @@ const (
 
 // ChartRenderOptions 流量监控图表渲染选项
 type ChartRenderOptions struct {
-	Style     TrafficChartStyle
-	TimeRange TrafficTimeRange
+	Style        TrafficChartStyle
+	TimeRange    TrafficTimeRange
+	HideUpload   bool
+	HideDownload bool
 }
 
 // DefaultChartRenderOptions 返回默认图表渲染选项
@@ -139,10 +141,17 @@ func RenderChartsSectionWithOptions(chartData *model.ChartData, width int, maxHe
 
 	var body string
 	if opts.Style == ChartStyleBar {
+		barUp, barDown := up, down
+		if opts.HideUpload {
+			barUp = nil
+		}
+		if opts.HideDownload {
+			barDown = nil
+		}
 		halfH := (panelHeight - chartSectionChrome) / 2
 		body = RenderSpeedChart(
-			up,
-			down,
+			barUp,
+			barDown,
 			FormatSpeed,
 			chartWidth,
 			halfH,

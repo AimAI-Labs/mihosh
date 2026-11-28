@@ -174,6 +174,8 @@ func TestCoreTargetResetPreservesTrafficChartPreferences(t *testing.T) {
 	s := NewState("", nil, nil, 1000, model.NewChartData(60))
 	s.chartStyle = components.ChartStyleLinear
 	s.chartTimeRange = components.ChartRange10m
+	s.chartHideUp = true
+	s.chartHideDown = true
 
 	next, _ := s.Update(messages.CoreTargetChangedMsg{
 		Reset:    true,
@@ -181,4 +183,78 @@ func TestCoreTargetResetPreservesTrafficChartPreferences(t *testing.T) {
 	})
 	require.Equal(t, components.ChartStyleLinear, next.ChartStyle())
 	require.Equal(t, components.ChartRange10m, next.ChartTimeRange())
+	require.True(t, next.ChartHideUp())
+	require.True(t, next.ChartHideDown())
+}
+
+func TestTrafficChartToggleUploadDownloadKeysAndMouse(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("zh-CN")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+
+	chart := model.NewChartData(60)
+	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 10; i++ {
+		chart.AddSpeedDataAt(2*1024, 10*1024*1024, base.Add(time.Duration(i)*time.Second))
+	}
+	s := NewState("", nil, nil, 1000, chart)
+
+	// Keyboard 'u' and 'd' toggle upload/download visibility without opening Unlock/DNS modals
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
+	require.True(t, s.ChartHideUp())
+	require.False(t, s.ChartHideDown())
+	require.False(t, s.unlock.open)
+	require.False(t, s.dns.open)
+
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	require.True(t, s.ChartHideUp())
+	require.True(t, s.ChartHideDown())
+
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	require.False(t, s.ChartHideUp())
+	require.False(t, s.ChartHideDown())
+
+	// Wide mode: mode bar shows ↑ and ↓ buttons, clicking toggles visibility & rescales chart
+	const width, height = 120, 32
+	wideBar := ansi.Strip(renderConnModeSwitch(s.ToPageState(chart, width, height)))
+	require.Contains(t, wideBar, "↑")
+	require.Contains(t, wideBar, "↓")
+
+	ux, uy, ok := findConnMousePoint(s, width, height, MouseTargetChartToggleUp, -1)
+	require.True(t, ok, "expected ↑ toggle hit in wide mode")
+	s, _ = s.HandleMouseLeft(ux, uy, width, height)
+	require.True(t, s.ChartHideUp())
+
+	dx, dy, ok := findConnMousePoint(s, width, height, MouseTargetChartToggleDown, -1)
+	require.True(t, ok, "expected ↓ toggle hit in wide mode")
+	s, _ = s.HandleMouseLeft(dx, dy, width, height)
+	require.True(t, s.ChartHideDown())
+
+	// Re-enable upload only -> Y-axis rescales to 2.2 KB/s
+	s, _ = s.HandleMouseLeft(ux, uy, width, height)
+	require.False(t, s.ChartHideUp())
+	require.True(t, s.ChartHideDown())
+	rendered := ansi.Strip(RenderConnectionsPage(s.ToPageState(chart, width, height)))
+	require.Contains(t, rendered, "2.2 KB/s")
+	require.NotContains(t, rendered, "11.0 MB/s")
+
+	// Compact mode (width = 56): still shows ↑ and ↓ and supports clicking without changing line width
+	const compactW = 56
+	compactBar := renderConnModeSwitch(s.ToPageState(chart, compactW, height))
+	for _, line := range strings.Split(compactBar, "\n") {
+		require.Equal(t, compactW, lipgloss.Width(line))
+	}
+	require.Contains(t, ansi.Strip(compactBar), "↑")
+	require.Contains(t, ansi.Strip(compactBar), "↓")
+
+	cux, cuy, ok := findConnMousePoint(s, compactW, height, MouseTargetChartToggleUp, -1)
+	require.True(t, ok, "expected ↑ toggle hit in compact mode")
+	s, _ = s.HandleMouseLeft(cux, cuy, compactW, height)
+	require.True(t, s.ChartHideUp())
+
+	cdx, cdy, ok := findConnMousePoint(s, compactW, height, MouseTargetChartToggleDown, -1)
+	require.True(t, ok, "expected ↓ toggle hit in compact mode")
+	s, _ = s.HandleMouseLeft(cdx, cdy, compactW, height)
+	require.False(t, s.ChartHideDown())
 }

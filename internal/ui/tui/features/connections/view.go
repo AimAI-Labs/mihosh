@@ -30,6 +30,8 @@ type PageState struct {
 	ChartData      *model.ChartData
 	ChartStyle     components.TrafficChartStyle
 	ChartTimeRange components.TrafficTimeRange
+	ChartHideUp    bool
+	ChartHideDown  bool
 	// 视图模式
 	ViewMode          int                // 0=流量监控, 1=活跃连接, 2=历史连接
 	ClosedConnections []model.Connection // 已关闭的连接历史
@@ -96,8 +98,10 @@ func renderTrafficTab(state PageState, content []string) string {
 		state.Width,
 		maxChartHeight,
 		components.ChartRenderOptions{
-			Style:     state.ChartStyle,
-			TimeRange: state.ChartTimeRange,
+			Style:        state.ChartStyle,
+			TimeRange:    state.ChartTimeRange,
+			HideUpload:   state.ChartHideUp,
+			HideDownload: state.ChartHideDown,
 		},
 	)
 	if chartsSection != "" {

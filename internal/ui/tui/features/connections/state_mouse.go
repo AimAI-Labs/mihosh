@@ -111,6 +111,14 @@ func (s State) HandleMouseLeft(
 		}
 		return s, nil
 
+	case MouseTargetChartToggleUp:
+		s.chartHideUp = !s.chartHideUp
+		return s, nil
+
+	case MouseTargetChartToggleDown:
+		s.chartHideDown = !s.chartHideDown
+		return s, nil
+
 	case MouseTargetViewTraffic:
 		s.setConnViewMode(ConnViewTraffic)
 		return s.EnsureCurrentIP()

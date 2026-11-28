@@ -77,6 +77,8 @@ type State struct {
 	chartData      *model.ChartData
 	chartStyle     components.TrafficChartStyle
 	chartTimeRange components.TrafficTimeRange
+	chartHideUp    bool
+	chartHideDown  bool
 
 	siteBatch        service.TestBatch
 	siteTestIndices  []int
@@ -122,6 +124,12 @@ func (s State) ChartTimeRange() components.TrafficTimeRange {
 		TimeRange: s.chartTimeRange,
 	}).TimeRange
 }
+
+// ChartHideUp 返回是否隐藏上传曲线
+func (s State) ChartHideUp() bool { return s.chartHideUp }
+
+// ChartHideDown 返回是否隐藏下载曲线
+func (s State) ChartHideDown() bool { return s.chartHideDown }
 
 func (s *State) ensureClosedRing() {
 	if len(s.closedConns) != common.ClosedConnCap {
@@ -280,6 +288,8 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		ChartData:            chartData,
 		ChartStyle:           s.ChartStyle(),
 		ChartTimeRange:       s.ChartTimeRange(),
+		ChartHideUp:          s.chartHideUp,
+		ChartHideDown:        s.chartHideDown,
 		ViewMode:             s.connViewMode,
 		ClosedConnections:    s.visibleClosedConnections(),
 		SiteTests:            s.siteTests,
@@ -313,6 +323,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			next.currentIPFetcher = s.currentIPFetcher
 			next.chartStyle = s.chartStyle
 			next.chartTimeRange = s.chartTimeRange
+			next.chartHideUp = s.chartHideUp
+			next.chartHideDown = s.chartHideDown
 			return next, nil
 		}
 		if msg.Invalidate || msg.ProxyURL != s.proxyAddr {
@@ -424,6 +436,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				s.chartStyle = (s.ChartStyle() + 1) % components.ChartStyleCount
 			case msg.String() == "t":
 				s.chartTimeRange = components.NextTrafficTimeRange(s.ChartTimeRange())
+			case msg.String() == "u":
+				s.chartHideUp = !s.chartHideUp
+			case msg.String() == "d":
+				s.chartHideDown = !s.chartHideDown
 			case msg.String() == "i":
 				s = s.ToggleCurrentIPMask()
 			case msg.String() == "I":

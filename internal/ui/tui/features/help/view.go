@@ -288,6 +288,7 @@ func buildConnectionsSections(ctx HelpContext) []section {
 				{"h", i18n.T("help.conns_traffic.switch")},
 				{"v", i18n.T("help.conns_traffic.chart_style")},
 				{"t", i18n.T("help.conns_traffic.chart_range")},
+				{"u / d", i18n.T("help.conns_traffic.chart_series")},
 				{"←/→", i18n.T("help.conns_traffic.select_site")},
 				{"s", i18n.T("help.conns_traffic.test_site")},
 				{"S", i18n.T("help.conns_traffic.test_all")},

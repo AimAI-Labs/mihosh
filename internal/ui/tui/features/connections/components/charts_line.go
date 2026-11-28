@@ -310,13 +310,22 @@ func RenderTrafficLineChart(
 	}
 	opts = NormalizeChartOptions(opts)
 
+	visibleUp := uploadData
+	if opts.HideUpload {
+		visibleUp = nil
+	}
+	visibleDown := downloadData
+	if opts.HideDownload {
+		visibleDown = nil
+	}
+
 	showTimeAxis := height >= 5
 	plotH := height - 2
 	if !showTimeAxis {
 		plotH = height - 1
 	}
 
-	peak := max(common.FindMax(uploadData), common.FindMax(downloadData))
+	peak := max(common.FindMax(visibleUp), common.FindMax(visibleDown))
 	topValue := int64(1024)
 	if peak > 0 {
 		topValue = max(peak+1, int64(math.Ceil(float64(peak)*1.1)))
@@ -364,8 +373,8 @@ func RenderTrafficLineChart(
 	// 双系列 Braille 光栅化
 	upCanvas := newBrailleCanvas(plotW, plotH)
 	downCanvas := newBrailleCanvas(plotW, plotH)
-	upCanvas.drawSeries(uploadData, topValue, opts.Style)
-	downCanvas.drawSeries(downloadData, topValue, opts.Style)
+	upCanvas.drawSeries(visibleUp, topValue, opts.Style)
+	downCanvas.drawSeries(visibleDown, topValue, opts.Style)
 
 	midRow := plotH / 2
 	showMidTick := plotH >= 4

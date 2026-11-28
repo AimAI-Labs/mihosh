@@ -187,3 +187,67 @@ func TestRenderTrafficLineChartWindowSlicingAndEdgeCases(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderTrafficChartToggleUploadDownloadVisibility(t *testing.T) {
+	i18n.Init()
+	chart := model.NewChartData(60)
+	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 20; i++ {
+		chart.AddSpeedDataAt(2*1024, 10*1024*1024, base.Add(time.Duration(i)*time.Second))
+	}
+
+	both := ansi.Strip(RenderChartsSectionWithOptions(chart, 100, 11, ChartRenderOptions{
+		Style:     ChartStyleSmooth,
+		TimeRange: ChartRange1m,
+	}))
+	require.Contains(t, both, "11.0 MB/s")
+	require.True(t, containsBrailleRune(both))
+
+	// Hide download -> Y-axis rescales down to upload (~2.2 KB/s) and still renders Braille curve
+	upOnly := ansi.Strip(RenderChartsSectionWithOptions(chart, 100, 11, ChartRenderOptions{
+		Style:        ChartStyleSmooth,
+		TimeRange:    ChartRange1m,
+		HideDownload: true,
+	}))
+	require.NotContains(t, upOnly, "11.0 MB/s")
+	require.Contains(t, upOnly, "2.2 KB/s")
+	require.True(t, containsBrailleRune(upOnly))
+
+	// Hide upload -> download curve only, differs from both-visible when upload is comparable
+	symChart := model.NewChartData(60)
+	for i := 0; i < 20; i++ {
+		symChart.AddSpeedDataAt(8*1024, 4*1024, base.Add(time.Duration(i)*time.Second))
+	}
+	symBoth := ansi.Strip(RenderChartsSectionWithOptions(symChart, 100, 11, ChartRenderOptions{
+		Style:     ChartStyleLinear,
+		TimeRange: ChartRange1m,
+	}))
+	symDownOnly := ansi.Strip(RenderChartsSectionWithOptions(symChart, 100, 11, ChartRenderOptions{
+		Style:      ChartStyleLinear,
+		TimeRange:  ChartRange1m,
+		HideUpload: true,
+	}))
+	require.NotEqual(t, symBoth, symDownOnly)
+	require.Contains(t, symDownOnly, "4.4 KB/s")
+	require.True(t, containsBrailleRune(symDownOnly))
+
+	// Hide both -> clean empty plot with fallback 1.0 KB/s scale and no Braille runes
+	noneVisible := ansi.Strip(RenderChartsSectionWithOptions(chart, 100, 11, ChartRenderOptions{
+		Style:        ChartStyleSmooth,
+		TimeRange:    ChartRange1m,
+		HideUpload:   true,
+		HideDownload: true,
+	}))
+	require.Contains(t, noneVisible, "1.0 KB/s")
+	require.False(t, containsBrailleRune(noneVisible))
+
+	// Bar style also rescales and preserves exact height when hiding series
+	barUpOnly := ansi.Strip(RenderChartsSectionWithOptions(chart, 100, 11, ChartRenderOptions{
+		Style:        ChartStyleBar,
+		TimeRange:    ChartRange1m,
+		HideDownload: true,
+	}))
+	require.Equal(t, 11, lipgloss.Height(barUpOnly))
+	require.Contains(t, barUpOnly, "2.0 KB/s")
+	require.NotContains(t, barUpOnly, "10.0 MB/s")
+}

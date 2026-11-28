@@ -42,6 +42,8 @@ const (
 	MouseTargetIPDetail
 	MouseTargetChartStyle
 	MouseTargetChartTimeRange
+	MouseTargetChartToggleUp
+	MouseTargetChartToggleDown
 )
 
 // MouseHit 是 connections 页面鼠标命中结果
@@ -118,8 +120,10 @@ func ResolveMouseHit(state PageState, pageX, pageY int) MouseHit {
 				state.Width,
 				calcMaxChartHeight(state),
 				components.ChartRenderOptions{
-					Style:     state.ChartStyle,
-					TimeRange: state.ChartTimeRange,
+					Style:        state.ChartStyle,
+					TimeRange:    state.ChartTimeRange,
+					HideUpload:   state.ChartHideUp,
+					HideDownload: state.ChartHideDown,
 				},
 			)
 			if chartsSection != "" {
@@ -190,8 +194,10 @@ func resolveViewModeHit(state PageState, pageX, pageY int) (MouseHit, bool) {
 				leftWidth := x - 1
 				innerWidth := max(1, state.Width-2)
 				_, spans := layoutTrafficModeControls(innerWidth, leftWidth, components.ChartRenderOptions{
-					Style:     state.ChartStyle,
-					TimeRange: state.ChartTimeRange,
+					Style:        state.ChartStyle,
+					TimeRange:    state.ChartTimeRange,
+					HideUpload:   state.ChartHideUp,
+					HideDownload: state.ChartHideDown,
 				})
 				for _, sp := range spans {
 					if pageX >= sp.startX && pageX < sp.endX {
@@ -339,6 +345,53 @@ func layoutTrafficModeControls(innerWidth, leftWidth int, opts components.ChartR
 		}
 	}
 
+	upColor := theme.Resolve(common.Success())
+	downColor := theme.Resolve(common.Primary())
+	if opts.Style == components.ChartStyleBar {
+		upColor = theme.Resolve(common.TokyoBlue())
+		downColor = theme.Resolve(common.TokyoPurple())
+	}
+	upStyle := lipgloss.NewStyle().
+		Background(theme.Resolve(common.TokyoSelected())).
+		Foreground(upColor).
+		Bold(true)
+	if opts.HideUpload {
+		upStyle = lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoMuted())).Faint(true)
+	}
+	downStyle := lipgloss.NewStyle().
+		Background(theme.Resolve(common.TokyoSelected())).
+		Foreground(downColor).
+		Bold(true)
+	if opts.HideDownload {
+		downStyle = lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoMuted())).Faint(true)
+	}
+
+	upRendered := upStyle.Render(" ↑ ")
+	downRendered := downStyle.Render(" ↓ ")
+	seriesSep := separatorStyle.Render("│")
+	upW := lipgloss.Width(upRendered)
+	downW := lipgloss.Width(downRendered)
+	seriesSepW := lipgloss.Width(seriesSep)
+
+	fullSegs = append(fullSegs,
+		segment{rendered: "  ", width: 2},
+		segment{
+			rendered:  upRendered,
+			width:     upW,
+			target:    MouseTargetChartToggleUp,
+			index:     -1,
+			clickable: true,
+		},
+		segment{rendered: seriesSep, width: seriesSepW},
+		segment{
+			rendered:  downRendered,
+			width:     downW,
+			target:    MouseTargetChartToggleDown,
+			index:     -1,
+			clickable: true,
+		},
+	)
+
 	fullWidth := 0
 	for _, seg := range fullSegs {
 		fullWidth += seg.width
@@ -368,6 +421,39 @@ func layoutTrafficModeControls(innerWidth, leftWidth int, opts components.ChartR
 	stylePill := activeStyle.Render(" " + trafficChartStyleLabel(opts.Style) + " ")
 	rangeW := lipgloss.Width(rangePill)
 	styleW := lipgloss.Width(stylePill)
+	seriesWidth := upW + seriesSepW + downW
+	compactWithSeries := rangeW + 1 + styleW + 1 + seriesWidth
+	if leftWidth+1+compactWithSeries <= innerWidth {
+		rightStartX := 1 + innerWidth - compactWithSeries
+		upStartX := rightStartX + rangeW + 1 + styleW + 1
+		downStartX := upStartX + upW + seriesSepW
+		return rangePill + " " + stylePill + " " + upRendered + seriesSep + downRendered, []modeControlSpan{
+			{
+				startX: rightStartX,
+				endX:   rightStartX + rangeW,
+				target: MouseTargetChartTimeRange,
+				index:  -1,
+			},
+			{
+				startX: rightStartX + rangeW + 1,
+				endX:   rightStartX + rangeW + 1 + styleW,
+				target: MouseTargetChartStyle,
+				index:  -1,
+			},
+			{
+				startX: upStartX,
+				endX:   upStartX + upW,
+				target: MouseTargetChartToggleUp,
+				index:  -1,
+			},
+			{
+				startX: downStartX,
+				endX:   downStartX + downW,
+				target: MouseTargetChartToggleDown,
+				index:  -1,
+			},
+		}
+	}
 	compactWidth := rangeW + 1 + styleW
 	if leftWidth+1+compactWidth <= innerWidth {
 		rightStartX := 1 + innerWidth - compactWidth
@@ -458,8 +544,10 @@ func renderConnModeSwitch(state PageState) string {
 
 	if state.ViewMode == ConnViewTraffic {
 		rightStr, _ := layoutTrafficModeControls(innerWidth, contentWidth, components.ChartRenderOptions{
-			Style:     state.ChartStyle,
-			TimeRange: state.ChartTimeRange,
+			Style:        state.ChartStyle,
+			TimeRange:    state.ChartTimeRange,
+			HideUpload:   state.ChartHideUp,
+			HideDownload: state.ChartHideDown,
 		})
 		if rightStr != "" {
 			rightWidth := lipgloss.Width(rightStr)
@@ -664,6 +752,8 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 		return append(hints,
 			common.InlineHelpHint{Key: "v", Desc: i18n.T("help.conns.hint_chart_style"), Tone: common.InlineHelpToneInfo},
 			common.InlineHelpHint{Key: "t", Desc: i18n.T("help.conns.hint_chart_range"), Tone: common.InlineHelpToneInfo},
+			common.InlineHelpHint{Key: "u", Desc: i18n.T("help.conns.hint_chart_up"), Tone: common.InlineHelpToneSuccess},
+			common.InlineHelpHint{Key: "d", Desc: i18n.T("help.conns.hint_chart_down"), Tone: common.InlineHelpToneInfo},
 			common.InlineHelpHint{Key: "i", Desc: i18n.T("help.conns.hint_ip_mask")},
 			common.InlineHelpHint{Key: "I", Desc: i18n.T("help.conns.hint_ip_detail"), Tone: common.InlineHelpToneInfo},
 			common.InlineHelpHint{Key: "h", Desc: i18n.T("help.conns.hint_switch")},
