@@ -82,6 +82,15 @@ func TestHandleMouseScrollForwardsToSystemStatus(t *testing.T) {
 	}
 }
 
+func TestSettingsWheelIgnoresHiddenSystemStatus(t *testing.T) {
+	s := State{activeTab: 1, SysStatus: NewSysStatusState()}
+	s.SysStatus.Supported = true
+	s, _ = s.Update(messages.PageMouseScrollMsg{Y: 20, Height: 30})
+	if s.selectedSetting != 1 {
+		t.Fatal("hidden status viewport consumed the settings wheel event")
+	}
+}
+
 func TestToPageState(t *testing.T) {
 	cfg := &config.Config{TestURL: "http://example.com"}
 	s := State{

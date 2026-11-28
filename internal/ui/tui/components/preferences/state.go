@@ -323,18 +323,15 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 // HandleMouseScroll 鼠标滚轮处理
 func (s State) HandleMouseScroll(up bool, pageY, pageHeight, actionsPanelBottomY int) (State, tea.Cmd) {
 	// If we are in the Mihomo tab and the mouse is below the actions panel (where viewport is)
-	if s.activeTab == 1 && s.SysStatus.Supported && pageY > 0 {
-		if pageY > actionsPanelBottomY {
-			mouseMsg := tea.MouseMsg{Action: tea.MouseActionPress}
-			if up {
-				mouseMsg.Button = tea.MouseButtonWheelUp
-			} else {
-				mouseMsg.Button = tea.MouseButtonWheelDown
-			}
-
-			cmd := s.SysStatus.Update(mouseMsg)
-			return s, cmd
+	if s.activeTab == 1 && s.SysStatus.Supported && s.SysStatus.Viewport.Height > 0 && pageY > actionsPanelBottomY {
+		mouseMsg := tea.MouseMsg{Action: tea.MouseActionPress}
+		if up {
+			mouseMsg.Button = tea.MouseButtonWheelUp
+		} else {
+			mouseMsg.Button = tea.MouseButtonWheelDown
 		}
+		cmd := s.SysStatus.Update(mouseMsg)
+		return s, cmd
 	}
 
 	// 编辑模式下禁用滚轮，避免误切当前正在编辑的配置项
