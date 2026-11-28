@@ -121,6 +121,7 @@ func fetchRemoteContext(ctx context.Context, source SubSource, opts DownloadOpti
 
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	defer transport.CloseIdleConnections()
+	transport.Proxy = nil
 	if source.UseProxy {
 		proxyRaw := strings.TrimSpace(opts.ProxyURL)
 		if proxyRaw != "" {

@@ -4,9 +4,27 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
+
+func TestDirectSubscriptionIgnoresDefaultProxy(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("proxies: []\n"))
+	}))
+	defer server.Close()
+
+	original := http.DefaultTransport
+	transport := original.(*http.Transport).Clone()
+	transport.Proxy = http.ProxyURL(&url.URL{Scheme: "http", Host: "127.0.0.1:0"})
+	http.DefaultTransport = transport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	_, _, err := Download(context.Background(), SubSource{Kind: SourceRemote, URL: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestDownloadWithOptionsCustomUserAgentProxyAndSkipTLS(t *testing.T) {
 	// 1. Custom User-Agent
