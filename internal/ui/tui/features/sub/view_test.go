@@ -168,10 +168,30 @@ func TestSubscriptionActiveBorderSurvivesSelection(t *testing.T) {
 		active   bool
 		selected bool
 		color    lipgloss.Color
-	}{{false, false, palette.Border}, {false, true, palette.Primary}, {true, false, palette.Success}, {true, true, palette.Success}} {
+		frame    lipgloss.Border
+	}{
+		{false, false, palette.Border, theme.Frame()},
+		{false, true, palette.Primary, lipgloss.DoubleBorder()},
+		{true, false, palette.Success, theme.Frame()},
+		{true, true, palette.Success, lipgloss.DoubleBorder()},
+	} {
 		card := renderSubCard(profile, tc.active, false, tc.selected, 48, subCardHeight)
-		corner := lipgloss.NewStyle().Foreground(theme.Resolve(tc.color)).Render(theme.Frame().TopLeft)
-		require.True(t, strings.HasPrefix(card, strings.TrimSuffix(corner, ansi.SGR(0))), card)
+		plainRows := strings.Split(ansi.Strip(card), "\n")
+		renderedRows := strings.Split(card, "\n")
+		require.Len(t, plainRows, subCardHeight)
+
+		topLine := tc.frame.TopLeft + strings.Repeat(tc.frame.Top, 48-2) + tc.frame.TopRight
+		bottomLine := tc.frame.BottomLeft + strings.Repeat(tc.frame.Bottom, 48-2) + tc.frame.BottomRight
+		require.Equal(t, topLine, plainRows[0])
+		require.Equal(t, bottomLine, plainRows[len(plainRows)-1])
+		require.Contains(t, renderedRows[0],
+			lipgloss.NewStyle().Foreground(theme.Resolve(tc.color)).Render(topLine))
+		require.Contains(t, renderedRows[len(renderedRows)-1],
+			lipgloss.NewStyle().Foreground(theme.Resolve(tc.color)).Render(bottomLine))
+		for _, row := range plainRows[1 : len(plainRows)-1] {
+			require.True(t, strings.HasPrefix(row, tc.frame.Left), row)
+			require.True(t, strings.HasSuffix(row, tc.frame.Right), row)
+		}
 	}
 }
 

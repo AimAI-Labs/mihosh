@@ -35,9 +35,9 @@ func renderList(state PageState, grid common.CardGrid) string {
 
 func renderSubCard(p service.Profile, active, updating, selected bool, width, height int) string {
 	palette := theme.Current()
-	border, titleColor := palette.Border, palette.Bright
+	frame, border, titleColor := theme.Frame(), palette.Border, palette.Bright
 	if selected {
-		border, titleColor = palette.Primary, palette.Primary
+		frame, border, titleColor = lipgloss.DoubleBorder(), palette.Primary, palette.Primary
 	}
 	if active {
 		border = palette.Success
@@ -108,5 +108,5 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 		}
 	}
 	lines := []string{common.CardHeading(inner, title, action), kind, updated, traffic, expiry, transfer, progress}
-	return common.RenderCard(width, border, lines[:height-2])
+	return common.RenderCardWithBorder(width, frame, border, lines[:height-2])
 }
