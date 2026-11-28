@@ -183,7 +183,8 @@ func (s State) HandleMouseScroll(up bool, mainX, mainY, mainWidth, mainHeight in
 	}
 	if s.unlock.open {
 		s.unlock.width = mainWidth
-		delta := unlockColumns(mainWidth)
+		// 与订阅卡片一致，滚轮按每行从左到右的顺序逐项移动。
+		delta := 1
 		if up {
 			delta = -delta
 		}

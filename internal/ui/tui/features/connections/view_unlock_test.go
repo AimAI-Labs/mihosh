@@ -1,18 +1,58 @@
 package connections
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/require"
 )
+
+func TestUnlockMouseWheelMovesOneCardAtATime(t *testing.T) {
+	const height = 10 // Only one card row fits, so crossing a row must scroll the grid.
+	for _, width := range []int{38, 80, 120} {
+		t.Run(strconv.Itoa(width), func(t *testing.T) {
+			s := State{unlock: unlockState{unlockView: unlockView{
+				open: true,
+				items: []unlockItem{
+					{name: "A"}, {name: "B"}, {name: "C"}, {name: "D"},
+					{name: "E"}, {name: "F"}, {name: "G"},
+				},
+			}}}
+			scroll := func(up bool, want int) {
+				t.Helper()
+				popup, _ := s.unlock.popup(width, height)
+				x, y, _, _ := popup.Bounds()
+				next, cmd := s.Update(messages.PageMouseScrollMsg{
+					Up: up, X: x + unlockGridInset, Y: y + unlockGridTop, Width: width, Height: height,
+				})
+				s = next
+				require.Nil(t, cmd)
+				require.Equal(t, want, s.unlock.cursor)
+				_, layout := s.unlock.popup(width, height)
+				require.GreaterOrEqual(t, want, layout.grid.Window.Start)
+				require.Less(t, want, layout.grid.Window.End)
+			}
+			scroll(true, 0)
+			last := len(s.unlock.items) - 1
+			for want := 1; want <= last; want++ {
+				scroll(false, want)
+			}
+			scroll(false, last)
+			for want := last - 1; want >= 0; want-- {
+				scroll(true, want)
+			}
+		})
+	}
+}
 
 func TestUnlockCardsFitNarrowAndWideViews(t *testing.T) {
 	profile := lipgloss.ColorProfile()
