@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
@@ -15,6 +17,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 )
@@ -87,7 +90,16 @@ func TestStatusBarMetricMenuPersistsSelectionAndOrder(t *testing.T) {
 	svc := service.NewConfigService()
 	m := Model{width: 100, height: 24, configSvc: svc, currentPage: layout.PageNodes}
 	bar := m.statusBar()
-	m, _ = clickStatusMenu(m, bar.Metrics.Start, m.mainPageLayout().statusRow()+1)
+	_, line, _ := strings.Cut(ansi.Strip(bar.Text), "\n")
+	for _, value := range []string{"↑-- ↓--", "Σ ↑-- ↓--", "MEM --"} {
+		start := strings.Index(line, value)
+		require.NotEqual(t, -1, start)
+		x := lipgloss.Width(line[:start])
+		opened, _ := clickStatusMenu(m, x, m.mainPageLayout().statusRow()+1)
+		require.Equal(t, statusMenuMetrics, opened.statusMenu.kind)
+		require.Equal(t, x, opened.statusMenu.anchor)
+	}
+	m, _ = clickStatusMenu(m, bar.Metrics.End-1, m.mainPageLayout().statusRow()+1)
 	require.Equal(t, statusMenuMetrics, m.statusMenu.kind)
 	left, top, right, _ := m.statusMenuLayout().popup.Bounds()
 
@@ -115,6 +127,52 @@ func TestStatusBarMetricMenuPersistsSelectionAndOrder(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, cfg.StatusBarMetrics)
 	require.Empty(t, layout.StatusMetrics(cfg.StatusBarMetrics))
+	m.config = cfg
+	bar = m.statusBar()
+	m, _ = clickStatusMenu(m, bar.Metrics.Start, m.mainPageLayout().statusRow()+1)
+	require.Equal(t, statusMenuMetrics, m.statusMenu.kind)
+	require.Empty(t, m.statusMenu.draft)
+}
+
+func TestStatusBarMetricMenuScrollKeepsValidTextAndBounds(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("zh-CN")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	m := Model{width: 42, height: 11, currentPage: layout.PageNodes}
+	bar := m.statusBar()
+	m, _ = clickStatusMenu(m, bar.Metrics.Start, m.mainPageLayout().statusRow()+1)
+	require.Equal(t, statusMenuMetrics, m.statusMenu.kind)
+	left, top, right, bottom := m.statusMenuLayout().popup.Bounds()
+	scrolled := false
+	for i, input := range []tea.Msg{
+		tea.KeyMsg{Type: tea.KeyDown},
+		tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress},
+		tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress},
+		tea.KeyMsg{Type: tea.KeyDown},
+		tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress},
+		tea.KeyMsg{Type: tea.KeyUp},
+		tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress},
+	} {
+		next, _ := m.update(input)
+		m = next.(Model)
+		require.Equal(t, []int{1, 2, 3, 4, 5, 4, 3}[i], m.statusMenu.focus)
+		view := m.statusMenuLayout()
+		scrolled = scrolled || view.first > 0
+		x, y, endX, endY := view.popup.Bounds()
+		require.Equal(t, [4]int{left, top, right, bottom}, [4]int{x, y, endX, endY})
+		rendered := m.View()
+		require.True(t, utf8.ValidString(rendered), "focus %d rendered invalid UTF-8", m.statusMenu.focus)
+		require.NotContains(t, rendered, string(utf8.RuneError))
+		lines := strings.Split(ansi.Strip(rendered), "\n")
+		require.Len(t, lines, m.height)
+		for _, line := range lines {
+			require.LessOrEqual(t, lipgloss.Width(line), m.width)
+		}
+		if view.first <= 1 && 1 < view.first+view.visible {
+			require.Contains(t, lines[top+2+1-view.first], "↑ ↓")
+		}
+	}
+	require.True(t, scrolled, "test did not scroll the popup viewport")
 }
 
 func TestStatusBarHistoryRetainsRecentNoticesAndCapturesInput(t *testing.T) {

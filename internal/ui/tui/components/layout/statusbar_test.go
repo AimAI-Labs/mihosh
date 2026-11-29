@@ -23,12 +23,13 @@ func TestStatusBarKeepsControlsAndWholeMetricsVisible(t *testing.T) {
 		Mode: "rule", Group: "这是一个非常长的策略组", Node: "🇭🇰 一个位于香港的超长节点名称 123456789",
 		Delay: 120, Metrics: StatusMetrics(nil), HasUpdate: true,
 	}
-	for _, width := range []int{1, 13, 20, 40, 60, 80, 120, 180} {
+	for _, width := range []int{1, 2, 3, 4, 13, 20, 40, 60, 80, 120, 180} {
 		bar := LayoutStatusBar(width, data)
 		divider, line, ok := strings.Cut(ansi.Strip(bar.Text), "\n")
 		require.True(t, ok)
 		require.Equal(t, width, lipgloss.Width(divider))
 		require.Equal(t, width, lipgloss.Width(line))
+		require.Equal(t, "◷", ansi.Cut(line, bar.History.Start, bar.History.End))
 		if width < 13 {
 			continue
 		}
@@ -48,6 +49,21 @@ func TestStatusBarKeepsControlsAndWholeMetricsVisible(t *testing.T) {
 			require.Contains(t, line, "MEM ")
 			require.Contains(t, line, "Σ ")
 		}
+	}
+}
+
+func TestStatusBarUsesEnglishModesAndOnlyAnIconForHistory(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("zh-CN")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	for mode, want := range map[string]string{"RULE": "Rule", "global": "Global", "direct": "Direct"} {
+		bar := LayoutStatusBar(100, StatusBarData{Mode: mode})
+		_, line, _ := strings.Cut(ansi.Strip(bar.Text), "\n")
+		require.Equal(t, want, ansi.Cut(line, bar.Mode.Start, bar.Mode.End))
+		require.Equal(t, "◷", ansi.Cut(line, bar.History.Start, bar.History.End))
+		require.Equal(t, "—", ansi.Cut(line, bar.Metrics.Start, bar.Metrics.End))
+		require.NotContains(t, line, i18n.T("statusbar.metrics"))
+		require.NotContains(t, line, i18n.T("statusbar.history"))
 	}
 }
 

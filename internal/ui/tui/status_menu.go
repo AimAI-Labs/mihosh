@@ -135,19 +135,19 @@ func (m Model) statusMenuLayout() statusMenuView {
 	case statusMenuMetrics:
 		for i, metric := range s.metricRows() {
 			marker := "○ "
-			arrows := "   "
+			up, down := " ", " "
 			if i < len(s.draft) {
 				marker = "✓ "
 				if i > 0 {
-					arrows = "↑" + arrows[1:]
+					up = "↑"
 				}
 				if i+1 < len(s.draft) {
-					arrows = arrows[:2] + "↓"
+					down = "↓"
 				}
 			}
 			label := marker + i18n.T("statusbar.metric."+metric)
 			if inner >= 6 {
-				label = common.PadString(ansi.Truncate(label, inner-4, "…"), inner-4) + " " + arrows
+				label = common.PadString(ansi.Truncate(label, inner-4, "…"), inner-4) + " " + up + " " + down
 			}
 			rows = append(rows, label)
 		}
@@ -317,7 +317,7 @@ func (m Model) handleStatusBarClick(x int) (tea.Model, tea.Cmd) {
 	case bar.Mode.Contains(x):
 		m.openStatusMenu(statusMenuMode, bar.Mode.Start)
 	case bar.Metrics.Contains(x):
-		m.openStatusMenu(statusMenuMetrics, bar.Metrics.Start)
+		m.openStatusMenu(statusMenuMetrics, x)
 	case bar.History.Contains(x):
 		m.openStatusMenu(statusMenuHistory, bar.History.Start)
 	case bar.Node.Contains(x) && m.connectionReady:

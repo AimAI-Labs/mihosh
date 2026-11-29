@@ -39,10 +39,13 @@ func StatusMetrics(configured []string) []string {
 
 func StatusModeLabel(mode string) string {
 	switch strings.ToLower(mode) {
-	case "rule", "global", "direct":
-		return i18n.T("nodes.mode_" + strings.ToLower(mode))
-	}
-	if mode == "" {
+	case "rule":
+		return "Rule"
+	case "global":
+		return "Global"
+	case "direct":
+		return "Direct"
+	case "":
 		return "--"
 	}
 	return mode
@@ -86,21 +89,14 @@ func LayoutStatusBar(width int, data StatusBarData) StatusBarLayout {
 	dim := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Gray()))
 	accent := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Primary()))
 	mode := StatusModeLabel(data.Mode)
-	metrics, history := i18n.T("statusbar.metrics"), i18n.T("statusbar.history")
+	const history = "◷"
 	update := ""
-	if data.HasUpdate {
+	if data.HasUpdate && width >= 3 {
 		update = " ↑"
 	}
-	if width < lipgloss.Width(metrics+" "+history+update)+45 {
-		metrics, history = "≡", "◷"
-	}
-	controlsWidth := lipgloss.Width(metrics + " " + history + update)
-	if controlsWidth >= width {
-		metrics = ansi.Truncate(metrics, width, "")
-		history, update = "", ""
-		controlsWidth = lipgloss.Width(metrics)
-	}
-	room := max(0, width-controlsWidth-1)
+	controlsWidth := lipgloss.Width(history + update)
+	// Leave room for a clickable placeholder when no metrics are visible.
+	room := max(0, width-controlsWidth-2)
 
 	bar := StatusBarLayout{}
 	line := ""
@@ -145,21 +141,29 @@ func LayoutStatusBar(width int, data StatusBarData) StatusBarLayout {
 	}
 
 	right := ""
+	separator := dim.Render(" │ ")
 	for _, value := range values {
-		segment := dim.Render(" │ ") + value
+		segment := separator + value
 		if lipgloss.Width(line+right+segment)+controlsWidth+1 <= width {
 			right += segment
 		}
 	}
+	leading := 0
 	if right != "" {
-		right += " "
+		leading = lipgloss.Width(separator)
+	} else if lipgloss.Width(line)+controlsWidth+2 <= width {
+		right = dim.Render("—")
 	}
-	line += strings.Repeat(" ", width-lipgloss.Width(line+right)-controlsWidth) + right
-	bar.Metrics.appendTo(&line, accent.Render(metrics))
-	if history != "" {
+	gap := width - lipgloss.Width(line+right) - controlsWidth
+	if right != "" {
+		line += strings.Repeat(" ", gap-1)
+		bar.Metrics.appendTo(&line, right)
+		bar.Metrics.Start += leading
 		line += " "
-		bar.History.appendTo(&line, accent.Render(history))
+	} else {
+		line += strings.Repeat(" ", gap)
 	}
+	bar.History.appendTo(&line, accent.Render(history))
 	if update != "" {
 		line += " "
 		bar.Update.appendTo(&line, accent.Render("↑"))
