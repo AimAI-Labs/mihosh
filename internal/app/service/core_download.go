@@ -18,6 +18,7 @@ import (
 
 func coreFetcher(cfg *config.Config, notify func(coreinfra.Progress)) *coreinfra.Fetcher {
 	f := coreinfra.NewFetcher()
+	f.PreferredRoute = cfg.Core.DownloadRoute
 	f.Proxy = cfg.Core.Proxy
 	if cfg.Core.DownloadTimeoutSeconds != 0 {
 		if cfg.Core.DownloadTimeoutSeconds < 30 || cfg.Core.DownloadTimeoutSeconds > 3600 {

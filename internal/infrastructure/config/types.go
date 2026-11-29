@@ -12,6 +12,7 @@ type CoreConfig struct {
 	SystemProxy            bool               `mapstructure:"system_proxy" yaml:"system_proxy"`
 	TUN                    bool               `mapstructure:"tun" yaml:"tun"`
 	DownloadTimeoutSeconds int                `mapstructure:"download_timeout_seconds" yaml:"download_timeout_seconds"`
+	DownloadRoute          string             `mapstructure:"download_route" yaml:"download_route,omitempty"`
 	ExternalController     string             `mapstructure:"external_controller" yaml:"external_controller"`
 	ExternalSecret         string             `mapstructure:"external_secret" yaml:"external_secret"`
 	ExternalMixedPort      int                `mapstructure:"external_mixed_port" yaml:"external_mixed_port"`

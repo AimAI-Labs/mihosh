@@ -13,6 +13,12 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+var downloadRoutes = []string{"auto", "proxy", "accelerator", "direct"}
+
+func (s State) downloadRouteIndex() int {
+	return max(0, slices.Index(downloadRoutes, s.downloadRoute))
+}
+
 func (s State) editForm(kind string) (State, tea.Cmd) {
 	if s.Editing {
 		return s, nil
@@ -26,6 +32,17 @@ func (s State) editForm(kind string) (State, tea.Cmd) {
 	s.form, s.Editing, s.choice = kind, true, 0
 	s.fields, s.args = nil, nil
 	s.focus = 0
+	if kind == "download-route" {
+		s.choice = s.downloadRouteIndex()
+		for _, route := range downloadRoutes {
+			label := i18n.T("core.download_route." + route)
+			if route != "auto" {
+				label = i18n.Tf("core.download_route.preferred", label)
+			}
+			s.args = append(s.args, label)
+		}
+		return s, nil
+	}
 	if kind == "geo-update" {
 		if s.selected >= 0 && s.selected < len(s.geoFiles) {
 			s.args = []string{s.geoFiles[s.selected].Key}
@@ -133,6 +150,21 @@ func (s State) confirmDeleteVersion(index int) (State, tea.Cmd) {
 	return s, nil
 }
 
+func (s State) submitPicker(index int) (State, tea.Cmd) {
+	if s.form == "delete-picker" {
+		return s.confirmDeleteVersion(index)
+	}
+	if s.Busy {
+		return s, nil
+	}
+	if index == s.downloadRouteIndex() {
+		return s.closeForm(), nil
+	}
+	s = s.closeForm()
+	s.args = []string{downloadRoutes[index]}
+	return s.begin("download-route")
+}
+
 func isChoiceForm(kind string) bool {
 	switch kind {
 	case "configure", "recover", "geo-update", "basic-config", "stop", "restart", "delete-version":
@@ -143,7 +175,7 @@ func isChoiceForm(kind string) bool {
 }
 
 func (s State) updateForm(msg tea.KeyMsg) (State, tea.Cmd) {
-	if s.form == "delete-picker" {
+	if s.form == "delete-picker" || s.form == "download-route" {
 		s.formFollowFocus = true
 		switch msg.String() {
 		case "esc":
@@ -153,7 +185,7 @@ func (s State) updateForm(msg tea.KeyMsg) (State, tea.Cmd) {
 		case "down", "j":
 			s.choice = min(len(s.args)-1, s.choice+1)
 		case "enter":
-			return s.confirmDeleteVersion(s.choice)
+			return s.submitPicker(s.choice)
 		}
 		return s, nil
 	}

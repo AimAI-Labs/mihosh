@@ -19,6 +19,7 @@ type persistedCoreConfig struct {
 	SystemProxy            bool                `yaml:"system_proxy"`
 	TUN                    bool                `yaml:"tun"`
 	DownloadTimeoutSeconds int                 `yaml:"download_timeout_seconds"`
+	DownloadRoute          string              `yaml:"download_route,omitempty"`
 	ExternalController     string              `yaml:"external_controller"`
 	ExternalSecret         string              `yaml:"external_secret"`
 	ExternalMixedPort      int                 `yaml:"external_mixed_port"`
@@ -36,6 +37,7 @@ func persistedCoreConfigFrom(c CoreConfig) persistedCoreConfig {
 		SystemProxy:            c.SystemProxy,
 		TUN:                    c.TUN,
 		DownloadTimeoutSeconds: c.DownloadTimeoutSeconds,
+		DownloadRoute:          c.DownloadRoute,
 		ExternalController:     c.ExternalController,
 		ExternalSecret:         c.ExternalSecret,
 		ExternalMixedPort:      c.ExternalMixedPort,

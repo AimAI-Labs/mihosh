@@ -50,6 +50,7 @@ func (r Route) Trusted() bool { return r.Gateway == "" }
 // Its settings are immutable while a request is running.
 type Fetcher struct {
 	DownloadTimeout time.Duration
+	PreferredRoute  string
 	Proxy           string
 	Accelerators    []Accelerator
 	RunningProxy    string
@@ -168,6 +169,16 @@ func (f *Fetcher) routes(raw string, metadata bool) ([]Route, error) {
 	}
 	direct := Route{Name: "direct"}
 	routes := make([]Route, 0, len(proxies)+len(accelerators)+1)
+	if f.PreferredRoute == "direct" {
+		routes = append(routes, direct)
+		routes = append(routes, proxies...)
+		return append(routes, accelerators...), nil
+	}
+	if f.PreferredRoute == "accelerator" && !metadata {
+		routes = append(routes, accelerators...)
+		routes = append(routes, proxies...)
+		return append(routes, direct), nil
+	}
 	routes = append(routes, proxies...)
 	if metadata {
 		// Metadata digests are only trusted from official proxy/direct routes;

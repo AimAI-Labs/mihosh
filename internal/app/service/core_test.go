@@ -53,6 +53,8 @@ func TestCoreNetworkSettingsValidateBeforeSave(t *testing.T) {
 	defer svc.Close()
 	require.Error(t, svc.SaveNetwork("socks5://localhost:1234", nil))
 	require.Error(t, svc.SaveNetwork("", []coreinfra.Accelerator{{URL: "http://unsafe.example", Metadata: true}}))
+	require.NoError(t, svc.SaveDownloadRoute("accelerator"))
+	require.Error(t, svc.SaveDownloadRoute("unknown"))
 	require.NoError(t, svc.SaveNetwork("http://localhost:8888", []coreinfra.Accelerator{}, 1200))
 	cfg, err := config.Load()
 	require.NoError(t, err)
@@ -60,6 +62,7 @@ func TestCoreNetworkSettingsValidateBeforeSave(t *testing.T) {
 	require.Equal(t, 1200, cfg.Core.DownloadTimeoutSeconds)
 	require.NotNil(t, cfg.Core.Accelerators)
 	require.Empty(t, coreFetcher(cfg, nil).Accelerators)
+	require.Equal(t, "accelerator", coreFetcher(cfg, nil).PreferredRoute)
 	require.False(t, strings.Contains(cfg.Core.Mode, "managed"), "network setup must not take ownership of an external core")
 }
 

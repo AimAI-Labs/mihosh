@@ -56,6 +56,57 @@ func TestDownloadAllowsNetworkPreferencesWithoutReplacingActiveTask(t *testing.T
 	}
 }
 
+func TestDownloadRoutePickerSharesSavedPreference(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("en-US")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	svc := service.NewCoreService()
+	defer svc.Close()
+	s := releaseFixture(t)
+	s.svc = svc
+	s = s.selectTab(3)
+	s, _ = s.Update(coreKey("f"))
+	if !s.Editing || s.choice != 0 || len(s.args) != 4 {
+		t.Fatalf("expected the default route picker on the GEO panel: %v", s.args)
+	}
+	s, _ = s.Update(coreKey("down"))
+	s, _ = s.Update(coreKey("down"))
+	s, cmd := s.Update(coreKey("enter"))
+	completeSave := func(s State, cmd tea.Cmd, want string) State {
+		t.Helper()
+		if cmd == nil {
+			t.Fatal("selecting a different route did not schedule a save")
+		}
+		result := cmd().(tea.BatchMsg)[1]().(messages.CoreOperationMsg)
+		s, _ = s.Update(result)
+		if result.Err != nil || s.Editing || s.downloadRoute != want {
+			t.Fatalf("route save: route=%s err=%v", s.downloadRoute, result.Err)
+		}
+		return s
+	}
+	s = completeSave(s, cmd, "accelerator")
+	s = s.selectTab(1)
+	const width, height = 24, 24
+	button := s.layout(width, height-footerHeight).controls[2]
+	if !strings.Contains(ansi.Strip(s.Render(width, height)), "Mirror [f]") {
+		t.Fatal("saved route is missing from the narrow versions view")
+	}
+	s, _ = s.Update(messages.PageMouseClickMsg{X: button.x, Y: button.y, Width: width, Height: height})
+	if !s.Editing || s.choice != 2 {
+		t.Fatal("the versions panel did not open the picker on the saved GEO selection")
+	}
+	picker, _ := s.formDialog(width, height)
+	direct := picker.controls[3]
+	s, cmd = s.Update(messages.PageMouseClickMsg{X: direct.x, Y: direct.y, Width: width, Height: height})
+	s = completeSave(s, cmd, "direct")
+	reopened := NewState(svc, nil, nil)
+	defer reopened.Close()
+	if reopened.downloadRoute != s.downloadRoute {
+		t.Fatal("the download preference did not survive reopening the TUI")
+	}
+}
+
 func TestDownloadAllowsInspectingAdvancedDialogsWithoutConcurrentOperations(t *testing.T) {
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
 	svc := service.NewCoreService()

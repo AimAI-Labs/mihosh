@@ -119,6 +119,37 @@ func TestDefaultAcceleratorRoutes(t *testing.T) {
 	}
 }
 
+func TestPreferredDownloadRouteKeepsFallback(t *testing.T) {
+	const proxy, accelerator, direct = "proxy:localhost:8888", "accelerator:gh-proxy.org", "direct"
+	f := NewFetcher()
+	f.envProxy = nil
+	f.Proxy = "http://localhost:8888"
+	for _, tt := range []struct {
+		preference string
+		metadata   bool
+		want       []string
+	}{
+		{"proxy", false, []string{proxy, accelerator, direct}},
+		{"accelerator", false, []string{accelerator, proxy, direct}},
+		{"accelerator", true, []string{proxy, direct, accelerator}},
+		{"direct", false, []string{direct, proxy, accelerator}},
+		{"direct", true, []string{direct, proxy, accelerator}},
+	} {
+		f.PreferredRoute = tt.preference
+		routes, err := f.routes(testAssetURL, tt.metadata)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, route := range routes {
+			names = append(names, route.Name)
+		}
+		if !reflect.DeepEqual(names, tt.want) {
+			t.Errorf("%s (metadata=%v): routes=%v, want %v", tt.preference, tt.metadata, names, tt.want)
+		}
+	}
+}
+
 func testFetcher(t *testing.T, fn func(Route, *http.Request) (int, string, error)) *Fetcher {
 	t.Helper()
 	f := NewFetcher()

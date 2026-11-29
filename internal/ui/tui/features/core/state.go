@@ -55,6 +55,7 @@ type State struct {
 	catalog              releaseCatalog
 	geoFiles             []service.GeoDataFile
 	geoErr               error
+	downloadRoute        string
 	shellPath            string
 	editor               preferences.State
 	sysStatusPending     bool
@@ -74,10 +75,12 @@ func NewState(svc *service.CoreService, configSvc *service.ConfigService, client
 		release.Assets = []service.Asset{asset}
 	}
 	var status service.Status
+	var downloadRoute string
 	if cfg, err := service.Load(); err == nil && cfg != nil {
 		status.ShellProxy = cfg.ShellProxy
+		downloadRoute = cfg.Core.DownloadRoute
 	}
-	return State{svc: svc, Status: status, editor: preferences.NewMihomoState(configSvc, client, svc), Release: release, followSelection: true, catalog: releaseCatalog{page: service.ReleasePage{Releases: []service.Release{release}}, cleanup: &releaseCleanup{}}}
+	return State{svc: svc, Status: status, downloadRoute: downloadRoute, editor: preferences.NewMihomoState(configSvc, client, svc), Release: release, followSelection: true, catalog: releaseCatalog{page: service.ReleasePage{Releases: []service.Release{release}}, cleanup: &releaseCleanup{}}}
 }
 func (s State) Refresh() tea.Cmd {
 	if s.svc == nil {
@@ -162,6 +165,7 @@ func (s State) begin(action string) (State, tea.Cmd) {
 		var err error
 		var result *service.Release
 		var shellPath string
+		var downloadRoute string
 		switch action {
 		case "service":
 			err = svc.ServiceAction(ctx, args[0])
@@ -230,6 +234,9 @@ func (s State) begin(action string) (State, tea.Cmd) {
 			err = svc.Install(ctx, release, notify)
 		case "geo-update":
 			err = svc.UpdateGeoData(ctx, args[0], notify)
+		case "download-route":
+			downloadRoute = args[0]
+			err = svc.SaveDownloadRoute(downloadRoute)
 		case "shell-proxy":
 			enabled := !status.ShellProxy
 			if len(args) > 0 {
@@ -254,7 +261,7 @@ func (s State) begin(action string) (State, tea.Cmd) {
 		if action == "tun" && !status.Running {
 			resultAction = "tun-offline"
 		}
-		return messages.CoreOperationMsg{ID: id, Release: result, Err: err, Action: resultAction, ShellPath: shellPath}
+		return messages.CoreOperationMsg{ID: id, Release: result, Err: err, Action: resultAction, ShellPath: shellPath, DownloadRoute: downloadRoute}
 	})
 }
 func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
@@ -337,6 +344,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		s.Busy = false
 		s.cancel = nil
 		s.Err = msg.Err
+		if msg.Action == "download-route" && msg.Err == nil {
+			s.downloadRoute = msg.DownloadRoute
+		}
 		if msg.Action == "shell-proxy" && msg.Err == nil {
 			s.shellPath = msg.ShellPath
 			if cfg, err := service.Load(); err == nil && cfg != nil {
@@ -651,6 +661,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		case "e":
 			if s.isDownloadsPage() {
 				return s.editForm("network")
+			}
+		case "f":
+			if s.isDownloadsPage() {
+				return s.editForm("download-route")
 			}
 		case "w":
 			return s.choose("shell-proxy")

@@ -485,11 +485,12 @@ type CoreGeoDataMsg struct {
 	Err   error
 }
 type CoreOperationMsg struct {
-	ID        uint64
-	Action    string
-	ShellPath string
-	Release   *service.Release
-	Err       error
+	ID            uint64
+	Action        string
+	ShellPath     string
+	DownloadRoute string
+	Release       *service.Release
+	Err           error
 }
 type CoreReleasePageMsg struct {
 	ID   uint64

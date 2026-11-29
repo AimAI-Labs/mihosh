@@ -76,7 +76,7 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 				{Key: "↑↓", Desc: i18n.T("core.inline.scroll")},
 				{Key: "Esc", Desc: i18n.T("core.inline.cancel")},
 			}
-		case s.form == "delete-picker":
+		case s.form == "delete-picker" || s.form == "download-route":
 			return []common.InlineHelpHint{
 				{Key: "↑↓", Desc: i18n.T("core.inline.select")},
 				{Key: "Enter", Desc: i18n.T("core.inline.run")},

@@ -101,22 +101,22 @@ func (s State) geoConfirmTarget() string {
 	return "GEO"
 }
 
-func (s State) deletePickerLayout(width int) pageLayout {
+func (s State) pickerLayout(width int, title string) pageLayout {
 	rows := make([]string, 0, len(s.args))
 	page := pageLayout{focusY: s.choice + 1}
-	for i, version := range s.args {
+	for i, option := range s.args {
 		style, marker := common.TokyoTextStyle(), "  "
 		if i == s.choice {
 			style, marker = common.HighlightStyle(), "› "
 		}
-		label := common.PadString(ansi.Truncate(marker+version, width-4, "…"), width-4)
+		label := common.PadString(ansi.Truncate(marker+option, width-4, "…"), width-4)
 		rows = append(rows, style.Render(label))
 		page.controls = append(page.controls, releaseControl{
 			actionHit: actionHit{x: 2, y: i + 1, width: width - 4, height: 1, index: i},
-			action:    "pick-version",
+			action:    "pick-option",
 		})
 	}
-	page.content = panel(i18n.T("core.action.delete-version"), strings.Join(rows, "\n"), width)
+	page.content = panel(title, strings.Join(rows, "\n"), width)
 	return page
 }
 
@@ -130,7 +130,7 @@ func formDialogPlacement(content string, width, height int) dialog.Dialog {
 // The renderer and mouse handler use the same clipped, centered dialog bounds.
 func (s State) formDialog(width, height int) (pageLayout, int) {
 	maxPopup := 76
-	if isChoiceForm(s.form) || s.form == "delete-picker" {
+	if isChoiceForm(s.form) || s.form == "delete-picker" || s.form == "download-route" {
 		maxPopup = 58
 	}
 	popupWidth := max(24, min(maxPopup, width-4))
@@ -142,7 +142,9 @@ func (s State) formDialog(width, height int) (pageLayout, int) {
 	case "details":
 		page.content = s.coreDetails(popupWidth)
 	case "delete-picker":
-		page = s.deletePickerLayout(popupWidth)
+		page = s.pickerLayout(popupWidth, i18n.T("core.action.delete-version"))
+	case "download-route":
+		page = s.pickerLayout(popupWidth, i18n.T("core.action.download-route"))
 	default:
 		if isChoiceForm(s.form) {
 			page = s.choiceLayout(popupWidth)
@@ -214,8 +216,8 @@ func (s State) clickForm(msg messages.PageMouseClickMsg) (State, tea.Cmd) {
 	for _, control := range page.controls {
 		hit := control.actionHit
 		if hit.height > 0 && msg.X >= hit.x && msg.X < hit.x+hit.width && msg.Y == hit.y {
-			if control.action == "pick-version" {
-				return s.confirmDeleteVersion(hit.index)
+			if control.action == "pick-option" {
+				return s.submitPicker(hit.index)
 			}
 			if control.action == "confirm" {
 				return s.submitChoice()

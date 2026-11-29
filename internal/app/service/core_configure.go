@@ -119,6 +119,19 @@ func (s *CoreService) SaveNetwork(proxy string, accelerators []coreinfra.Acceler
 		return nil
 	})
 }
+
+func (s *CoreService) SaveDownloadRoute(route string) error {
+	switch route {
+	case "auto", "proxy", "accelerator", "direct":
+		return config.Update(func(cfg *config.Config) error {
+			cfg.Core.DownloadRoute = route
+			return nil
+		})
+	default:
+		return errors.New("invalid download route preference")
+	}
+}
+
 func (s *CoreService) UseExternal() error {
 	return s.switchToExternal("", "", 0)
 }
