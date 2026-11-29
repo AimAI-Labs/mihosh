@@ -77,7 +77,7 @@ func (s *ProfileService) ListProfiles() ([]profile.Profile, string, error) {
 // AddProfile 新增订阅：生成 UID + 创建 profile 目录 + 写入元数据。
 // 返回新建的 Profile。
 func (s *ProfileService) AddProfile(name string, src profile.SubSource) (profile.Profile, error) {
-	name = trimSpace(name)
+	name = strings.TrimSpace(name)
 	if name == "" {
 		return profile.Profile{}, errors.New("订阅名称不能为空")
 	}
@@ -108,6 +108,9 @@ func saveNewProfile(p profile.Profile, raw []byte, useRawAsSource bool, validate
 			if err := validate(cfg); err != nil {
 				return err
 			}
+		}
+		if err := validateUniqueProfileName(cfg.Subs, p.Name); err != nil {
+			return err
 		}
 		uid, path, err := reserveProfileUID(cfg.Subs, newUID)
 		if err != nil {
@@ -190,20 +193,17 @@ func (s *ProfileService) DeleteProfile(uid string) error {
 
 // RenameProfile 重命名订阅。
 func (s *ProfileService) RenameProfile(uid, newName string) error {
-	newName = trimSpace(newName)
+	newName = strings.TrimSpace(newName)
 	if newName == "" {
 		return errors.New("订阅名称不能为空")
 	}
-	return s.mutateProfile(uid, func(p *profile.Profile) error {
-		p.Name = newName
-		return nil
-	})
+	return s.mutateProfile(uid, newName, nil)
 }
 
 // EditProfile 编辑订阅元数据（名称 + 来源），就地校验并持久化。
 // 校验逻辑与 AddProfile 对齐：名称非空、来源非空，并按内容规范化 Kind。
 func (s *ProfileService) EditProfile(uid, name string, src profile.SubSource) error {
-	name = trimSpace(name)
+	name = strings.TrimSpace(name)
 	if name == "" {
 		return errors.New("订阅名称不能为空")
 	}
@@ -223,8 +223,7 @@ func (s *ProfileService) EditProfile(uid, name string, src profile.SubSource) er
 	} else if src.UpdateInterval < 0 {
 		src.UpdateInterval = 0
 	}
-	return s.mutateProfile(uid, func(p *profile.Profile) error {
-		p.Name = name
+	return s.mutateProfile(uid, name, func(p *profile.Profile) error {
 		if !p.Source.SameOrigin(src) {
 			if err := profile.BindLegacyRawSource(*p); err != nil {
 				return err
@@ -684,13 +683,36 @@ func (s *ProfileService) uidExists(uid string) (bool, error) {
 	return true, nil
 }
 
+func validateUniqueProfileName(subs []profile.Profile, name string) error {
+	for _, p := range subs {
+		if strings.EqualFold(strings.TrimSpace(p.Name), name) {
+			return errors.New(i18n.T("sub.err.duplicate_name"))
+		}
+	}
+	return nil
+}
+
 // mutateProfile 修改单个订阅元数据后持久化。
-func (s *ProfileService) mutateProfile(uid string, fn func(*profile.Profile) error) error {
+func (s *ProfileService) mutateProfile(uid, name string, fn func(*profile.Profile) error) error {
 	return config.Update(func(cfg *config.Config) error {
 		for i := range cfg.Subs {
-			if cfg.Subs[i].UID == uid {
-				return fn(&cfg.Subs[i])
+			p := &cfg.Subs[i]
+			if p.UID != uid {
+				continue
 			}
+			// Existing duplicate names must remain editable so users can resolve them.
+			if !strings.EqualFold(strings.TrimSpace(p.Name), name) {
+				if err := validateUniqueProfileName(cfg.Subs, name); err != nil {
+					return err
+				}
+			}
+			if fn != nil {
+				if err := fn(p); err != nil {
+					return err
+				}
+			}
+			p.Name = name
+			return nil
 		}
 		return ErrSubNotFound
 	})

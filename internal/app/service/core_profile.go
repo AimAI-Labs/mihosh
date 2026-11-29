@@ -272,11 +272,6 @@ func (s *CoreService) prepareManagedCandidate(ctx context.Context, cfg *config.C
 	if err != nil {
 		return nil, "", err
 	}
-	if backup != "" {
-		if err = os.Chmod(filepath.Join(backupDir, backup), 0600); err != nil {
-			return nil, "", err
-		}
-	}
 	return data, backup, nil
 }
 

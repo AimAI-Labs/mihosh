@@ -84,6 +84,45 @@ func TestProfileService_AddRejectsEmpty(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestProfileService_RejectsDuplicateNames(t *testing.T) {
+	i18n.Init()
+	s := newIsolatedService(t)
+	source := profile.SubSource{Kind: profile.SourceLocal, Path: "/p/a.yaml"}
+	first, err := s.AddProfile("Alpha", source)
+	require.NoError(t, err)
+	otherSource := profile.SubSource{Kind: profile.SourceLocal, Path: "/p/b.yaml"}
+	_, err = s.AddProfile("  alpha ", otherSource)
+	require.EqualError(t, err, i18n.T("sub.err.duplicate_name"))
+	second, err := s.AddProfile("Beta", source)
+	require.NoError(t, err)
+	require.EqualError(t, s.RenameProfile(second.UID, "ALPHA"), i18n.T("sub.err.duplicate_name"))
+	require.EqualError(t, s.EditProfile(second.UID, " Alpha ", otherSource), i18n.T("sub.err.duplicate_name"))
+	list, _, err := s.ListProfiles()
+	require.NoError(t, err)
+	require.Equal(t, []profile.Profile{first, second}, list)
+}
+
+func TestProfileService_CanEditExistingDuplicate(t *testing.T) {
+	s := newIsolatedService(t)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	source := profile.SubSource{Kind: profile.SourceLocal, Path: "/p/a.yaml"}
+	cfg.Subs = []profile.Profile{
+		{UID: "legacy1", Name: "Alpha", Source: source},
+		{UID: "legacy2", Name: "Alpha", Source: source},
+	}
+	require.NoError(t, config.Save(cfg))
+	otherSource := profile.SubSource{Kind: profile.SourceLocal, Path: "/p/b.yaml"}
+	require.NoError(t, s.EditProfile("legacy2", "Alpha", otherSource))
+	require.NoError(t, s.RenameProfile("legacy2", "Beta"))
+	list, _, err := s.ListProfiles()
+	require.NoError(t, err)
+	require.Len(t, list, 2)
+	require.Equal(t, cfg.Subs[0], list[0])
+	require.Equal(t, "Beta", list[1].Name)
+	require.Equal(t, otherSource, list[1].Source)
+}
+
 func TestProfileService_Delete(t *testing.T) {
 	s := newIsolatedService(t)
 

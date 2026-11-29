@@ -65,6 +65,47 @@ func TestManagedProfileCanBeSavedOfflineAndSanitizesInbound(t *testing.T) {
 	require.True(t, os.IsNotExist(err))
 }
 
+func TestManagedProfileCanBeReaddedWithLegacyBackups(t *testing.T) {
+	svc, uid, old := prepareManagedProfile(t)
+	root, err := config.GetConfigDir()
+	require.NoError(t, err)
+	backupDir := filepath.Join(root, "config-backups")
+	require.NoError(t, os.MkdirAll(backupDir, 0700))
+	oldest := time.Now().Add(-time.Hour).Unix()
+	for i := range profile.MaxBackups {
+		name := fmt.Sprintf("config.yaml.bak.%d", oldest+int64(i))
+		require.NoError(t, os.WriteFile(filepath.Join(backupDir, name), []byte("mode: rule\n"), 0600))
+	}
+	profiles := NewProfileService(nil)
+	previous, err := profiles.findProfile(uid)
+	require.NoError(t, err)
+	raw, err := profile.ReadRawFile(uid)
+	require.NoError(t, err)
+	require.NoError(t, profiles.DeleteProfile(uid))
+	readded, err := profiles.AddProfile(previous.Name, previous.Source)
+	require.NoError(t, err)
+	require.NotEqual(t, uid, readded.UID)
+	require.NoError(t, profile.WriteRaw(readded.UID, raw))
+
+	result, err := svc.ApplyProfile(t.Context(), readded.UID, false)
+	require.NoError(t, err)
+	require.True(t, result.ActiveSaved)
+	backup := filepath.Join(backupDir, result.BackupName)
+	saved, err := os.ReadFile(backup)
+	require.NoError(t, err)
+	require.Equal(t, old, saved)
+	info, err := os.Stat(backup)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0600), info.Mode().Perm())
+	entries, err := os.ReadDir(backupDir)
+	require.NoError(t, err)
+	require.Len(t, entries, profile.MaxBackups)
+	require.NoFileExists(t, filepath.Join(backupDir, fmt.Sprintf("config.yaml.bak.%d", oldest)))
+	_, active, err := profiles.ListProfiles()
+	require.NoError(t, err)
+	require.Equal(t, readded.UID, active)
+}
+
 func TestUseBasicConfigKeepsEndpointAndBacksUpSubscription(t *testing.T) {
 	svc, uid, _ := prepareManagedProfile(t)
 	_, err := svc.ApplyProfile(context.Background(), uid, false)

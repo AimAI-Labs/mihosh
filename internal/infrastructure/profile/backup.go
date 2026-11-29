@@ -10,12 +10,15 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
 
 // MaxBackups 保留的备份份数上限（与 spec 一致：10）。
 const MaxBackups = 10
+
+const configBackupPrefix = "config.yaml.bak."
 
 // BackupConfig 在覆盖前把 targetPath 备份到 config-backups/。
 //
@@ -40,11 +43,11 @@ func BackupConfig(targetPath string) (string, error) {
 		return "", err
 	}
 	ts := time.Now().UnixNano()
-	name := fmt.Sprintf("config.yaml.bak.%020d", ts)
+	name := fmt.Sprintf("%s%020d", configBackupPrefix, ts)
 	dst := filepath.Join(backupDir, name)
 	for _, err := os.Stat(dst); err == nil; _, err = os.Stat(dst) {
 		ts++
-		name = fmt.Sprintf("config.yaml.bak.%020d", ts)
+		name = fmt.Sprintf("%s%020d", configBackupPrefix, ts)
 		dst = filepath.Join(backupDir, name)
 	}
 	if err := atomicWrite(dst, src, 0600); err != nil {
@@ -78,24 +81,34 @@ func rotateBackups(dir string) error {
 		return fmt.Errorf("读取备份目录失败: %w", err)
 	}
 
-	var backups []string
+	type backup struct {
+		name    string
+		created time.Time
+	}
+	var backups []backup
 	for _, e := range entries {
-		if e.IsDir() {
+		stamp, ok := strings.CutPrefix(e.Name(), configBackupPrefix)
+		if !ok || e.IsDir() {
 			continue
 		}
-		if strings.HasPrefix(e.Name(), "config.yaml.bak.") {
-			backups = append(backups, e.Name())
+		value, err := strconv.ParseInt(stamp, 10, 64)
+		if err != nil {
+			continue
 		}
+		// Older releases used Unix seconds, while current filenames use padded nanoseconds.
+		created := time.Unix(0, value)
+		if len(stamp) <= 10 {
+			created = time.Unix(value, 0)
+		}
+		backups = append(backups, backup{name: e.Name(), created: created})
 	}
 	if len(backups) <= MaxBackups {
 		return nil
 	}
 
-	// 按文件名排序：时间戳越大越新。删除最旧的若干个。
-	sort.Strings(backups)
-	toDelete := backups[:len(backups)-MaxBackups]
-	for _, name := range toDelete {
-		if err := os.Remove(filepath.Join(dir, name)); err != nil {
+	sort.Slice(backups, func(i, j int) bool { return backups[i].created.Before(backups[j].created) })
+	for _, old := range backups[:len(backups)-MaxBackups] {
+		if err := os.Remove(filepath.Join(dir, old.name)); err != nil {
 			// 单个删除失败不中断，继续删其余。
 			continue
 		}
