@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -23,6 +24,7 @@ func (s State) editForm(kind string) (State, tea.Cmd) {
 	if s.Editing {
 		return s, nil
 	}
+	s.releaseClicks = common.DoubleClickDetector[string]{}
 	if !s.Busy {
 		s.Err, s.task = nil, ""
 	}
@@ -167,7 +169,7 @@ func (s State) submitPicker(index int) (State, tea.Cmd) {
 
 func isChoiceForm(kind string) bool {
 	switch kind {
-	case "configure", "recover", "geo-update", "basic-config", "stop", "restart", "delete-version":
+	case "configure", "recover", "geo-update", "basic-config", "stop", "restart", "delete-version", "install":
 		return true
 	default:
 		return strings.HasPrefix(kind, "api:")
@@ -285,6 +287,7 @@ func (s State) updateForm(msg tea.KeyMsg) (State, tea.Cmd) {
 func (s State) closeForm() State {
 	s.selected, s.scroll = s.formSelection, s.formScroll
 	s.Editing, s.form = false, ""
+	s.formRelease = service.Release{}
 	s.fields, s.args, s.formErr = nil, nil, nil
 	s.focus, s.choice, s.formSelection, s.formScroll = 0, 0, 0, 0
 	s.dialogScroll, s.formFollowFocus = 0, false
@@ -297,7 +300,14 @@ func (s State) submitChoice() (State, tea.Cmd) {
 	}
 	action := s.form
 	args := append([]string(nil), s.args...)
+	release := s.formRelease
 	s = s.closeForm()
+	if action == "install" {
+		if s.releaseInstalled(release.Version()) {
+			return s, nil
+		}
+		s.Release = release
+	}
 	if action == "geo-update" || action == "delete-version" {
 		s.args = args
 	}

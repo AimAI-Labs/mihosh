@@ -1267,7 +1267,7 @@
   "core.desc.upgrade": "Download and use the latest stable release, restarting a running core.",
   "core.desc.rollback": "Having trouble after an update? Return to the previous version.",
   "core.desc.version": "Enter a version to select it for download and activation.",
-  "core.desc.install": "Download the selected version without switching the active version.",
+  "core.desc.install": "Download Mihomo %s?",
   "core.desc.activate": "The selected version must be installed. Switching may restart the core.",
   "core.desc.import": "Provide an extracted core executable and its independently verified SHA-256.",
   "core.desc.network": "Adjust if downloads fail or are slow. Tries proxy, GitHub mirrors, then direct.",

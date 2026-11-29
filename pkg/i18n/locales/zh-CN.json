@@ -1267,7 +1267,7 @@
   "core.desc.upgrade": "下载并使用最新稳定版，运行中会重启。",
   "core.desc.rollback": "更新后遇到问题？恢复之前使用的版本。",
   "core.desc.version": "输入版本号，将它设为下方下载和使用的目标。",
-  "core.desc.install": "只下载所选版本，不改变当前使用的版本。",
+  "core.desc.install": "确认下载 Mihomo %s？",
   "core.desc.activate": "所选版本需已下载；切换时可能重启内核。",
   "core.desc.import": "选择已解压的内核文件，并填写独立核对的 SHA-256。",
   "core.desc.network": "下载慢或失败时调整；默认按可用代理、加速网址、直连顺序尝试。",

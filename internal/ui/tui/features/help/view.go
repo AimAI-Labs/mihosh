@@ -126,7 +126,7 @@ func buildHelpSections(ctx HelpContext) []section {
 		if ctx.CoreReleases {
 			sections = append(sections, section{title: i18n.T("core.catalog.title"), bindings: []keybinding{
 				{"↑↓", i18n.T("core.catalog.help.select")},
-				{"Enter / i", i18n.T("core.catalog.help.download")},
+				{i18n.T("help.key.enter_or_double_click") + " / i", i18n.T("core.catalog.help.download")},
 				{"a", i18n.T("core.catalog.help.activate")},
 				{"PgUp / PgDn", i18n.T("core.catalog.help.pages")},
 				{"r / v", i18n.T("core.catalog.help.refresh")},

@@ -70,6 +70,10 @@ func TestVersionTabQueriesListWithoutInstallingOrSwitching(t *testing.T) {
 		t.Fatal("navigating versions must only change the selection")
 	}
 	s, cmd = s.Update(coreKey("enter"))
+	if !s.Editing || s.form != "install" || s.Busy || cmd != nil {
+		t.Fatal("Enter did not open confirmation for the selected version")
+	}
+	s, cmd = s.Update(coreKey("enter"))
 	defer s.Close()
 	if !s.Busy || s.task != "install" || s.Release.Tag != "v1.20.9" || cmd == nil {
 		t.Fatal("Enter did not queue download of the selected version")
@@ -109,6 +113,7 @@ func TestVersionListInstalledAndChecksumGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	next, cmd := s.Update(coreKey("enter"))
+	next, cmd = next.Update(coreKey("enter"))
 	defer next.Close()
 	if !next.Busy || next.task != "install" || cmd == nil {
 		t.Fatal("Enter after the checksum notice did not start the verified install")
@@ -163,13 +168,27 @@ func TestVersionListMouseSelectionAndDownloadMatchRenderedPositions(t *testing.T
 			for y, line := range strings.Split(view, "\n") {
 				if at := strings.Index(line, "v1.20.9"); at >= 0 {
 					x := lipgloss.Width(line[:at])
-					next, cmd := s.Update(messages.PageMouseClickMsg{X: x, Y: y, Width: width, Height: 30})
-					if next.selected != 1 || next.Release.Tag != "v1.20.9" || next.Busy || cmd != nil {
+					click := messages.PageMouseClickMsg{X: x, Y: y, Width: width, Height: 30}
+					next, cmd := s.Update(click)
+					if next.selected != 1 || next.Release.Tag != "v1.20.9" || next.Editing || next.Busy || cmd != nil {
 						t.Fatalf("%s %d: row click did not select without downloading", lang, width)
 					}
-					next, cmd = next.Update(coreKey("enter"))
+					next, cmd = next.Update(click)
+					dialog, _ := next.formDialog(width, 30)
+					if !next.Editing || next.Busy || cmd != nil || !strings.Contains(ansi.Strip(dialog.content), i18n.Tf("core.desc.install", "v1.20.9")) {
+						t.Fatalf("%s %d: double-click did not open confirmation for the clicked version (editing=%t, busy=%t, command=%t, dialog=%q)", lang, width, next.Editing, next.Busy, cmd != nil, ansi.Strip(dialog.content))
+					}
+					cancelled, cancelCmd := next.Update(coreKey("esc"))
+					if cancelled.Editing || cancelled.Busy || cancelCmd != nil {
+						t.Fatal("cancelling confirmation started a download")
+					}
+					// A refresh may replace the selected row while the dialog is open.
+					next = next.applyReleasePage(olderReleases(1, 3, false))
+					dialog, _ = next.formDialog(width, 30)
+					confirm := dialog.controls[0]
+					next, cmd = next.Update(messages.PageMouseClickMsg{X: confirm.x, Y: confirm.y, Width: width, Height: 30})
 					if !next.Busy || next.task != "install" || next.Release.Tag != "v1.20.9" || cmd == nil {
-						t.Fatalf("%s %d: Enter did not download the clicked version", lang, width)
+						t.Fatalf("%s %d: confirming did not download the original version", lang, width)
 					}
 					next.cancel()
 					found = true
@@ -708,6 +727,7 @@ func TestReleaseCatalogueStorageFailureDoesNotAffectActiveTask(t *testing.T) {
 	}
 	s, _ = s.releaseAction("next")
 	s, _ = s.releaseAction("install")
+	s, _ = s.submitChoice()
 	defer s.Close()
 	result := messages.CoreReleasePageMsg{ID: s.catalog.requestID, Page: service.ReleasePage{Page: 2, Releases: []service.Release{r}}}
 	s, cmd := s.Update(result)
@@ -735,6 +755,7 @@ func TestReleaseRefreshCanRunAlongsideInstall(t *testing.T) {
 		if s.releaseActivity() != i18n.T(loading) {
 			t.Fatal("refresh cause was missing from the loading status")
 		}
+		s, _ = s.Update(coreKey("enter"))
 		s, install := s.Update(coreKey("enter"))
 		defer s.Close()
 		op := s.generation

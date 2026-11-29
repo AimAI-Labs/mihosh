@@ -38,6 +38,9 @@ func (s State) choiceLayout(width int) pageLayout {
 	if s.form == "delete-version" {
 		desc = i18n.Tf("core.desc.delete-version", s.args[0])
 	}
+	if s.form == "install" {
+		desc = i18n.Tf("core.desc.install", s.formRelease.Version())
+	}
 	innerWidth := max(1, width-4)
 	borderColor, titleColor := choiceDialogColors(s.form)
 	divider := lipgloss.NewStyle().Foreground(theme.Resolve(t.Border)).Render(strings.Repeat("─", innerWidth))

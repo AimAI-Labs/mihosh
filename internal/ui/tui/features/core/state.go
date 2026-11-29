@@ -31,6 +31,7 @@ type State struct {
 	Editing              bool
 	form                 string
 	formErr              error
+	formRelease          service.Release
 	args                 []string
 	fields               []textinput.Model
 	focus                int
@@ -53,6 +54,7 @@ type State struct {
 	updates              chan service.Progress
 	generation           uint64
 	catalog              releaseCatalog
+	releaseClicks        common.DoubleClickDetector[string]
 	geoFiles             []service.GeoDataFile
 	geoErr               error
 	downloadRoute        string
@@ -390,6 +392,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			for _, control := range page.controls {
 				hit := control.actionHit
 				if msg.X >= hit.x && msg.X < hit.x+hit.width && y == hit.y {
+					s.releaseClicks = common.DoubleClickDetector[string]{}
 					switch control.action {
 					case "refresh":
 						return s.releaseAction("refresh")
@@ -409,7 +412,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 					return s.choose("geo-update")
 				}
 			}
-			return s.clickReleasePage(page, msg.X, y)
+			return s.clickReleasePage(page, msg.X, y, time.Now())
 		}
 		if s.tab == 4 {
 			for _, control := range page.controls {
@@ -459,6 +462,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			}
 		}
 	case messages.PageMouseScrollMsg:
+		s.releaseClicks = common.DoubleClickDetector[string]{}
 		if s.Editing {
 			return s.scrollForm(msg)
 		}
@@ -536,6 +540,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		s.followSelection = true
 		return s, nil
 	case tea.KeyMsg:
+		s.releaseClicks = common.DoubleClickDetector[string]{}
 		if s.tab == 4 && !s.Editing {
 			if s.serviceFocus && !s.hasServiceCard() {
 				s.serviceFocus = false

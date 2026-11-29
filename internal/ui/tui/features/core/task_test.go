@@ -59,7 +59,7 @@ func TestTaskFooterAllowsBrowsingAndCancelsWithoutStartingAnotherTask(t *testing
 	t.Cleanup(func() { i18n.SetLanguageOverride("") })
 	s := releaseFixture(t).selectRelease(2)
 	before := s.layout(120, 26)
-	s, _ = s.releaseAction("install")
+	s, _ = s.begin("install")
 	defer s.Close()
 	s.Progress = coreinfra.Progress{Route: "direct", Downloaded: 1 << 20, Total: 4 << 20}
 	after := s.layout(120, 26)
@@ -130,7 +130,7 @@ func TestTaskFooterResultsAndTerminalBounds(t *testing.T) {
 			for _, height := range []int{1, 2, 4, 8, 24} {
 				for _, result := range []error{nil, context.Canceled, errors.New(strings.Repeat("download failed ", 50))} {
 					s := releaseFixture(t)
-					s, _ = s.releaseAction("install")
+					s, _ = s.begin("install")
 					s.Close()
 					s, _ = s.Update(messages.CoreOperationMsg{ID: s.generation, Action: "install", Err: result})
 					view := s.Render(width, height)

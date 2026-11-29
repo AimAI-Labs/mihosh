@@ -335,6 +335,9 @@ func (s State) releaseAction(action string) (State, tea.Cmd) {
 					return messages.NoticeMsg{Text: i18n.T("core.catalog.unverified"), Level: messages.NoticeError}
 				}
 			}
+			s, cmd := s.editForm("install")
+			s.formRelease = r
+			return s, cmd
 		} else if !installed || (s.Status.Mode == "managed" && s.Status.Version == r.Version()) {
 			return s, nil
 		}

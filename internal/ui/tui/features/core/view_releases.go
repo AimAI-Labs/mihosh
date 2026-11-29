@@ -2,9 +2,10 @@ package core
 
 import (
 	"fmt"
-	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"strings"
+	"time"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
@@ -205,16 +206,21 @@ func (s State) releaseLayout(width, height int) pageLayout {
 	return result
 }
 
-func (s State) clickReleasePage(page pageLayout, x, y int) (State, tea.Cmd) {
+func (s State) clickReleasePage(page pageLayout, x, y int, now time.Time) (State, tea.Cmd) {
 	for _, hit := range page.releases {
 		if x >= hit.x && x < hit.x+hit.width && y >= hit.y && y < hit.y+hit.height {
 			if s.tab != 1 {
 				s = s.selectTab(1)
 			}
-			next := s.selectRelease(hit.index)
-			return next.maybeLoadMore()
+			s = s.selectRelease(hit.index)
+			if s.releaseClicks.IsDoubleClick(s.Release.Version(), hit.index, now) {
+				s.releaseClicks = common.DoubleClickDetector[string]{}
+				return s.releaseAction("install")
+			}
+			return s.maybeLoadMore()
 		}
 	}
+	s.releaseClicks = common.DoubleClickDetector[string]{}
 	return s, nil
 }
 
