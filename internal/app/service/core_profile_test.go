@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -147,6 +148,28 @@ func TestStartCreatesBasicConfigWhenManagedFileIsMissing(t *testing.T) {
 	require.Empty(t, cfg.ActiveSub)
 	log, _, _ := svc.ReadLogs(0)
 	require.Contains(t, log, "Managed configuration was missing")
+}
+
+func TestStartReportsOccupiedProxyPortAndControllerAddress(t *testing.T) {
+	svc, _, _ := prepareManagedProfile(t)
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer listener.Close()
+	addr := listener.Addr().(*net.TCPAddr)
+	path, err := config.ManagedMihomoConfigPath()
+	require.NoError(t, err)
+
+	require.NoError(t, config.WriteMihomoField(path, "mixed-port", addr.Port))
+	var listenErr *net.OpError
+	err = svc.Start(context.Background())
+	require.ErrorContains(t, err, fmt.Sprintf("proxy port %d", addr.Port))
+	require.ErrorAs(t, err, &listenErr)
+
+	require.NoError(t, config.WriteMihomoField(path, "mixed-port", 0))
+	require.NoError(t, config.WriteMihomoField(path, "external-controller", addr.String()))
+	err = svc.Start(context.Background())
+	require.ErrorContains(t, err, "controller address "+addr.String())
+	require.ErrorAs(t, err, &listenErr)
 }
 
 func TestManagedProfileReloadFailureRestoresFileAndMetadata(t *testing.T) {

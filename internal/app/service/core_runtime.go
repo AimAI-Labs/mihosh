@@ -159,18 +159,18 @@ func (s *CoreService) start(ctx context.Context, skipRecovery ...bool) error {
 	if port, ok := data["mixed-port"].(int); ok && port > 0 {
 		listener, e := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 		if e != nil {
-			return errors.New("proxy port is already in use")
+			return fmt.Errorf("cannot bind proxy port %d: %w", port, e)
 		}
 		_ = listener.Close()
 	}
 	listener, e := net.Listen("tcp", endpoint.ExternalController)
 	if e != nil {
-		return errors.New("controller address is already in use")
+		return fmt.Errorf("cannot bind controller address %s: %w", endpoint.ExternalController, e)
 	}
 	_ = listener.Close()
 	client := api.NewClient(endpoint, 500)
 	if _, err = client.GetVersion(); err == nil {
-		return errors.New("controller address is already in use; choose another port")
+		return fmt.Errorf("controller address %s is already in use; choose another port", endpoint.ExternalController)
 	}
 	if err = s.prepareNetwork(ctx, root, cfg, binary); err != nil {
 		return err
