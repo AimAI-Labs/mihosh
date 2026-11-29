@@ -57,7 +57,7 @@ func (s State) choiceLayout(width int) pageLayout {
 	cancelW := lipgloss.Width(cancelLabel)
 
 	confirmStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Primary)).Background(theme.Resolve(t.Selected)).Bold(true)
-	if s.Busy {
+	if s.operationBusy(s.form) {
 		confirmStyle = lipgloss.NewStyle().Foreground(theme.Resolve(t.Muted)).Background(theme.Resolve(t.Selected))
 	} else {
 		switch s.form {

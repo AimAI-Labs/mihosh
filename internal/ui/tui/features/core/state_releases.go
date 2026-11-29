@@ -314,7 +314,7 @@ func (s State) releaseAction(action string) (State, tea.Cmd) {
 		}
 		return s, nil
 	case "install", "activate":
-		if s.Busy {
+		if s.operationBusy(action) {
 			return s, nil
 		}
 		r, ok := s.selectedRelease()

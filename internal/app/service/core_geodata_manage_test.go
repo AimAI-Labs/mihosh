@@ -106,16 +106,14 @@ func TestGeoDataCustomProviderRemainsUntouched(t *testing.T) {
 	}
 }
 
-func TestGeoDataManagementRejectsExternalMode(t *testing.T) {
-	svc, _ := geoDataManageFixture(t, "{}\n")
+func TestGeoDataCanBePreparedBeforeAnyCoreIsInstalled(t *testing.T) {
+	svc, dir := geoDataManageFixture(t, "")
 	if err := config.Update(func(cfg *config.Config) error { cfg.Core.Mode = "external"; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.GeoDataFiles(); err == nil || !strings.Contains(err.Error(), "managed") {
-		t.Fatalf("external list error=%v", err)
-	}
-	if err := svc.UpdateGeoData(context.Background(), "mmdb", nil); err == nil || !strings.Contains(err.Error(), "managed") {
-		t.Fatalf("external update error=%v", err)
+	files, err := svc.GeoDataFiles()
+	if err != nil || len(files) != 4 || !files[0].Updatable || files[0].Path != filepath.Join(dir, "Country.mmdb") {
+		t.Fatalf("GEO files before installation: %+v, error=%v", files, err)
 	}
 }
 
@@ -130,9 +128,9 @@ func TestGeoDataUpdateRejectsUnknownBusyAndCancelledBeforeNetwork(t *testing.T) 
 	if err := svc.UpdateGeoData(ctx, "mmdb", notify); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled update error=%v", err)
 	}
-	svc.mu.Lock()
+	svc.geoMu.Lock()
 	err := svc.UpdateGeoData(context.Background(), "mmdb", notify)
-	svc.mu.Unlock()
+	svc.geoMu.Unlock()
 	if err == nil || !strings.Contains(err.Error(), "active") {
 		t.Fatalf("busy update error=%v", err)
 	}
@@ -196,7 +194,11 @@ func TestGeoDataUpdateDownloadsVerifiedOfficialAssetAndRefreshesFileStatus(t *te
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var progress coreinfra.Progress
-	if err := svc.UpdateGeoData(ctx, "mmdb", func(p coreinfra.Progress) { progress = p }); err != nil {
+	// Hold the same lock CoreService.Install holds during a version download.
+	svc.mu.Lock()
+	err := svc.UpdateGeoData(ctx, "mmdb", func(p coreinfra.Progress) { progress = p })
+	svc.mu.Unlock()
+	if err != nil {
 		t.Fatal(err)
 	}
 	if requests.Load() != 2 || progress.Downloaded != int64(len(body)) || progress.Route != "accelerator:gh-proxy.org" {

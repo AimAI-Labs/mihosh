@@ -65,7 +65,7 @@ func (m Model) applyCoreEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		return m, cmd, true
 
 	case messages.CoreStatusMsg, messages.CoreServiceLogMsg, messages.CoreGeoDataMsg, messages.CoreProgressTickMsg, messages.CoreOperationMsg, messages.SysStatusResultMsg:
-		if result, ok := msg.(messages.CoreOperationMsg); ok && result.ID != m.coreState.OperationID() {
+		if result, ok := msg.(messages.CoreOperationMsg); ok && !m.coreState.AcceptsOperation(result.ID) {
 			return m, nil, true
 		}
 		var cmd tea.Cmd

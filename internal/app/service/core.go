@@ -47,6 +47,7 @@ type CoreService struct {
 		expires    time.Time
 	}
 	mu      sync.Mutex
+	geoMu   sync.Mutex
 	process *exec.Cmd
 	done    chan error
 	stop    context.CancelFunc
@@ -240,6 +241,8 @@ func (s *CoreService) operationContext(parent context.Context) (context.Context,
 }
 func (s *CoreService) Close() {
 	s.shutdown()
+	s.geoMu.Lock()
+	s.geoMu.Unlock()
 	s.mu.Lock()
 	if err := s.stopLocked(); err != nil {
 		s.failure = errors.Join(s.failure, err)

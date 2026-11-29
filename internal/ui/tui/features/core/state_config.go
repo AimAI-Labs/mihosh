@@ -95,7 +95,7 @@ func (s State) updateServiceCardKey(msg tea.KeyMsg) (State, tea.Cmd) {
 		s.pendingServiceFocus = false
 		return s, nil
 	case "r":
-		if s.Busy || s.editor.IsSaving() {
+		if s.busy() || s.editor.IsSaving() {
 			return s, nil
 		}
 		return s, s.Refresh()
@@ -130,7 +130,7 @@ func (s State) updateServiceCardKey(msg tea.KeyMsg) (State, tea.Cmd) {
 		s.serviceScroll = min(maxScroll, s.serviceScroll+5)
 		return s, nil
 	case "enter", " ":
-		if s.Busy || s.editor.IsSaving() || len(actions) == 0 {
+		if s.busy() || s.editor.IsSaving() || len(actions) == 0 {
 			return s, nil
 		}
 		s.editor = s.editor.CancelEdit()
@@ -141,7 +141,7 @@ func (s State) updateServiceCardKey(msg tea.KeyMsg) (State, tea.Cmd) {
 }
 
 func (s State) updateEditorMouse(msg tea.Msg, top int) (State, tea.Cmd) {
-	if s.Busy || s.editor.IsSaving() {
+	if s.busy() || s.editor.IsSaving() {
 		return s, nil
 	}
 	switch event := msg.(type) {

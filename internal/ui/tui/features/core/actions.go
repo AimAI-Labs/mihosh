@@ -125,7 +125,7 @@ func (s State) switchUnavailable(action string) string {
 
 func (s State) setSwitchAction(action string, target bool) (State, tea.Cmd) {
 	current, ok := s.switchValue(action)
-	if !ok || target == current || s.Busy || s.switchUnavailable(action) != "" {
+	if !ok || target == current || s.busy() || s.switchUnavailable(action) != "" {
 		return s, nil
 	}
 	s.args = []string{strconv.FormatBool(target)}
@@ -185,7 +185,7 @@ func (s State) stepTab(delta int) (State, tea.Cmd) {
 }
 
 func (s State) runCoreAPIAction(id string) (State, tea.Cmd) {
-	if s.Busy || !s.connected {
+	if s.busy() || !s.connected {
 		return s, nil
 	}
 	var cmd tea.Cmd

@@ -17,17 +17,18 @@ import (
 )
 
 type State struct {
-	serviceLog           messages.CoreServiceLogMsg
-	serviceScroll        int
-	serviceFocus         bool
-	pendingServiceFocus  bool
-	serviceActionIdx     int
-	svc                  *service.CoreService
-	Status               service.CoreStatus
-	Release              service.Release
-	Progress             service.Progress
-	Err                  error
-	Busy                 bool
+	serviceLog          messages.CoreServiceLogMsg
+	serviceScroll       int
+	serviceFocus        bool
+	pendingServiceFocus bool
+	serviceActionIdx    int
+	svc                 *service.CoreService
+	Status              service.CoreStatus
+	Release             service.Release
+	Err                 error
+	coreTask
+	geoTask              coreTask
+	nextOperationID      uint64
 	Editing              bool
 	form                 string
 	formErr              error
@@ -49,10 +50,6 @@ type State struct {
 	connected            bool
 	externalVersion      string
 	connectionChecked    bool
-	task                 string
-	cancel               context.CancelFunc
-	updates              chan service.Progress
-	generation           uint64
 	catalog              releaseCatalog
 	releaseClicks        common.DoubleClickDetector[string]
 	geoFiles             []service.GeoDataFile
@@ -63,6 +60,15 @@ type State struct {
 	sysStatusPending     bool
 	externalSystemStatus string
 	sysStatusGeneration  uint64
+}
+
+type coreTask struct {
+	Busy       bool
+	Progress   service.Progress
+	task       string
+	cancel     context.CancelFunc
+	updates    chan service.Progress
+	generation uint64
 }
 
 func NewState(svc *service.CoreService, configSvc *service.ConfigService, client *service.Client) State {
@@ -121,28 +127,46 @@ func (s *State) Close() {
 	if s.cancel != nil {
 		s.cancel()
 	}
+	if s.geoTask.cancel != nil {
+		s.geoTask.cancel()
+	}
 	if s.catalog.cancel != nil {
 		s.catalog.cancel()
 	}
 }
-func (s State) poll() tea.Cmd {
-	id := s.generation
+func (t coreTask) poll() tea.Cmd {
+	id := t.generation
 	return tea.Tick(100*time.Millisecond, func(time.Time) tea.Msg { return messages.CoreProgressTickMsg{ID: id} })
 }
+
+func (s State) busy() bool { return s.Busy || s.geoTask.Busy }
+
+func (s State) operationBusy(action string) bool {
+	switch action {
+	case "geo-update":
+		return s.geoTask.Busy || s.Busy && s.task != "install"
+	case "install":
+		return s.Busy
+	default:
+		return s.busy()
+	}
+}
+
 func (s State) begin(action string) (State, tea.Cmd) {
-	if s.Busy {
+	if s.operationBusy(action) {
 		return s, nil
 	}
-	s.Busy = true
-	s.task = action
-	s.Err = nil
-	s.Progress = service.Progress{}
-	s.generation++
-	id := s.generation
+	s.nextOperationID++
+	id := s.nextOperationID
 	ctx, cancel := context.WithCancel(context.Background())
-	s.cancel = cancel
 	updates := make(chan service.Progress, 1)
-	s.updates = updates
+	task := coreTask{Busy: true, task: action, cancel: cancel, updates: updates, generation: id}
+	if action == "geo-update" {
+		s.geoTask = task
+	} else {
+		s.coreTask = task
+		s.Err = nil
+	}
 	notify := func(p service.Progress) {
 		select {
 		case updates <- p:
@@ -162,7 +186,7 @@ func (s State) begin(action string) (State, tea.Cmd) {
 	args := append([]string(nil), s.args...)
 	s.args = nil
 	status := s.Status
-	return s, tea.Batch(s.poll(), func() tea.Msg {
+	return s, tea.Batch(task.poll(), func() tea.Msg {
 		defer cancel()
 		var err error
 		var result *service.Release
@@ -326,19 +350,27 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		}
 		return s, nil
 	case messages.CoreProgressTickMsg:
-		if !s.Busy || msg.ID != s.generation {
+		task := &s.coreTask
+		if s.geoTask.Busy && msg.ID == s.geoTask.generation {
+			task = &s.geoTask
+		}
+		if !task.Busy || msg.ID != task.generation {
 			return s, nil
 		}
 		select {
-		case s.Progress = <-s.updates:
+		case task.Progress = <-task.updates:
 		default:
 		}
-		return s, s.poll()
+		return s, task.poll()
 	case messages.CoreReleasePageMsg:
 		return s.completeReleasePage(msg)
 	case messages.CoreOperationMsg:
-		if msg.ID != s.generation {
+		if !s.AcceptsOperation(msg.ID) {
 			return s, nil
+		}
+		if s.geoTask.Busy && msg.ID == s.geoTask.generation {
+			s.geoTask = coreTask{}
+			return s, s.refreshGeoData()
 		}
 		s.Busy = false
 		s.cancel = nil
@@ -371,7 +403,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return s.clickForm(msg)
 		}
 		if s.cancelDownloadAt(msg.X, msg.Y, msg.Width, msg.Height) {
-			s.cancel()
+			s.activeDownload().cancel()
 			return s, nil
 		}
 		contentHeight := max(1, msg.Height-footerHeight)
@@ -541,6 +573,12 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		return s, nil
 	case tea.KeyMsg:
 		s.releaseClicks = common.DoubleClickDetector[string]{}
+		if msg.String() == "esc" && !s.Editing {
+			if task := s.activeDownload(); task.downloading() && task.cancel != nil {
+				task.cancel()
+				return s, nil
+			}
+		}
 		if s.tab == 4 && !s.Editing {
 			if s.serviceFocus && !s.hasServiceCard() {
 				s.serviceFocus = false
@@ -565,7 +603,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				}
 			}
 			if s.editor.IsEditing() || !isCoreTabKey(msg.String()) {
-				if s.Busy || s.editor.IsSaving() {
+				if s.busy() || s.editor.IsSaving() {
 					return s, nil
 				}
 				if !s.editor.IsEditing() && msg.String() == "r" {
@@ -577,7 +615,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				return s, cmd
 			}
 		}
-		if !s.Editing && !s.Busy && (s.task != "" || s.Err != nil) && (msg.String() == "enter" || msg.String() == "esc") {
+		if !s.Editing && !s.busy() && (s.task != "" || s.Err != nil) && (msg.String() == "enter" || msg.String() == "esc") {
 			s.task, s.Err = "", nil
 			s.Progress = service.Progress{}
 			return s, nil
@@ -675,6 +713,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	return s, nil
 }
 func (s State) OperationID() uint64 { return s.generation }
+
+func (s State) AcceptsOperation(id uint64) bool {
+	return id == s.generation || s.geoTask.Busy && id == s.geoTask.generation
+}
 
 func (s State) Leave() State {
 	if s.Editing {

@@ -34,21 +34,17 @@ var geoDataResources = []struct{ key, file, asset, failure, starting, invalid st
 }
 
 func (s *CoreService) GeoDataFiles() ([]GeoDataFile, error) {
-	cfg, err := loadCoreConfig()
-	if err != nil {
-		return nil, err
-	}
-	return managedGeoDataFiles(cfg)
+	return managedGeoDataFiles()
 }
 
 func (s *CoreService) UpdateGeoData(ctx context.Context, key string, notify func(coreinfra.Progress)) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !s.mu.TryLock() {
-		return errors.New("another core operation is active")
+	if !s.geoMu.TryLock() {
+		return errors.New("another GEO download is active")
 	}
-	defer s.mu.Unlock()
+	defer s.geoMu.Unlock()
 	ctx, cancel := s.operationContext(ctx)
 	defer cancel()
 	if err := s.lifetime.Err(); err != nil {
@@ -61,7 +57,7 @@ func (s *CoreService) UpdateGeoData(ctx context.Context, key string, notify func
 	if err != nil {
 		return err
 	}
-	files, err := managedGeoDataFiles(cfg)
+	files, err := managedGeoDataFiles()
 	if err != nil {
 		return err
 	}
@@ -85,10 +81,7 @@ func (s *CoreService) UpdateGeoData(ctx context.Context, key string, notify func
 	return fmt.Errorf("unknown GEO resource: %s", key)
 }
 
-func managedGeoDataFiles(cfg *config.Config) ([]GeoDataFile, error) {
-	if cfg.Core.Mode != "managed" {
-		return nil, errors.New("GEO file management requires managed core mode")
-	}
+func managedGeoDataFiles() ([]GeoDataFile, error) {
 	path, err := config.ManagedMihomoConfigPath()
 	if err != nil {
 		return nil, err

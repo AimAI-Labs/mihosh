@@ -24,7 +24,7 @@ func (s State) ReleaseHelpNotes() []string {
 }
 
 func (s State) inlineHelpHints() []common.InlineHelpHint {
-	if s.tab == 4 && !s.Editing && !s.Busy && s.task == "" && s.Err == nil {
+	if s.tab == 4 && !s.Editing && !s.busy() && s.task == "" && s.Err == nil {
 		if s.serviceFocus && s.hasServiceCard() {
 			hints := []common.InlineHelpHint{
 				{Key: "↑↓", Desc: i18n.T("core.inline.scroll")},
@@ -49,7 +49,7 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 		{Key: "←→", Desc: i18n.T("core.inline.sections")},
 		{Key: "Enter", Desc: i18n.T("core.inline.run")},
 	}
-	if s.isAdvancedPage() && !s.Editing && !s.Busy {
+	if s.isAdvancedPage() && !s.Editing && !s.busy() {
 		items := s.actions()
 		action := items[min(s.selected, len(items)-1)].action
 		if _, isSwitch := s.switchValue(action); isSwitch && s.switchUnavailable(action) == "" {
@@ -83,7 +83,7 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 				{Key: "Esc", Desc: i18n.T("core.inline.cancel")},
 			}
 		case isChoiceForm(s.form):
-			if s.Busy {
+			if s.operationBusy(s.form) {
 				return []common.InlineHelpHint{
 					{Key: "…", Desc: i18n.T("core.inline.wait")},
 					{Key: "Esc", Desc: i18n.T("core.inline.cancel")},
@@ -94,7 +94,7 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 				{Key: "Esc", Desc: i18n.T("core.inline.cancel")},
 			}
 		default:
-			if s.Busy && s.form != "network" {
+			if s.busy() && s.form != "network" {
 				return []common.InlineHelpHint{
 					{Key: "…", Desc: i18n.T("core.inline.wait")},
 					{Key: "Esc", Desc: i18n.T("core.inline.cancel")},
@@ -111,8 +111,10 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 		}
 	}
 	help := common.InlineHelpHint{Key: "?", Desc: i18n.T("core.inline.help")}
-	if s.Busy {
-		hints = hints[:2]
+	if s.busy() {
+		if !s.isDownloadsPage() || !s.activeDownload().downloading() {
+			hints = hints[:2]
+		}
 		help = s.cancelHint()
 	} else if s.task != "" || s.Err != nil {
 		hints = hints[:2]

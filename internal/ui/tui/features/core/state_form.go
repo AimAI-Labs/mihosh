@@ -122,7 +122,7 @@ func (s State) editForm(kind string) (State, tea.Cmd) {
 }
 
 func (s State) openDeleteVersion() (State, tea.Cmd) {
-	if s.Busy || s.Editing {
+	if s.busy() || s.Editing {
 		return s, nil
 	}
 	var versions []string
@@ -156,7 +156,7 @@ func (s State) submitPicker(index int) (State, tea.Cmd) {
 	if s.form == "delete-picker" {
 		return s.confirmDeleteVersion(index)
 	}
-	if s.Busy {
+	if s.busy() {
 		return s, nil
 	}
 	if index == s.downloadRouteIndex() {
@@ -206,7 +206,7 @@ func (s State) updateForm(msg tea.KeyMsg) (State, tea.Cmd) {
 		return s, nil
 	}
 	s.formFollowFocus = true
-	if s.Busy && s.form != "network" && msg.String() == "enter" {
+	if s.operationBusy(s.form) && s.form != "network" && msg.String() == "enter" {
 		return s, nil
 	}
 	if isChoiceForm(s.form) {
@@ -295,7 +295,7 @@ func (s State) closeForm() State {
 }
 
 func (s State) submitChoice() (State, tea.Cmd) {
-	if s.Busy {
+	if s.operationBusy(s.form) {
 		return s, nil
 	}
 	action := s.form

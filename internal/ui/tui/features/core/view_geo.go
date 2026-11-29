@@ -1,10 +1,10 @@
 package core
 
 import (
-	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"path/filepath"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
@@ -31,15 +31,9 @@ func (s State) geoPanel(width int) (string, []actionHit) {
 	selected := lipgloss.NewStyle().Foreground(theme.Resolve(t.Primary)).Background(theme.Resolve(t.Selected)).Bold(true)
 	var rows []string
 	var hits []actionHit
-	if s.Status.Mode == "managed" {
-		path := s.Status.ConfigPath
-		if path == "" {
-			path, _ = service.ManagedMihomoConfigPath()
-		}
-		if path != "" {
-			directory := i18n.T("core.geo.directory") + ": " + filepath.Dir(path)
-			rows = append(rows, strings.Split(muted.Render(wrap(directory, width-4)), "\n")...)
-		}
+	if path, err := service.ManagedMihomoConfigPath(); err == nil {
+		directory := i18n.T("core.geo.directory") + ": " + filepath.Dir(path)
+		rows = append(rows, strings.Split(muted.Render(wrap(directory, width-4)), "\n")...)
 	}
 	for i, file := range s.geoFiles {
 		prefix := "  "
@@ -62,15 +56,10 @@ func (s State) geoPanel(width int) (string, []actionHit) {
 		rows = append(rows, label)
 		rows = append(rows, strings.Split(muted.Render(detail), "\n")...)
 	}
-	if len(s.geoFiles) == 0 {
-		key := "core.geo.no_files"
-		if s.Status.Mode != "managed" {
-			key = "core.geo.managed_only"
-		}
-		rows = append(rows, wrap(i18n.T(key), width-4))
-	}
-	if s.Status.Mode == "managed" && s.geoErr != nil {
+	if s.geoErr != nil {
 		rows = append(rows, common.ErrorStyle().Render(wrap(s.geoErr.Error(), width-4)))
+	} else if len(s.geoFiles) == 0 {
+		rows = append(rows, wrap(i18n.T("core.geo.no_files"), width-4))
 	}
 	return panel(i18n.T("core.geo.files"), strings.Join(rows, "\n"), width), hits
 }

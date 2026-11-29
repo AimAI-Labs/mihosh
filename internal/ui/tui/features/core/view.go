@@ -401,7 +401,7 @@ func (s State) downloadsLayout(width, height int, parts []string, result pageLay
 
 func (s State) serviceQuickStyle(action string, focused bool) lipgloss.Style {
 	t := theme.Current()
-	if focused && !s.Busy {
+	if focused && !s.busy() {
 		bg := t.Primary
 		switch action {
 		case "stop":
@@ -415,7 +415,7 @@ func (s State) serviceQuickStyle(action string, focused bool) lipgloss.Style {
 			Bold(true)
 	}
 	base := lipgloss.NewStyle().Background(theme.Resolve(t.Selected))
-	if s.Busy {
+	if s.busy() {
 		return base.Foreground(theme.Resolve(t.Muted))
 	}
 	switch action {
@@ -466,7 +466,7 @@ func (s State) serviceQuickMenu(width int) ([]string, []releaseControl) {
 				line += " "
 				x++
 			}
-			if !s.Busy {
+			if !s.busy() {
 				controls = append(controls, releaseControl{
 					actionHit: actionHit{x: 2 + x, y: len(rows) + 1, width: btnW, height: 1, index: actionIdx},
 					action:    "service:" + action,

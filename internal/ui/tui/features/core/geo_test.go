@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,8 +122,62 @@ func TestGeoManagementLoadsFilesAndQueuesSelectedUpdate(t *testing.T) {
 	confirmHit := dialogPage.controls[0].actionHit
 	s, cmd = s.Update(messages.PageMouseClickMsg{X: confirmHit.x, Y: confirmHit.y, Width: 120, Height: 30})
 	defer s.Close()
-	if s.Editing || !s.Busy || s.task != "geo-update" || cmd == nil {
+	if s.Editing || !s.geoTask.Busy || cmd == nil {
 		t.Fatal("confirmed GEO update was not queued")
+	}
+}
+
+func TestGeoAndCoreDownloadsRunAndCancelIndependently(t *testing.T) {
+	for _, geoFirst := range []bool{false, true} {
+		s := releaseFixture(t)
+		s.geoFiles = []service.GeoDataFile{{Key: "mmdb", Name: "Country.mmdb", Updatable: true}}
+		first, second := 1, 3
+		if geoFirst {
+			first, second = second, first
+		}
+		for _, tab := range []int{first, second} {
+			s = s.selectTab(tab)
+			s, _ = s.Update(coreKey("enter"))
+			if !s.Editing {
+				t.Fatalf("tab %d: download confirmation was blocked", tab)
+			}
+			var cmd tea.Cmd
+			s, cmd = s.Update(coreKey("enter"))
+			if cmd == nil || s.Editing {
+				t.Fatalf("tab %d: confirmed download did not start", tab)
+			}
+		}
+		defer s.Close()
+		coreID, geoID := s.generation, s.geoTask.generation
+		if !s.Busy || !s.geoTask.Busy || coreID == geoID {
+			t.Fatal("both downloads should have distinct active operations")
+		}
+		s.updates <- service.Progress{Downloaded: 1 << 20, Total: 4 << 20}
+		s.geoTask.updates <- service.Progress{Downloaded: 2 << 20, Total: 4 << 20}
+		for _, id := range []uint64{coreID, geoID} {
+			s, _ = s.Update(messages.CoreProgressTickMsg{ID: id})
+		}
+		footer := ansi.Strip(s.footer(120, 30, false))
+		if !strings.Contains(footer, "25%") || !strings.Contains(footer, "50%") {
+			t.Fatalf("both downloads should display progress: %q", footer)
+		}
+		coreCancelled, geoCancelled := false, false
+		coreCancel, geoCancel := s.cancel, s.geoTask.cancel
+		s.cancel = func() { coreCancelled = true; coreCancel() }
+		s.geoTask.cancel = func() { geoCancelled = true; geoCancel() }
+		s = s.selectTab(3)
+		s, _ = s.Update(coreKey("esc"))
+		if coreCancelled || !geoCancelled {
+			t.Fatal("Escape with GEO focused should cancel the GEO download only")
+		}
+		s, _ = s.Update(messages.CoreOperationMsg{ID: geoID, Action: "geo-update", Err: context.Canceled})
+		if s.geoTask.Busy || s.AcceptsOperation(geoID) || !s.Busy || s.Err != nil || s.Progress.Downloaded != 1<<20 {
+			t.Fatal("GEO completion interfered with the active core download")
+		}
+		s, _ = s.Update(coreKey("esc"))
+		if !coreCancelled {
+			t.Fatal("Escape should cancel the remaining core download")
+		}
 	}
 }
 
@@ -137,7 +192,7 @@ func TestDownloadSectionsAreReachableUnderOneTab(t *testing.T) {
 			t.Fatal("both download panels must be present with a single top-level tab row")
 		}
 		version, geo := page.releases[0], page.actions[0]
-		if width >= 100 && (geo.x <= version.x || geo.y != version.y) {
+		if width >= 100 && (geo.x <= version.x || page.geoBounds.y != version.y-1) {
 			t.Fatal("wide layout did not place the lists side by side")
 		}
 		if width < 100 && (geo.x != version.x || geo.y <= version.y) {
