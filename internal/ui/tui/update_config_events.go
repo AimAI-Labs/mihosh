@@ -151,11 +151,6 @@ func (m Model) applyConfigEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.publishNotice(i18n.T("rules.edited_toast"), messages.NoticeSuccess)
 		return m, tea.Batch(reenableMouse, reloadConfigCmd(m.client)), true
 
-	case messages.MihomoVersionMsg:
-		m.settingsState = m.settingsState.ApplyMihomoVersion(msg.Version)
-		m.coreState, _ = m.coreState.Update(msg)
-		return m, nil, true
-
 	case messages.MihomoOverridesMsg:
 		m.coreState, _ = m.coreState.Update(msg)
 		return m, nil, true

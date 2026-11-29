@@ -115,6 +115,13 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if pageY >= pageHeight || (m.currentPage == layout.PageCore && len(page.help) > 0 && pageY == pageHeight-1) {
 			return m, nil
 		}
+		if m.currentPage == layout.PageSettings && m.updateInfo != nil {
+			m.settingsState.SetConfig(m.config)
+			if m.settingsState.UpdateReminderHit(pageX, pageY, pageWidth, pageHeight) {
+				m.showUpdateDialog = true
+				return m, nil
+			}
+		}
 		clickMsg := messages.PageMouseClickMsg{
 			X:      pageX,
 			Y:      pageY,

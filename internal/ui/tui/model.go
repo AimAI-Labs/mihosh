@@ -81,7 +81,6 @@ type Model struct {
 
 	// 自动更新
 	updateInfo       *model.UpdateInfo
-	hasUpdate        bool
 	showUpdateDialog bool
 	exitNotice       string
 	isUpdating       bool

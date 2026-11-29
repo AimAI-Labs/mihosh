@@ -44,8 +44,8 @@ func TestUpdate_GlobalMessages(t *testing.T) {
 	info := &model.UpdateInfo{Version: "v1.2.0", DownloadURL: "http://example.com"}
 	newM, _ = newModel.Update(messages.UpdateCheckedMsg{Info: info})
 	newModel = newM.(Model)
-	if !newModel.hasUpdate || newModel.updateInfo == nil {
-		t.Errorf("Expected hasUpdate true, got %v", newModel.hasUpdate)
+	if newModel.updateInfo != info {
+		t.Errorf("Expected update info %v, got %v", info, newModel.updateInfo)
 	}
 
 	// Test ErrMsg

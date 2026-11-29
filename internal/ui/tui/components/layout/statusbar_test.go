@@ -21,7 +21,7 @@ func TestStatusBarKeepsControlsAndWholeMetricsVisible(t *testing.T) {
 	data := StatusBarData{
 		Chart: chart, Connections: &model.ConnectionsResponse{UploadTotal: 100000, DownloadTotal: 200000},
 		Mode: "rule", Group: "这是一个非常长的策略组", Node: "🇭🇰 一个位于香港的超长节点名称 123456789",
-		Delay: 120, Metrics: StatusMetrics(nil), HasUpdate: true,
+		Delay: 120, Metrics: StatusMetrics(nil),
 	}
 	for _, width := range []int{1, 2, 3, 4, 13, 20, 40, 60, 80, 120, 180} {
 		bar := LayoutStatusBar(width, data)
@@ -33,12 +33,11 @@ func TestStatusBarKeepsControlsAndWholeMetricsVisible(t *testing.T) {
 		if width < 13 {
 			continue
 		}
-		for _, span := range []StatusSpan{bar.Metrics, bar.History, bar.Update} {
+		for _, span := range []StatusSpan{bar.Metrics, bar.History} {
 			require.Positive(t, span.End-span.Start, "width %d: %q", width, line)
 			require.LessOrEqual(t, span.End, width)
 			require.NotEmpty(t, strings.TrimSpace(ansi.Cut(line, span.Start, span.End)))
 		}
-		require.Equal(t, "↑", ansi.Cut(line, bar.Update.Start, bar.Update.End))
 		if width >= 60 {
 			require.Contains(t, line, "/s")
 			require.Equal(t, "120ms", ansi.Cut(line, bar.Delay.Start, bar.Delay.End))

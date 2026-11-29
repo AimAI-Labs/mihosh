@@ -69,7 +69,6 @@ type PageState struct {
 	EditMode        bool
 	EditValue       string
 	EditCursor      int
-	MihomoVersion   string
 
 	ActiveTab       int
 	MihomoConfig    *model.MihomoConfig
@@ -82,6 +81,7 @@ type PageState struct {
 	SyncModal       SyncModalState
 	ThemeModal      ThemeModalState
 	UninstallModal  UninstallModalState
+	latestVersion   string
 	brandingFrame   int
 	brandingRipples brandingRipples
 }
@@ -234,7 +234,7 @@ func renderSettingsPage(state PageState, width, height int, standalone bool) str
 		if state.ActiveTab == 0 {
 			space := height - lipgloss.Height(mainContent) - 1
 			if space >= 2 && width >= len("mihosh") {
-				mainContent += "\n" + renderMihoshBranding(state.MihomoVersion, width, space, state.brandingFrame, state.brandingRipples)
+				mainContent += "\n" + renderMihoshBranding(state.latestVersion, width, space, state.brandingFrame, state.brandingRipples)
 			}
 		}
 		mainContent = lipgloss.PlaceVertical(height, lipgloss.Top, mainContent)
@@ -263,36 +263,53 @@ type brandingLayout struct {
 	content         string
 	indent, padding int
 	field           image.Rectangle
+	update          image.Rectangle
 }
 
-func layoutMihoshBranding(mihomoVersion string, width, height, frame int) brandingLayout {
-	const versionRows = 3
+func layoutMihoshBranding(latestVersion string, width, height, frame int) brandingLayout {
+	updateRows := 0
+	if latestVersion != "" {
+		updateRows = 1
+	}
 	logo := mihoshLogo
-	if lipgloss.Width(logo) > width || lipgloss.Height(logo)+versionRows > height {
+	if lipgloss.Width(logo) > width || lipgloss.Height(logo)+3+updateRows > height {
 		logo = "mihosh"
 	}
 	indent := (width - lipgloss.Width(logo)) / 2
-	content := lipgloss.NewStyle().Bold(true).Foreground(theme.Resolve(theme.Current().Primary)).Render(logo)
+	t := theme.Current()
+	content := lipgloss.NewStyle().Bold(true).Foreground(theme.Resolve(t.Primary)).Render(logo)
+	availableWidth := width - indent
+	remaining := height - lipgloss.Height(logo)
 
-	if height >= lipgloss.Height(logo)+versionRows {
-		if mihomoVersion == "" {
-			mihomoVersion = "..."
-		}
-		availableWidth := width - indent
+	if remaining >= 2 {
+		content += "\n"
+	}
+	style := lipgloss.NewStyle().Foreground(common.TokyoMuted())
+	if remaining >= 2+updateRows {
 		mihosh := common.TruncateDisplay("Mihosh "+model.Version, availableWidth)
+		content += "\n" + style.Render(utils.CreateHyperlink("https://github.com/AimAI-Labs/mihosh", mihosh))
+	}
+	if remaining >= 3+updateRows {
 		built := common.TruncateDisplay("Built: "+model.Date, availableWidth)
-		mihomo := common.TruncateDisplay("Mihomo "+mihomoVersion, availableWidth)
-		style := lipgloss.NewStyle().Foreground(common.TokyoMuted())
-		content = strings.Join([]string{
-			content,
-			style.Render(utils.CreateHyperlink("https://github.com/AimAI-Labs/mihosh", mihosh)),
-			style.Render(built),
-			style.Render(utils.CreateHyperlink("https://github.com/MetaCubeX/mihomo", mihomo)),
-		}, "\n")
+		content += "\n" + style.Render(built)
+	}
+	updateWidth := 0
+	if latestVersion != "" && remaining >= 1 {
+		label := common.TruncateDisplay("↑ "+latestVersion+" · "+i18n.T("update.title"), availableWidth)
+		style := lipgloss.NewStyle().Foreground(theme.Resolve(t.Info)).Underline(true)
+		if frame == 0 || (frame-1)/brandingBlinkFrames%2 == 0 {
+			style = style.Foreground(theme.Resolve(t.Warning)).Bold(true)
+		}
+		content += "\n" + style.Render(label)
+		updateWidth = lipgloss.Width(label)
 	}
 	rows := lipgloss.Height(content)
 	padding := max(0, (height-rows)/2)
 	layout := brandingLayout{content: content, indent: indent, padding: padding}
+	if updateWidth > 0 {
+		y := padding + rows - 1
+		layout.update = image.Rect(indent, y, indent+updateWidth, y+1)
+	}
 	if frame > 0 && width >= 24 && height >= 4 {
 		fieldWidth := min(width, 76)
 		left := (width - fieldWidth) / 2
@@ -303,8 +320,8 @@ func layoutMihoshBranding(mihomoVersion string, width, height, frame int) brandi
 	return layout
 }
 
-func renderMihoshBranding(mihomoVersion string, width, height, frame int, ripples brandingRipples) string {
-	layout := layoutMihoshBranding(mihomoVersion, width, height, frame)
+func renderMihoshBranding(latestVersion string, width, height, frame int, ripples brandingRipples) string {
+	layout := layoutMihoshBranding(latestVersion, width, height, frame)
 	if !layout.field.Empty() {
 		return renderBrandingBackdrop(layout, frame-1, ripples)
 	}

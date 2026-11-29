@@ -278,9 +278,6 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	case messages.MihomoOverridesSavedMsg:
 		s.editor = s.editor.CompleteMihomoOverridesSave(&msg)
 		return s, nil
-	case messages.MihomoVersionMsg:
-		s.editor = s.editor.ApplyMihomoVersion(msg.Version)
-		return s, nil
 	case messages.CoreTargetChangedMsg:
 		if msg.Reset || msg.Invalidate {
 			s.editor = s.editor.ClearActionStates()

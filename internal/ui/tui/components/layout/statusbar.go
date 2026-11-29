@@ -58,7 +58,6 @@ type StatusBarData struct {
 	Delay             int
 	Metrics           []string
 	AppMemory         int64
-	HasUpdate         bool
 	LinkStatus        string
 }
 
@@ -76,9 +75,9 @@ func (s *StatusSpan) appendTo(line *string, label string) {
 }
 
 type StatusBarLayout struct {
-	Text                     string
-	Mode, Node, Delay        StatusSpan
-	Metrics, History, Update StatusSpan
+	Text              string
+	Mode, Node, Delay StatusSpan
+	Metrics, History  StatusSpan
 }
 
 // LayoutStatusBar keeps controls visible and drops whole metric segments under width pressure.
@@ -90,11 +89,7 @@ func LayoutStatusBar(width int, data StatusBarData) StatusBarLayout {
 	accent := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Primary()))
 	mode := StatusModeLabel(data.Mode)
 	const history = "◷"
-	update := ""
-	if data.HasUpdate && width >= 3 {
-		update = " ↑"
-	}
-	controlsWidth := lipgloss.Width(history + update)
+	controlsWidth := lipgloss.Width(history)
 	// Leave room for a clickable placeholder when no metrics are visible.
 	room := max(0, width-controlsWidth-2)
 
@@ -164,10 +159,6 @@ func LayoutStatusBar(width int, data StatusBarData) StatusBarLayout {
 		line += strings.Repeat(" ", gap)
 	}
 	bar.History.appendTo(&line, accent.Render(history))
-	if update != "" {
-		line += " "
-		bar.Update.appendTo(&line, accent.Render("↑"))
-	}
 	divider := styles.DividerStyle().Render(strings.Repeat("─", width))
 	bar.Text = lipgloss.JoinVertical(lipgloss.Left, divider, line)
 	return bar

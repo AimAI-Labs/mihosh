@@ -4,11 +4,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 )
@@ -65,8 +67,8 @@ func TestSettingsBrandingClickRipples(t *testing.T) {
 	line := strings.Split(view(clicked), "\n")[row]
 	require.Equal(t, crest, ansi.Cut(line, 16, 17))
 	require.Equal(t, crest, ansi.Cut(line, 83, 84))
-	require.Contains(t, view(clicked), "Mihomo ...")
-	require.Contains(t, clicked.renderPage(width, height), "\x1b]8;;https://github.com/MetaCubeX/mihomo\x1b\\")
+	require.Contains(t, view(clicked), "Mihosh "+model.Version)
+	require.Contains(t, clicked.renderPage(width, height), "\x1b]8;;https://github.com/AimAI-Labs/mihosh\x1b\\")
 	next, _ := clicked.Update(messages.BrandingTickMsg{})
 	advanced := next.(Model)
 	line = strings.Split(view(advanced), "\n")[row]
@@ -84,4 +86,44 @@ func TestSettingsBrandingClickRipples(t *testing.T) {
 
 	m.showHelp = true
 	require.NotContains(t, view(click(m, 16, row)), crest, "a modal intercepts the click")
+}
+
+func TestUpdateReminderOpensFromSettingsVersionInfo(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	for _, tc := range []struct {
+		lang          string
+		width, height int
+	}{{"en-US", 100, 34}, {"zh-CN", 36, 25}} {
+		t.Run(tc.lang, func(t *testing.T) {
+			i18n.SetLanguageOverride(tc.lang)
+			m := Model{currentPage: layout.PageNodes, config: &config.Config{}, width: tc.width, height: tc.height}
+			footer := m.statusBar().Text
+			info := &model.UpdateInfo{Version: "v9.8.7"}
+			next, _ := m.Update(messages.UpdateCheckedMsg{Info: info})
+			m = next.(Model)
+			require.Equal(t, footer, m.statusBar().Text)
+			require.NotContains(t, ansi.Strip(m.View()), info.Version)
+
+			m.currentPage = layout.PageSettings
+			m.onPageChange()
+			text := ansi.Strip(m.View())
+			label := "↑ " + info.Version
+			require.Contains(t, text, label)
+			for y, line := range strings.Split(text, "\n") {
+				if at := strings.Index(line, label); at >= 0 {
+					x := lipgloss.Width(line[:at])
+					click := tea.MouseMsg{X: x - 2, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}
+					next, _ := m.Update(click)
+					require.False(t, next.(Model).showUpdateDialog)
+					click.X = x
+					next, _ = m.Update(click)
+					require.True(t, next.(Model).showUpdateDialog)
+					break
+				}
+			}
+			next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
+			require.True(t, next.(Model).showUpdateDialog)
+		})
+	}
 }

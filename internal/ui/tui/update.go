@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/preferences"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/rules"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/sub"
@@ -192,7 +191,6 @@ func (m *Model) refreshMenu() tea.Cmd {
 		if m.configSvc != nil {
 			m.reloadStoredConfig()
 		}
-		return preferences.FetchMihomoVersion(m.client)
 	}
 	return nil
 }

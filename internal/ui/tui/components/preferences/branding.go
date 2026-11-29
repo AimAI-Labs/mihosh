@@ -18,6 +18,7 @@ const (
 	brandingSceneFrames   = 96
 	brandingCycleFrames   = 3 * brandingSceneFrames
 	brandingRippleFrames  = 14
+	brandingBlinkFrames   = 4
 )
 
 type brandingRipple struct {
@@ -27,14 +28,26 @@ type brandingRipple struct {
 
 type brandingRipples [4]brandingRipple
 
+func (s State) UpdateReminderHit(x, y, width, height int) bool {
+	if s.latestVersion == "" || s.activeTab != 0 || width < len("mihosh") {
+		return false
+	}
+	area, point := s.brandingAt(x, y, width, height)
+	return point.In(area.update)
+}
+
+func (s State) brandingAt(x, y, width, height int) (brandingLayout, image.Point) {
+	base := renderSettingsPageBase(s.ToPageState(s.Config), width, true)
+	baseHeight := lipgloss.Height(base)
+	area := layoutMihoshBranding(s.latestVersion, width, height-baseHeight-1, s.brandingFrame)
+	return area, image.Pt(x, y-baseHeight)
+}
+
 func (s *State) addBrandingRipple(x, y, width, height int) {
 	if s.brandingFrame == 0 || width < 24 {
 		return
 	}
-	base := renderSettingsPageBase(s.ToPageState(s.Config), width, true)
-	baseHeight := lipgloss.Height(base)
-	area := layoutMihoshBranding(s.mihomoVersion, width, height-baseHeight-1, s.brandingFrame)
-	point := image.Pt(x, y-baseHeight)
+	area, point := s.brandingAt(x, y, width, height)
 	if !point.In(area.field) {
 		return
 	}

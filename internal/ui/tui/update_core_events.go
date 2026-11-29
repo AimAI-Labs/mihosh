@@ -113,7 +113,7 @@ func (m Model) applyCoreEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 	case messages.UpdateCheckedMsg:
 		if msg.Info != nil {
 			m.updateInfo = msg.Info
-			m.hasUpdate = true
+			m.settingsState.SetLatestVersion(msg.Info.Version)
 		}
 		return m, nil, true
 
@@ -142,7 +142,6 @@ func (m Model) applyCoreEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 				nodes.FetchProxies(m.client),
 				nodes.FetchConfigMode(m.client),
 				rules.FetchRules(m.client),
-				preferences.FetchMihomoVersion(m.client),
 				preferences.FetchMihomoOverrides(m.configSvc),
 			}
 			if msg.DelayMs > 0 {

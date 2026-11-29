@@ -53,7 +53,7 @@ func (m Model) selectedStatusMetrics() []string {
 func (m Model) statusBar() layout.StatusBarLayout {
 	data := layout.StatusBarData{
 		Chart: m.chartData, Connections: m.connsState.Connections, Metrics: m.selectedStatusMetrics(),
-		Mode: m.nodesState.Mode, HasUpdate: m.hasUpdate,
+		Mode: m.nodesState.Mode,
 	}
 	if m.connectionChecking || !m.connectionChecked && m.client != nil {
 		data.LinkStatus = i18n.T("statusbar.connecting")
@@ -312,8 +312,6 @@ func (m Model) saveStatusMenu() (tea.Model, tea.Cmd) {
 func (m Model) handleStatusBarClick(x int) (tea.Model, tea.Cmd) {
 	bar := m.statusBar()
 	switch {
-	case bar.Update.Contains(x):
-		m.showUpdateDialog = true
 	case bar.Mode.Contains(x):
 		m.openStatusMenu(statusMenuMode, bar.Mode.Start)
 	case bar.Metrics.Contains(x):

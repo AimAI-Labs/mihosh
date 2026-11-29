@@ -8,7 +8,6 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
-	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/preferences"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/nodes"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/rules"
@@ -324,7 +323,6 @@ func (m *Model) refreshOnConnect() tea.Cmd {
 			fetchAutoRefresh(m.client, m.nodesState),
 			connections.FetchConnections(m.client),
 			rules.FetchRules(m.client),
-			preferences.FetchMihomoVersion(m.client),
 		)
 	}
 	if m.profileSvc != nil {

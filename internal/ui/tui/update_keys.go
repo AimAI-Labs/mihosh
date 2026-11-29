@@ -159,7 +159,7 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		cmd := m.refreshCurrentPage()
 		return m, cmd
 
-	case msg.String() == "ctrl+u" && m.hasUpdate:
+	case msg.String() == "ctrl+u" && m.updateInfo != nil:
 		m.showUpdateDialog = true
 		return m, nil
 

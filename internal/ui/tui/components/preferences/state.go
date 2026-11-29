@@ -43,10 +43,7 @@ type State struct {
 
 	doubleClickDetector common.DoubleClickDetector[struct{}]
 
-	// Mihomo 内核版本
-	mihomoVersion string
-	versionLoaded bool
-
+	latestVersion       string
 	brandingFrame       int
 	brandingTickPending bool
 	brandingRipples     brandingRipples
@@ -119,9 +116,9 @@ func (s *State) reloadConfig() {
 
 func (s State) Refresh() tea.Cmd {
 	if s.overridesSaving {
-		return FetchMihomoVersion(s.client)
+		return nil
 	}
-	return tea.Batch(FetchMihomoOverrides(s.configSvc), FetchMihomoVersion(s.client))
+	return FetchMihomoOverrides(s.configSvc)
 }
 
 func (s State) IsSaving() bool {
@@ -170,25 +167,8 @@ func (s State) IsThemeSelected() bool {
 	return s.activeTab == 0 && s.selectedSetting == ThemeSettingIndex()
 }
 
-// FetchMihomoVersion 返回一个拉取 Mihomo 版本信息的 Cmd
-func FetchMihomoVersion(client *service.Client) tea.Cmd {
-	return messages.CoreRequest(client, func(client *service.Client) tea.Msg {
-		if client == nil {
-			return messages.MihomoVersionMsg{Version: "unknown"}
-		}
-		info, err := client.GetVersion()
-		if err != nil || info == nil {
-			return messages.MihomoVersionMsg{Version: "unknown"}
-		}
-		return messages.MihomoVersionMsg{Version: info.Version}
-	})
-}
-
-// ApplyMihomoVersion 应用版本信息
-func (s State) ApplyMihomoVersion(version string) State {
-	s.mihomoVersion = version
-	s.versionLoaded = true
-	return s
+func (s *State) SetLatestVersion(version string) {
+	s.latestVersion = version
 }
 
 // ToPageState 转换为渲染层所需的 PageState
@@ -199,7 +179,6 @@ func (s State) ToPageState(cfg *service.Config) PageState {
 		EditMode:        s.editMode,
 		EditValue:       s.editValue,
 		EditCursor:      s.editCursor,
-		MihomoVersion:   s.mihomoVersion,
 		ActiveTab:       s.activeTab,
 		MihomoConfig:    s.mihomoConfig,
 		MihomoOverrides: cloneOverridesMap(s.draftOverrides),
@@ -211,6 +190,7 @@ func (s State) ToPageState(cfg *service.Config) PageState {
 		SyncModal:       s.syncModal,
 		ThemeModal:      s.themeModal,
 		UninstallModal:  s.uninstallModal,
+		latestVersion:   s.latestVersion,
 		brandingFrame:   s.brandingFrame,
 		brandingRipples: s.brandingRipples,
 	}

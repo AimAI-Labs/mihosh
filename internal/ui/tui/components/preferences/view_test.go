@@ -8,7 +8,9 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/require"
 )
 
@@ -42,8 +44,7 @@ func TestRenderSettingsPagePreservesLayout(t *testing.T) {
 }
 
 func TestSettingsLogoUsesAvailableSpace(t *testing.T) {
-	const mihomoVersion = "v1.19.34-测试版本"
-	state := PageState{Config: &config.Config{}, MihomoVersion: mihomoVersion}
+	state := PageState{Config: &config.Config{}}
 	asciiLastLine := mihoshLogo[strings.LastIndexByte(mihoshLogo, '\n')+1:]
 	for _, tc := range []struct {
 		name          string
@@ -66,21 +67,34 @@ func TestSettingsLogoUsesAvailableSpace(t *testing.T) {
 			})
 			require.NotEqual(t, -1, logoEnd, "logo must be centered")
 			require.Less(t, logoEnd+3, tc.height-1, "version rows must fit above the footer")
-			require.Equal(t, indent+"Mihosh "+model.Version, strings.TrimRight(lines[logoEnd+1], " "))
-			require.Equal(t, indent+"Built: "+model.Date, strings.TrimRight(lines[logoEnd+2], " "))
-			mihomoText := ansi.Truncate("Mihomo "+mihomoVersion, tc.width-len(indent), "~")
-			require.Equal(t, indent+mihomoText, strings.TrimRight(lines[logoEnd+3], " "))
+			require.Empty(t, strings.TrimSpace(lines[logoEnd+1]))
+			require.Equal(t, indent+"Mihosh "+model.Version, strings.TrimRight(lines[logoEnd+2], " "))
+			require.Equal(t, indent+"Built: "+model.Date, strings.TrimRight(lines[logoEnd+3], " "))
 			require.Contains(t, view, "\x1b]8;;https://github.com/AimAI-Labs/mihosh\x1b\\")
-			require.Contains(t, view, "\x1b]8;;https://github.com/MetaCubeX/mihomo\x1b\\")
+			require.NotContains(t, view, "https://github.com/MetaCubeX/mihomo")
 		})
 	}
 	embedded := ansi.Strip(RenderEmbedded(state, 80))
 	require.NotContains(t, embedded, asciiLastLine)
-	require.NotContains(t, embedded, "Mihomo "+mihomoVersion)
+	require.NotContains(t, embedded, "Mihosh "+model.Version)
+}
+
+func TestSettingsUpdateReminderPulsesWithoutMoving(t *testing.T) {
+	i18n.Init()
+	profile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+	first := layoutMihoshBranding("v9.8.7", 80, 18, 1)
+	second := layoutMihoshBranding("v9.8.7", 80, 18, 1+brandingBlinkFrames)
+	require.Equal(t, first.update, second.update)
+	require.False(t, first.update.Empty())
+	require.Contains(t, ansi.Strip(first.content), "↑ v9.8.7 · "+i18n.T("update.title"))
+	require.Equal(t, ansi.Strip(first.content), ansi.Strip(second.content))
+	require.NotEqual(t, first.content, second.content)
 }
 
 func TestSettingsBrandingBackdrop(t *testing.T) {
-	state := PageState{Config: &config.Config{}, MihomoVersion: "v1.19.34-测试版本"}
+	state := PageState{Config: &config.Config{}}
 	for _, size := range [][2]int{{80, 32}, {36, 32}, {80, 18}, {24, 18}, {160, 32}} {
 		width, height := size[0], size[1]
 		state.brandingFrame = 0
@@ -110,7 +124,6 @@ func TestSettingsBrandingBackdrop(t *testing.T) {
 				}
 			}
 			require.Contains(t, view, "\x1b]8;;https://github.com/AimAI-Labs/mihosh\x1b\\")
-			require.Contains(t, view, "\x1b]8;;https://github.com/MetaCubeX/mihomo\x1b\\")
 			state.brandingFrame += 11
 			require.NotEqual(t, text, ansi.Strip(RenderSettingsPage(state, width, height)))
 		}
