@@ -49,7 +49,8 @@ type Model struct {
 	// 共享图表数据（Connections 页面和 StatusBar 共用）
 	chartData *model.ChartData
 
-	notice notice.State
+	notice     notice.State
+	statusMenu statusMenuState
 
 	// 内核未连接占位屏的像素动画帧
 	placeholderState placeholder.State

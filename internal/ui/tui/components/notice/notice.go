@@ -12,15 +12,23 @@ import (
 )
 
 const Height = 1
+const historyLimit = 32
+
+type HistoryEntry struct {
+	Time    time.Time
+	Message messages.NoticeMsg
+}
 
 // State owns the global notice and the lifetime of its details dialog.
 type State struct {
 	Message     messages.NoticeMsg
 	ID          uint64
 	DetailsOpen bool
+	history     []HistoryEntry
 }
 
 func (s *State) Publish(msg messages.NoticeMsg) {
+	s.Record(msg)
 	if msg.Level == messages.NoticeError && msg.Detail == "" {
 		msg.Detail = msg.Text
 	}
@@ -30,6 +38,27 @@ func (s *State) Publish(msg messages.NoticeMsg) {
 	s.ID++
 	s.Message = msg
 	s.DetailsOpen = false
+}
+
+// Record saves a display summary, including notices suppressed by priority.
+func (s *State) Record(msg messages.NoticeMsg) {
+	msg.Text = line(msg.Text, 513)
+	msg.Detail = ""
+	if msg.Text == "" || (len(s.history) != 0 && s.history[len(s.history)-1].Message == msg) {
+		return
+	}
+	start := max(0, len(s.history)-historyLimit+1)
+	next := make([]HistoryEntry, len(s.history)-start+1)
+	copy(next, s.history[start:])
+	next[len(next)-1] = HistoryEntry{Time: time.Now(), Message: msg}
+	s.history = next
+}
+
+func (s State) HistoryLen() int { return len(s.history) }
+
+// HistoryAt returns entries in reverse chronological order.
+func (s State) HistoryAt(index int) HistoryEntry {
+	return s.history[len(s.history)-1-index]
 }
 
 func (s *State) Clear() {

@@ -168,7 +168,14 @@ func buildHelpSections(ctx HelpContext) []section {
 		sections = append(sections, buildSettingsSections(ctx)...)
 	}
 
-	return sections
+	return append(sections, section{
+		title: i18n.T("statusbar.help"),
+		bindings: []keybinding{
+			{"Alt+M", i18n.T("statusbar.mode")},
+			{"Alt+I", i18n.T("statusbar.metrics")},
+			{"Alt+N", i18n.T("statusbar.history")},
+		},
+	})
 }
 
 // buildNodesSections 节点页帮助分区

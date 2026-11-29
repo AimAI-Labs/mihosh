@@ -96,6 +96,9 @@ func writeConfigFile(cfg *Config, configDir, destination string) error {
 	writer.Set("theme", cfg.Theme)
 	writer.Set("border_style", cfg.BorderStyle)
 	writer.Set("shell_proxy", cfg.ShellProxy)
+	if cfg.StatusBarMetrics != nil {
+		writer.Set("status_bar_metrics", cfg.StatusBarMetrics)
+	}
 	if cfg.FileDiffOptions != nil {
 		writer.Set("file_diff_options", *cfg.FileDiffOptions)
 	} else if writer.IsSet("file_diff_options") {

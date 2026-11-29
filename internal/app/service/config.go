@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -42,6 +43,14 @@ func NewConfigService() *ConfigService {
 // LoadConfig 加载配置
 func (s *ConfigService) LoadConfig() (*config.Config, error) {
 	return config.Load()
+}
+
+// SaveStatusBarMetrics persists the order of the selected status bar metrics.
+func (s *ConfigService) SaveStatusBarMetrics(metrics []string) error {
+	return config.Update(func(cfg *config.Config) error {
+		cfg.StatusBarMetrics = slices.Clone(metrics)
+		return nil
+	})
 }
 
 // SetConfigValue 设置单个配置项。

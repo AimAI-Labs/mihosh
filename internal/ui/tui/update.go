@@ -128,6 +128,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		return m.handleGlobalKeys(msg)
 
+	case statusMetricsSavedMsg:
+		return m.applyStatusMetricsSaved(msg)
+
 	default:
 		return m.handleWSMessages(msg)
 	}

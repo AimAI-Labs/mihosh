@@ -22,6 +22,8 @@ func TestPlacementMatchesBounds(t *testing.T) {
 		{"below header", dialog.New(content, 12, 9).Below(4), 4, 4, 12, 9},
 		{"bottom adjustment", dialog.New(content, 12, 5).Below(4), 4, 2, 12, 5},
 		{"full page", dialog.New(content, 4, 3).Below(0), 0, 0, 4, 3},
+		{"anchored", dialog.New(content, 12, 9).AtColumn(1).Below(4), 1, 4, 12, 9},
+		{"anchor shifted to fit", dialog.New(content, 12, 9).AtColumn(10).Below(4), 8, 4, 12, 9},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			left, top, right, bottom := test.dialog.Bounds()

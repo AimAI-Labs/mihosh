@@ -13,6 +13,7 @@ type Dialog struct {
 	content       string
 	width, height int
 	top           int
+	left          *int
 	clip          bool
 }
 
@@ -24,6 +25,12 @@ func New(content string, width, height int) Dialog {
 // Below places a dialog at top, moving it up if necessary to fit the viewport.
 func (d Dialog) Below(top int) Dialog {
 	d.top = max(0, top)
+	return d
+}
+
+// AtColumn aligns a dialog to a column, shifting left if needed to fit.
+func (d Dialog) AtColumn(left int) Dialog {
+	d.left = &left
 	return d
 }
 
@@ -43,6 +50,9 @@ func (d Dialog) Bounds() (left, top, right, bottom int) {
 		width, height = min(width, d.width), min(height, d.height)
 	}
 	left = max(0, (d.width-width)/2)
+	if d.left != nil {
+		left = max(0, min(*d.left, d.width-width))
+	}
 	top = max(0, (d.height-height)/2)
 	if d.top >= 0 {
 		top = max(0, min(d.top, d.height-height))
@@ -63,11 +73,18 @@ func (d Dialog) View() string {
 		}
 		d.content = strings.Join(lines, "\n")
 	}
-	if d.top < 0 {
+	if d.top < 0 && d.left == nil {
 		return lipgloss.Place(d.width, d.height, lipgloss.Center, lipgloss.Center, d.content)
 	}
-	_, top, _, _ := d.Bounds()
-	return lipgloss.Place(d.width, d.height, lipgloss.Center, lipgloss.Top, strings.Repeat("\n", top)+d.content)
+	left, top, _, _ := d.Bounds()
+	if d.left == nil {
+		return lipgloss.Place(d.width, d.height, lipgloss.Center, lipgloss.Top, strings.Repeat("\n", top)+d.content)
+	}
+	lines := strings.Split(d.content, "\n")
+	for i := range lines {
+		lines[i] = strings.Repeat(" ", left) + lines[i]
+	}
+	return lipgloss.Place(d.width, d.height, lipgloss.Left, lipgloss.Top, strings.Repeat("\n", top)+strings.Join(lines, "\n"))
 }
 
 // Overlay inserts a dialog over base, optionally dimming the background.

@@ -45,6 +45,9 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.statusMenu.kind != statusMenuClosed {
+		return m.handleStatusMenuMouse(msg)
+	}
 	page := m.mainPageLayout()
 	if msg.Y == page.noticeRow() {
 		if isMouseLeftPress(msg) {
@@ -87,19 +90,7 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			if msg.Y != page.statusRow()+1 || msg.X < 0 || msg.X >= m.width {
 				return m, nil
 			}
-			bar, activeProxy := m.statusBar()
-			if msg.X == bar.UpdateX {
-				m.showUpdateDialog = true
-				return m, nil
-			}
-
-			if msg.X < bar.NodeEnd && !m.nodesState.Testing {
-				var cmd tea.Cmd
-				m.nodesState, cmd = m.nodesState.StartSingleTest(activeProxy)
-				return m, cmd
-			}
-			// 消费掉底栏的点击事件，防止误触发主页面内容
-			return m, nil
+			return m.handleStatusBarClick(msg.X)
 		}
 
 		if msg.Y >= 0 && msg.Y < layout.TopNavHeight {

@@ -2,173 +2,214 @@ package layout
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/styles"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
-	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/AimAI-Labs/mihosh/pkg/utils"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/mattn/go-runewidth"
 )
 
-// renderNodeInfo 渲染节点信息：Mode ● Group · Node · Delay
-// 窄屏（<60列）隐藏策略组名
-func renderNodeInfo(mode, groupName, nodeName string, delay, width int) string {
-	// 无数据时显示占位符
-	if mode == "" && groupName == "" && nodeName == "" {
-		return lipgloss.NewStyle().Foreground(theme.Resolve(styles.Gray())).Render("● -- · --")
-	}
+const MaxStatusMetrics = 3
 
-	// 样式
-	grayStyle := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Gray()))
-	nodeStyle := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Text()))
-	dotStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoCyan()))
+func StatusMetricKeys() []string {
+	return []string{"speed", "total", "core_memory", "connections", "app_memory", "peak"}
+}
 
-	// 构建各部分
-	modeDisplay := mode
-	if modeDisplay == "" {
-		modeDisplay = "--"
+func StatusMetrics(configured []string) []string {
+	keys := StatusMetricKeys()
+	if configured == nil {
+		return keys[:MaxStatusMetrics]
 	}
-	modeStr := grayStyle.Render(modeDisplay)
-	dot := dotStyle.Render(" ● ")
-	sep := grayStyle.Render(" · ")
+	selected := make([]string, 0, MaxStatusMetrics)
+	for _, metric := range configured {
+		if slices.Contains(keys, metric) && !slices.Contains(selected, metric) {
+			selected = append(selected, metric)
+			if len(selected) == MaxStatusMetrics {
+				break
+			}
+		}
+	}
+	return selected
+}
 
-	// 节点名截断（最大 20 字符）
-	nodeDisplay := truncateRunes(nodeName, 20)
-	if nodeDisplay == "" {
-		nodeDisplay = "--"
+func StatusModeLabel(mode string) string {
+	switch strings.ToLower(mode) {
+	case "rule", "global", "direct":
+		return i18n.T("nodes.mode_" + strings.ToLower(mode))
 	}
-	nodeStr := nodeStyle.Render(nodeDisplay)
+	if mode == "" {
+		return "--"
+	}
+	return mode
+}
 
-	// 延迟
-	var delayStr string
-	if delay > 0 {
-		delayStr = lipgloss.NewStyle().Foreground(theme.Resolve(theme.DelayColor(delay))).Render(fmt.Sprintf("%dms", delay))
-	} else {
-		delayStr = grayStyle.Render("--")
-	}
+type StatusBarData struct {
+	Chart             *model.ChartData
+	Connections       *model.ConnectionsResponse
+	Mode, Group, Node string
+	Delay             int
+	Metrics           []string
+	AppMemory         int64
+	HasUpdate         bool
+	LinkStatus        string
+}
 
-	// 组装（宽屏含策略组名，窄屏隐藏）
-	if width >= 60 && groupName != "" {
-		groupStr := grayStyle.Render(groupName)
-		return modeStr + dot + groupStr + sep + nodeStr + sep + delayStr
+type StatusSpan struct{ Start, End int }
+
+func (s StatusSpan) Contains(x int) bool { return x >= s.Start && x < s.End }
+
+func (s *StatusSpan) appendTo(line *string, label string) {
+	if label == "" {
+		return
 	}
-	return modeStr + dot + nodeStr + sep + delayStr
+	s.Start = lipgloss.Width(*line)
+	*line += label
+	s.End = s.Start + lipgloss.Width(label)
 }
 
 type StatusBarLayout struct {
-	Text    string
-	NodeEnd int
-	UpdateX int
+	Text                     string
+	Mode, Node, Delay        StatusSpan
+	Metrics, History, Update StatusSpan
 }
 
-// LayoutStatusBar builds the status bar and its clickable columns.
-func LayoutStatusBar(width int, chartData *model.ChartData, uploadTotal int64, downloadTotal int64, mode string, groupName string, nodeName string, delay int, hasUpdate bool) StatusBarLayout {
-	// ── 左侧：节点信息 ──
-	nodeInfo := renderNodeInfo(mode, groupName, nodeName, delay, width)
-
-	// ── 右侧：实时指标 ──
-	var metricsStr string
-	dimStyle := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Gray()))
-	upStyle := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Success()))
-	downStyle := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Primary()))
-	sep := dimStyle.Render(" │ ")
-
-	// 当前实时流量
-	if chartData != nil {
-		upSpeed := lastValue(chartData.SpeedUpHistory)
-		downSpeed := lastValue(chartData.SpeedDownHistory)
-
-		metricsStr = upStyle.Render(fmt.Sprintf("↑%s/s", utils.FormatBytes(upSpeed))) +
-			"  " + downStyle.Render(fmt.Sprintf("↓%s/s", utils.FormatBytes(downSpeed)))
+// LayoutStatusBar keeps controls visible and drops whole metric segments under width pressure.
+func LayoutStatusBar(width int, data StatusBarData) StatusBarLayout {
+	if width <= 0 {
+		return StatusBarLayout{}
 	}
+	dim := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Gray()))
+	accent := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Primary()))
+	mode := StatusModeLabel(data.Mode)
+	metrics, history := i18n.T("statusbar.metrics"), i18n.T("statusbar.history")
+	update := ""
+	if data.HasUpdate {
+		update = " ↑"
+	}
+	if width < lipgloss.Width(metrics+" "+history+update)+45 {
+		metrics, history = "≡", "◷"
+	}
+	controlsWidth := lipgloss.Width(metrics + " " + history + update)
+	if controlsWidth >= width {
+		metrics = ansi.Truncate(metrics, width, "")
+		history, update = "", ""
+		controlsWidth = lipgloss.Width(metrics)
+	}
+	room := max(0, width-controlsWidth-1)
 
-	// 总流量
-	if uploadTotal > 0 || downloadTotal > 0 {
-		totalStr := upStyle.Render(fmt.Sprintf("↑%s", utils.FormatBytes(uploadTotal))) +
-			"  " + downStyle.Render(fmt.Sprintf("↓%s", utils.FormatBytes(downloadTotal)))
-		if metricsStr != "" {
-			metricsStr = metricsStr + sep + totalStr
+	bar := StatusBarLayout{}
+	line := ""
+	bar.Mode.appendTo(&line, accent.Render(ansi.Truncate(mode, room, "…")))
+	room -= lipgloss.Width(line)
+
+	delay := "--"
+	if data.Delay > 0 {
+		delay = lipgloss.NewStyle().Foreground(theme.Resolve(theme.DelayColor(data.Delay))).Render(fmt.Sprintf("%dms", data.Delay))
+	}
+	values := renderStatusMetrics(data)
+	var valueWidth int
+	for _, value := range values {
+		valueWidth += lipgloss.Width(value) + 3
+	}
+	if data.Node != "" && room >= 4 && data.LinkStatus == "" {
+		const separator = " · "
+		delayWidth := lipgloss.Width(separator + delay)
+		nodeRoom := room - lipgloss.Width(separator)
+		if nodeRoom > delayWidth+2 {
+			nodeRoom -= delayWidth
 		} else {
-			metricsStr = totalStr
+			delay = ""
+		}
+		if valueWidth > 0 {
+			nodeRoom = max(min(10, nodeRoom), nodeRoom-valueWidth)
+		}
+		if groupRoom := nodeRoom - min(20, lipgloss.Width(data.Node)); data.Group != "" && groupRoom >= 10 {
+			group := ansi.Truncate(data.Group, min(20, groupRoom-3), "…")
+			line += dim.Render(separator + group)
+			nodeRoom -= lipgloss.Width(separator + group)
+		}
+		line += dim.Render(separator)
+		bar.Node.appendTo(&line, ansi.Truncate(data.Node, min(28, nodeRoom), "…"))
+		if delay != "" {
+			line += dim.Render(separator)
+			bar.Delay.appendTo(&line, delay)
 		}
 	}
+	if data.LinkStatus != "" && room > 3 {
+		line += dim.Render(" · " + ansi.Truncate(data.LinkStatus, room-3, "…"))
+	}
 
-	// MEM 放在最右边
-	if chartData != nil {
-		mem := lastValue(chartData.MemoryHistory)
-		memStr := dimStyle.Render(fmt.Sprintf("MEM %s", utils.FormatBytes(mem)))
-		if metricsStr != "" {
-			metricsStr = metricsStr + sep + memStr
-		} else {
-			metricsStr = memStr
+	right := ""
+	for _, value := range values {
+		segment := dim.Render(" │ ") + value
+		if lipgloss.Width(line+right+segment)+controlsWidth+1 <= width {
+			right += segment
 		}
 	}
-
-	// ── 分隔线 ──
-	divider := styles.DividerStyle().
-		Render(strings.Repeat("─", width))
-
-	var rightIcon string
-	if hasUpdate {
-		rightIcon = lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoCyan())).Blink(true).Render(" ◉")
+	if right != "" {
+		right += " "
 	}
-
-	// ── 组装状态行 ──
-	// 计算右侧空间并右对齐
-	nodeWidth := lipgloss.Width(nodeInfo)
-	metricsWidth := lipgloss.Width(metricsStr)
-	iconWidth := lipgloss.Width(rightIcon)
-	gap := width - nodeWidth - metricsWidth - iconWidth - 2
-	if gap < 0 {
-		gap = 0
+	line += strings.Repeat(" ", width-lipgloss.Width(line+right)-controlsWidth) + right
+	bar.Metrics.appendTo(&line, accent.Render(metrics))
+	if history != "" {
+		line += " "
+		bar.History.appendTo(&line, accent.Render(history))
 	}
-	statusLine := nodeInfo + strings.Repeat(" ", gap) + metricsStr + rightIcon
-	visibleWidth := width
-	if width > 0 && nodeWidth+gap+metricsWidth+iconWidth > width {
-		statusLine = ansi.Truncate(statusLine, width, "…")
-		visibleWidth--
+	if update != "" {
+		line += " "
+		bar.Update.appendTo(&line, accent.Render("↑"))
 	}
-
-	result := StatusBarLayout{Text: lipgloss.JoinVertical(lipgloss.Left, divider, statusLine), UpdateX: -1}
-	if nodeName != "" {
-		result.NodeEnd = max(0, min(nodeWidth, visibleWidth))
-	}
-	if x := nodeWidth + gap + metricsWidth + iconWidth - 1; hasUpdate && x < visibleWidth {
-		result.UpdateX = x
-	}
-	return result
+	divider := styles.DividerStyle().Render(strings.Repeat("─", width))
+	bar.Text = lipgloss.JoinVertical(lipgloss.Left, divider, line)
+	return bar
 }
 
-func truncateRunes(s string, max int) string {
-	if runewidth.StringWidth(s) <= max {
-		return s
+func renderStatusMetrics(data StatusBarData) []string {
+	up := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Success()))
+	down := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Primary()))
+	pair := func(upload, download int64, suffix string) string {
+		return up.Render("↑"+utils.FormatBytes(upload)+suffix) + " " + down.Render("↓"+utils.FormatBytes(download)+suffix)
 	}
-	if max <= 1 {
-		return "…"
-	}
-
-	var b strings.Builder
-	w := 0
-	for _, r := range s {
-		rw := runewidth.RuneWidth(r)
-		if w+rw > max-1 {
-			break
+	chart := data.Chart
+	values := make([]string, 0, len(data.Metrics))
+	for _, metric := range data.Metrics {
+		value := "--"
+		switch metric {
+		case "speed":
+			value = "↑-- ↓--"
+			if data.LinkStatus == "" && chart != nil && len(chart.SpeedUpHistory) > 0 {
+				value = pair(chart.SpeedUpHistory[len(chart.SpeedUpHistory)-1], chart.SpeedDownHistory[len(chart.SpeedDownHistory)-1], "/s")
+			}
+		case "total":
+			value = "Σ ↑-- ↓--"
+			if data.LinkStatus == "" && data.Connections != nil {
+				value = "Σ " + pair(data.Connections.UploadTotal, data.Connections.DownloadTotal, "")
+			}
+		case "core_memory":
+			if data.LinkStatus == "" && chart != nil && len(chart.MemoryHistory) > 0 {
+				value = utils.FormatBytes(chart.MemoryHistory[len(chart.MemoryHistory)-1])
+			}
+			value = "MEM " + value
+		case "connections":
+			if data.LinkStatus == "" && data.Connections != nil {
+				value = fmt.Sprint(len(data.Connections.Connections))
+			}
+			value = i18n.Tf("statusbar.connections_count", value)
+		case "app_memory":
+			value = "Go MEM " + utils.FormatBytes(data.AppMemory)
+		case "peak":
+			value = "↓--"
+			if data.LinkStatus == "" && chart != nil && len(chart.SpeedDownHistory) > 0 {
+				value = down.Render("↓" + utils.FormatBytes(slices.Max(chart.SpeedDownHistory)) + "/s")
+			}
+			value = i18n.T("statusbar.peak") + " " + value
 		}
-		b.WriteRune(r)
-		w += rw
+		values = append(values, value)
 	}
-	b.WriteString("…")
-	return b.String()
-}
-
-// lastValue 获取切片最后一个元素，空切片返回 0
-func lastValue(data []int64) int64 {
-	if len(data) == 0 {
-		return 0
-	}
-	return data[len(data)-1]
+	return values
 }

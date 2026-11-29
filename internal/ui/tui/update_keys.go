@@ -122,6 +122,9 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.statusMenu.kind != statusMenuClosed {
+		return m.handleStatusMenuKey(msg)
+	}
 
 	capture := m.pageInputCapture()
 	if msg.String() == "?" && !capture.Help {
@@ -158,6 +161,16 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case msg.String() == "ctrl+u" && m.hasUpdate:
 		m.showUpdateDialog = true
+		return m, nil
+
+	case msg.String() == "alt+m":
+		m.openStatusMenu(statusMenuMode, 0)
+		return m, nil
+	case msg.String() == "alt+i":
+		m.openStatusMenu(statusMenuMetrics, m.statusBar().Metrics.Start)
+		return m, nil
+	case msg.String() == "alt+n":
+		m.openStatusMenu(statusMenuHistory, m.statusBar().History.Start)
 		return m, nil
 	}
 

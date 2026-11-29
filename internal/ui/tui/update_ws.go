@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -100,8 +101,9 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 	case messages.ConfigModeMsg:
 		prevMode := m.nodesState.Mode
 		m.nodesState = m.nodesState.ApplyConfigMode(msg.Mode)
-		if prevMode != "" && msg.Mode != "" && prevMode != msg.Mode {
+		if prevMode != "" && msg.Mode != "" && !strings.EqualFold(prevMode, msg.Mode) {
 			m.connsState = m.connsState.MarkCurrentIPStale()
+			m.notice.Record(messages.NoticeMsg{Text: i18n.Tf("statusbar.mode_changed", layout.StatusModeLabel(msg.Mode)), Level: messages.NoticeSuccess})
 		}
 
 	case messages.ConnectionsMsg:
@@ -145,7 +147,11 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 
 	case messages.TestDoneMsg:
 		var cmd tea.Cmd
+		testing := m.nodesState.Testing
 		m.nodesState, cmd = m.nodesState.CompleteTest(msg)
+		if testing && !m.nodesState.Testing {
+			m.notice.Record(messages.NoticeMsg{Text: i18n.T("statusbar.test_completed"), Level: messages.NoticeInfo})
+		}
 		return m, cmd
 
 	case messages.IPInfoMsg:

@@ -4,90 +4,80 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
+	"github.com/stretchr/testify/require"
 )
 
-func TestRenderNodeInfo_Normal(t *testing.T) {
-	result := renderNodeInfo("Rule", "GLOBAL", "HK-01", 120, 120)
-	if !strings.Contains(result, "Rule") {
-		t.Errorf("expected 'Rule' in node info, got: %q", result)
+func TestStatusBarKeepsControlsAndWholeMetricsVisible(t *testing.T) {
+	i18n.Init()
+	chart := model.NewChartData(60)
+	chart.AddSpeedData(1000, 5000)
+	chart.AddMemoryData(4096)
+	data := StatusBarData{
+		Chart: chart, Connections: &model.ConnectionsResponse{UploadTotal: 100000, DownloadTotal: 200000},
+		Mode: "rule", Group: "这是一个非常长的策略组", Node: "🇭🇰 一个位于香港的超长节点名称 123456789",
+		Delay: 120, Metrics: StatusMetrics(nil), HasUpdate: true,
 	}
-	if !strings.Contains(result, "GLOBAL") {
-		t.Errorf("expected 'GLOBAL' in node info, got: %q", result)
-	}
-	if !strings.Contains(result, "HK-01") {
-		t.Errorf("expected 'HK-01' in node info, got: %q", result)
-	}
-	if !strings.Contains(result, "120ms") {
-		t.Errorf("expected '120ms' in node info, got: %q", result)
-	}
-	if !strings.Contains(result, "●") {
-		t.Errorf("expected '●' marker in node info, got: %q", result)
-	}
-}
-
-func TestRenderNodeInfo_NoData(t *testing.T) {
-	result := renderNodeInfo("", "", "", 0, 120)
-	if !strings.Contains(result, "--") {
-		t.Errorf("expected '--' placeholder when no data, got: %q", result)
-	}
-}
-
-func TestRenderNodeInfo_NoDelay(t *testing.T) {
-	result := renderNodeInfo("Rule", "GLOBAL", "HK-01", 0, 120)
-	if !strings.Contains(result, "--") {
-		t.Errorf("expected '--' for no delay, got: %q", result)
-	}
-}
-
-func TestRenderNodeInfo_LongNodeName(t *testing.T) {
-	longName := "这是一个非常非常长的节点名称超过二十个字符"
-	result := renderNodeInfo("Rule", "GLOBAL", longName, 100, 120)
-	if strings.Contains(result, longName) {
-		t.Errorf("expected long name to be truncated, got: %q", result)
-	}
-}
-
-func TestRenderNodeInfo_NarrowWidth(t *testing.T) {
-	result := renderNodeInfo("Rule", "GLOBAL", "HK-01", 120, 50)
-	if strings.Contains(result, "GLOBAL") {
-		t.Errorf("expected group name hidden on narrow width, got: %q", result)
-	}
-}
-
-func TestRenderStatusBar_WithNodeInfo(t *testing.T) {
-	bar := LayoutStatusBar(120, nil, 0, 0, "Rule", "GLOBAL", "HK-01", 120, false).Text
-	if !strings.Contains(bar, "Rule") {
-		t.Errorf("expected 'Rule' in status bar, got: %q", bar)
-	}
-	if !strings.Contains(bar, "HK-01") {
-		t.Errorf("expected 'HK-01' in status bar, got: %q", bar)
-	}
-	if !strings.Contains(bar, "120ms") {
-		t.Errorf("expected '120ms' in status bar, got: %q", bar)
-	}
-}
-
-func TestStatusBarHitBoundsFollowVisibleText(t *testing.T) {
-	const mode, group, node = "规则", "本地策略组", "测试节点"
-	for _, width := range []int{13, 52, 100} {
-		bar := LayoutStatusBar(width, nil, 0, 0, mode, group, node, 120, true)
-		_, line, _ := strings.Cut(ansi.Strip(bar.Text), "\n")
-		beforeIcon, _, visible := strings.Cut(line, "◉")
-		if visible && bar.UpdateX != lipgloss.Width(beforeIcon) || !visible && bar.UpdateX != -1 {
-			t.Fatalf("width %d: icon column %d disagrees with %q", width, bar.UpdateX, line)
+	for _, width := range []int{1, 13, 20, 40, 60, 80, 120, 180} {
+		bar := LayoutStatusBar(width, data)
+		divider, line, ok := strings.Cut(ansi.Strip(bar.Text), "\n")
+		require.True(t, ok)
+		require.Equal(t, width, lipgloss.Width(divider))
+		require.Equal(t, width, lipgloss.Width(line))
+		if width < 13 {
+			continue
 		}
-		nodeWidth := lipgloss.Width(renderNodeInfo(mode, group, node, 120, width))
-		if bar.NodeEnd > nodeWidth || bar.NodeEnd > width || bar.NodeEnd == 0 {
-			t.Fatalf("width %d: invalid node bound %d", width, bar.NodeEnd)
+		for _, span := range []StatusSpan{bar.Metrics, bar.History, bar.Update} {
+			require.Positive(t, span.End-span.Start, "width %d: %q", width, line)
+			require.LessOrEqual(t, span.End, width)
+			require.NotEmpty(t, strings.TrimSpace(ansi.Cut(line, span.Start, span.End)))
+		}
+		require.Equal(t, "↑", ansi.Cut(line, bar.Update.Start, bar.Update.End))
+		if width >= 60 {
+			require.Contains(t, line, "/s")
+			require.Equal(t, "120ms", ansi.Cut(line, bar.Delay.Start, bar.Delay.End))
+			require.NotEmpty(t, ansi.Cut(line, bar.Node.Start, bar.Node.End))
+		}
+		if width == 180 {
+			require.Contains(t, line, "这是一个非常长")
+			require.Contains(t, line, "MEM ")
+			require.Contains(t, line, "Σ ")
 		}
 	}
 }
 
-func TestRenderNodeInfo_FiveTierDelayColors(t *testing.T) {
+func TestStatusBarMetricsSelectionOrderAndOfflineState(t *testing.T) {
+	i18n.Init()
+	selection := StatusMetrics([]string{"invalid", "connections", "connections", "peak", "app_memory", "speed"})
+	require.Equal(t, []string{"connections", "peak", "app_memory"}, selection)
+	require.Empty(t, StatusMetrics([]string{}))
+	chart := model.NewChartData(10)
+	chart.AddSpeedData(100, 2048)
+	chart.AddSpeedData(200, 1024)
+	data := StatusBarData{
+		Chart: chart, Connections: &model.ConnectionsResponse{Connections: make([]model.Connection, 2)},
+		Mode: "direct", Metrics: selection, AppMemory: 4096,
+	}
+	line := ansi.Strip(LayoutStatusBar(120, data).Text)
+	conns := i18n.Tf("statusbar.connections_count", "2")
+	peak := i18n.T("statusbar.peak")
+	require.Contains(t, line, conns)
+	require.Contains(t, line, peak+" ↓2.0 KB/s")
+	require.Greater(t, strings.Index(line, peak), strings.Index(line, conns))
+	require.Greater(t, strings.Index(line, "Go MEM"), strings.Index(line, peak))
+	data.LinkStatus = i18n.T("statusbar.disconnected")
+	line = ansi.Strip(LayoutStatusBar(120, data).Text)
+	require.Contains(t, line, data.LinkStatus)
+	require.Contains(t, line, i18n.Tf("statusbar.connections_count", "--"))
+	require.Contains(t, line, peak+" ↓--")
+}
+
+func TestStatusBarFiveTierDelayColors(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() {
@@ -95,26 +85,16 @@ func TestRenderNodeInfo_FiveTierDelayColors(t *testing.T) {
 		theme.SetTheme("tokyo-night")
 	})
 
-	samples := []struct {
-		delay int
-		text  string
-	}{
-		{50, "50ms"},
-		{150, "150ms"},
-		{300, "300ms"},
-		{600, "600ms"},
-		{900, "900ms"},
-	}
-
 	for _, themeName := range []string{"tokyo-night", "catppuccin"} {
 		theme.SetTheme(themeName)
 		th := theme.Current()
-		for tier, s := range samples {
-			result := renderNodeInfo("Rule", "GLOBAL", "HK-01", s.delay, 120)
-			want := lipgloss.NewStyle().Foreground(theme.Resolve(th.Latency[tier])).Render(s.text)
-			if !strings.Contains(result, want) {
-				t.Errorf("%s: renderNodeInfo(%dms) missing expected tier %d color sequence %q in %q", themeName, s.delay, tier, want, result)
-			}
+		for tier, sample := range []struct {
+			delay int
+			text  string
+		}{{50, "50ms"}, {150, "150ms"}, {300, "300ms"}, {600, "600ms"}, {900, "900ms"}} {
+			bar := LayoutStatusBar(120, StatusBarData{Mode: "rule", Node: "HK-01", Delay: sample.delay})
+			want := lipgloss.NewStyle().Foreground(theme.Resolve(th.Latency[tier])).Render(sample.text)
+			require.Contains(t, bar.Text, want, "%s: expected tier %d color", themeName, tier)
 		}
 	}
 }
