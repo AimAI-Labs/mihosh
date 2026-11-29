@@ -296,15 +296,25 @@ func layoutMihoshBranding(latestVersion string, width, height, frame int) brandi
 		built := common.TruncateDisplay("Built: "+model.Date, availableWidth)
 		content += "\n" + style.Render(built)
 	}
-	updateWidth := 0
+	updateRow, updateWidth := 0, 0
 	if latestVersion != "" && remaining >= 1 {
 		label := common.TruncateDisplay("↑ "+latestVersion+" · "+i18n.T("update.title"), availableWidth)
 		style := lipgloss.NewStyle().Foreground(theme.Resolve(t.Info)).Underline(true)
 		if frame == 0 || (frame-1)/brandingBlinkFrames%2 == 0 {
 			style = style.Foreground(theme.Resolve(t.Warning)).Bold(true)
 		}
+		updateRow = lipgloss.Height(content)
 		content += "\n" + style.Render(label)
 		updateWidth = lipgloss.Width(label)
+	}
+	if remaining >= 4+updateRows {
+		const repoURL = "https://github.com/AimAI-Labs/mihosh"
+		label := repoURL
+		if len(label) > availableWidth {
+			label = strings.TrimPrefix(label, "https://")
+		}
+		label = common.TruncateDisplay(label, availableWidth)
+		content += "\n" + utils.CreateHyperlink(repoURL, style.Underline(true).Render(label))
 	}
 	rows := lipgloss.Height(content)
 	padding := max(0, (height-rows)/2)
@@ -314,7 +324,7 @@ func layoutMihoshBranding(latestVersion string, width, height, frame int) brandi
 		layout.version = image.Rect(indent, y, indent+versionWidth, y+1)
 	}
 	if updateWidth > 0 {
-		y := padding + rows - 1
+		y := padding + updateRow
 		layout.update = image.Rect(indent, y, indent+updateWidth, y+1)
 	}
 	if frame > 0 && width >= 24 && height >= 4 {

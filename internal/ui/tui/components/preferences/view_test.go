@@ -50,10 +50,11 @@ func TestSettingsLogoUsesAvailableSpace(t *testing.T) {
 		name          string
 		width, height int
 		logoLastLine  string
+		githubLabel   string
 	}{
-		{"wide", 80, 32, asciiLastLine},
-		{"narrow", 36, 32, "mihosh"},
-		{"short", 80, 18, "mihosh"},
+		{"wide", 80, 32, asciiLastLine, "https://github.com/AimAI-Labs/mihosh"},
+		{"narrow", 36, 32, "mihosh", "github.com/AimAI-Lab~"},
+		{"short", 80, 18, "mihosh", "https://github.com/AimAI-Labs/mihosh"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			view := RenderSettingsPage(state, tc.width, tc.height)
@@ -70,6 +71,8 @@ func TestSettingsLogoUsesAvailableSpace(t *testing.T) {
 			require.Empty(t, strings.TrimSpace(lines[logoEnd+1]))
 			require.Equal(t, indent+"Mihosh "+model.Version, strings.TrimRight(lines[logoEnd+2], " "))
 			require.Equal(t, indent+"Built: "+model.Date, strings.TrimRight(lines[logoEnd+3], " "))
+			require.Equal(t, indent+tc.githubLabel, strings.TrimRight(lines[logoEnd+4], " "))
+			require.Contains(t, view, "\x1b]8;;https://github.com/AimAI-Labs/mihosh\x1b\\")
 			require.NotContains(t, view, "https://github.com/MetaCubeX/mihomo")
 		})
 	}
@@ -87,7 +90,10 @@ func TestSettingsUpdateReminderPulsesWithoutMoving(t *testing.T) {
 	second := layoutMihoshBranding("v9.8.7", 80, 18, 1+brandingBlinkFrames)
 	require.Equal(t, first.update, second.update)
 	require.False(t, first.update.Empty())
-	require.Contains(t, ansi.Strip(first.content), "↑ v9.8.7 · "+i18n.T("update.title"))
+	lines := strings.Split(ansi.Strip(first.content), "\n")
+	updateRow := first.update.Min.Y - first.padding
+	require.Equal(t, "↑ v9.8.7 · "+i18n.T("update.title"), lines[updateRow])
+	require.Equal(t, "https://github.com/AimAI-Labs/mihosh", lines[updateRow+1])
 	require.Equal(t, ansi.Strip(first.content), ansi.Strip(second.content))
 	require.NotEqual(t, first.content, second.content)
 }
