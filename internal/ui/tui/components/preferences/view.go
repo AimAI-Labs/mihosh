@@ -263,6 +263,7 @@ type brandingLayout struct {
 	content         string
 	indent, padding int
 	field           image.Rectangle
+	version         image.Rectangle
 	update          image.Rectangle
 }
 
@@ -285,9 +286,11 @@ func layoutMihoshBranding(latestVersion string, width, height, frame int) brandi
 		content += "\n"
 	}
 	style := lipgloss.NewStyle().Foreground(common.TokyoMuted())
+	versionWidth := 0
 	if remaining >= 2+updateRows {
 		mihosh := common.TruncateDisplay("Mihosh "+model.Version, availableWidth)
-		content += "\n" + style.Render(utils.CreateHyperlink("https://github.com/AimAI-Labs/mihosh", mihosh))
+		content += "\n" + style.Underline(true).Render(mihosh)
+		versionWidth = lipgloss.Width(mihosh)
 	}
 	if remaining >= 3+updateRows {
 		built := common.TruncateDisplay("Built: "+model.Date, availableWidth)
@@ -306,6 +309,10 @@ func layoutMihoshBranding(latestVersion string, width, height, frame int) brandi
 	rows := lipgloss.Height(content)
 	padding := max(0, (height-rows)/2)
 	layout := brandingLayout{content: content, indent: indent, padding: padding}
+	if versionWidth > 0 {
+		y := padding + lipgloss.Height(logo) + 1
+		layout.version = image.Rect(indent, y, indent+versionWidth, y+1)
+	}
 	if updateWidth > 0 {
 		y := padding + rows - 1
 		layout.update = image.Rect(indent, y, indent+updateWidth, y+1)

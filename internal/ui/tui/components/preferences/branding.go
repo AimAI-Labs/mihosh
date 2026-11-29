@@ -28,12 +28,12 @@ type brandingRipple struct {
 
 type brandingRipples [4]brandingRipple
 
-func (s State) UpdateReminderHit(x, y, width, height int) bool {
-	if s.latestVersion == "" || s.activeTab != 0 || width < len("mihosh") {
-		return false
+func (s State) VersionClick(x, y, width, height int) (check, update bool) {
+	if s.activeTab != 0 || width < len("mihosh") {
+		return false, false
 	}
 	area, point := s.brandingAt(x, y, width, height)
-	return point.In(area.update)
+	return point.In(area.version), point.In(area.update)
 }
 
 func (s State) brandingAt(x, y, width, height int) (brandingLayout, image.Point) {
@@ -209,7 +209,7 @@ func renderBrandingBackdrop(layout brandingLayout, frame int, ripples brandingRi
 		}
 		labelEnd := indent + lipgloss.Width(label)
 		for x := left; x < max(left+fieldWidth, labelEnd); x++ {
-			// Preserve the foreground and its hyperlinks as one span with clear margins.
+			// Preserve the foreground as one span with clear margins.
 			if label != "" && x == indent {
 				out.WriteString(label)
 				x = labelEnd - 1

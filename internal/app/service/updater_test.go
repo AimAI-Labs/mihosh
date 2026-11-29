@@ -19,6 +19,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
+	coreinfra "github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
 	"github.com/stretchr/testify/require"
 )
 
@@ -29,7 +30,7 @@ func TestUpdateCheckCacheRevalidatesAndBacksOffAfterFailure(t *testing.T) {
 		case 1:
 			w.Header().Set("ETag", "\"fixture\"")
 			_, _ = w.Write([]byte("{\"tag_name\":\"v2.0.0\"}"))
-		case 2:
+		case 2, 3:
 			if received := r.Header.Get("If-None-Match"); received != "\"fixture\"" {
 				t.Errorf("expected conditional request, got %q", received)
 			}
@@ -41,24 +42,56 @@ func TestUpdateCheckCacheRevalidatesAndBacksOffAfterFailure(t *testing.T) {
 	defer server.Close()
 	cache := filepath.Join(t.TempDir(), "runtime", "mihosh-update.json")
 	now := time.Now()
-	check := func(at time.Time, version string) (*model.UpdateInfo, error) {
-		return checkUpdate(t.Context(), server.Client(), server.URL, version, cache, at)
+	check := func(at time.Time, version string, force bool) (*model.UpdateInfo, error) {
+		return checkUpdate(t.Context(), version, cache, at, force, func(ctx context.Context, etag string) (*githubRelease, string, error) {
+			return fetchUpdateRelease(ctx, server.Client(), server.URL, etag)
+		})
 	}
-	info, err := check(now, "v1.0.0")
+	info, err := check(now, "v1.0.0", false)
 	require.NoError(t, err)
 	require.Equal(t, "v2.0.0", info.Version)
-	info, err = check(now.Add(time.Hour), "v2.0.0")
+	info, err = check(now.Add(time.Hour), "v2.0.0", false)
 	require.NoError(t, err)
 	require.Nil(t, info)
 	require.EqualValues(t, 1, requests.Load())
-	info, err = check(now.Add(updateCheckTTL), "v1.0.0")
+	info, err = check(now.Add(time.Hour+time.Minute), "v1.0.0", true)
 	require.NoError(t, err)
 	require.Equal(t, "v2.0.0", info.Version)
-	_, err = check(now.Add(2*updateCheckTTL), "v1.0.0")
-	require.Error(t, err)
-	_, err = check(now.Add(2*updateCheckTTL+time.Minute), "v1.0.0")
+	info, err = check(now.Add(updateCheckTTL+2*time.Hour), "v1.0.0", false)
 	require.NoError(t, err)
-	require.EqualValues(t, 3, requests.Load())
+	require.Equal(t, "v2.0.0", info.Version)
+	failedAt := now.Add(3 * updateCheckTTL)
+	_, err = check(failedAt, "v1.0.0", false)
+	require.Error(t, err)
+	_, err = check(failedAt.Add(time.Minute), "v1.0.0", false)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, requests.Load())
+	_, err = check(failedAt.Add(2*time.Minute), "v1.0.0", true)
+	require.Error(t, err)
+	require.EqualValues(t, 5, requests.Load())
+}
+
+func TestRoutedUpdateOnlyUsesTrustedAssetDigests(t *testing.T) {
+	const asset = releaseBase + "download/v2.0.0/mihosh-linux-amd64-v2.0.0.gz"
+	digest := strings.Repeat("a", 64)
+	for _, gateway := range []string{"", "https://mirror.example/"} {
+		release, err := fetchRoutedUpdateRelease(t.Context(), func(_ context.Context, endpoint string, validate func([]byte) error) ([]byte, coreinfra.Route, error) {
+			require.Equal(t, coreinfra.MihoshReleaseAPI, endpoint)
+			require.Error(t, validate([]byte(`{}`)))
+			body := fmt.Appendf(nil, `{"tag_name":"v2.0.0","assets":[{"name":"mihosh-linux-amd64-v2.0.0.gz","browser_download_url":%q,"digest":"sha256:%s"}]}`, asset, digest)
+			return body, coreinfra.Route{Gateway: gateway}, validate(body)
+		})
+		require.NoError(t, err)
+		info := release.updateInfo("v1.0.0", "linux", "amd64", "")
+		require.Equal(t, "v2.0.0", info.Version)
+		if gateway == "" {
+			require.Equal(t, asset, info.DownloadURL)
+			require.Equal(t, digest, info.DownloadSHA256)
+		} else {
+			require.Empty(t, info.DownloadURL)
+			require.Empty(t, info.DownloadSHA256)
+		}
+	}
 }
 
 func TestUpdateSelectsExactVerifiedReleaseAsset(t *testing.T) {
@@ -126,7 +159,9 @@ func TestCheckUpdateOnlyOffersStableReleases(t *testing.T) {
 				_, _ = fmt.Fprintf(w, `{"tag_name":%q,"draft":%t,"prerelease":%t}`, tc.latest, tc.draft, tc.prerelease)
 			}))
 			defer server.Close()
-			info, err := checkUpdate(context.Background(), server.Client(), server.URL, tc.current, "", time.Now())
+			info, err := checkUpdate(t.Context(), tc.current, "", time.Now(), false, func(ctx context.Context, etag string) (*githubRelease, string, error) {
+				return fetchUpdateRelease(ctx, server.Client(), server.URL, etag)
+			})
 			if err != nil || (info != nil) != tc.want {
 				t.Fatalf("checkUpdate() = %+v, %v, want update: %t", info, err, tc.want)
 			}

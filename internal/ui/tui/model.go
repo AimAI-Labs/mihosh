@@ -80,11 +80,13 @@ type Model struct {
 	helpState     help.State
 
 	// 自动更新
-	updateInfo       *model.UpdateInfo
-	showUpdateDialog bool
-	exitNotice       string
-	isUpdating       bool
-	updateError      error
+	updateInfo          *model.UpdateInfo
+	updateCheckPending  bool
+	manualUpdatePending bool
+	showUpdateDialog    bool
+	exitNotice          string
+	isUpdating          bool
+	updateError         error
 }
 
 // NewModel 创建新的 TUI 模型

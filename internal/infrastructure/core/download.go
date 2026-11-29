@@ -73,12 +73,14 @@ func ParseDownloadProxy(raw string) (*url.URL, error) {
 }
 
 // Only canonical URLs belonging to the official repository may enter the gateway chain.
+const MihoshReleaseAPI = "https://api.github.com/repos/AimAI-Labs/mihosh/releases/latest"
+
 func validateSource(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || u.Fragment != "" {
 		return errors.New("invalid official Mihomo URL")
 	}
-	if raw == geoDataAPI || strings.HasPrefix(raw, geoDataURL) && IsGeoDataAsset(strings.TrimPrefix(raw, geoDataURL)) {
+	if raw == MihoshReleaseAPI || raw == geoDataAPI || strings.HasPrefix(raw, geoDataURL) && IsGeoDataAsset(strings.TrimPrefix(raw, geoDataURL)) {
 		return nil
 	}
 	switch u.Hostname() {

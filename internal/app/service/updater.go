@@ -28,7 +28,6 @@ import (
 )
 
 const (
-	githubAPIURL      = "https://api.github.com/repos/AimAI-Labs/mihosh/releases/latest"
 	releaseBase       = "https://github.com/AimAI-Labs/mihosh/releases/"
 	maxUpdateSize     = 128 << 20
 	updateCheckTTL    = 24 * time.Hour
@@ -53,11 +52,31 @@ type githubRelease struct {
 func CheckUpdate(ctx context.Context, currentVersion string) (*model.UpdateInfo, error) {
 	client := configuredUpdateHTTPClient(10 * time.Second)
 	defer client.CloseIdleConnections()
-	cachePath := ""
-	if root, err := config.GetConfigDir(); err == nil {
-		cachePath = filepath.Join(root, "runtime", "mihosh-update.json")
+	return checkUpdate(ctx, currentVersion, updateCachePath(), time.Now(), false, func(ctx context.Context, etag string) (*githubRelease, string, error) {
+		return fetchUpdateRelease(ctx, client, coreinfra.MihoshReleaseAPI, etag)
+	})
+}
+
+// RefreshUpdate bypasses the check cache and uses the configured release metadata routes.
+func RefreshUpdate(ctx context.Context, currentVersion string) (*model.UpdateInfo, error) {
+	return checkUpdate(ctx, currentVersion, updateCachePath(), time.Now(), true, func(ctx context.Context, _ string) (*githubRelease, string, error) {
+		cfg, err := loadCoreConfig()
+		if err != nil {
+			return nil, "", errors.New("could not load download settings")
+		}
+		fetcher := coreFetcher(cfg, nil)
+		fetcher.RunningProxy = managedDownloadProxy(cfg)
+		release, err := fetchRoutedUpdateRelease(ctx, fetcher.Metadata)
+		return release, "", err
+	})
+}
+
+func updateCachePath() string {
+	root, err := config.GetConfigDir()
+	if err != nil {
+		return ""
 	}
-	return checkUpdate(ctx, client, githubAPIURL, currentVersion, cachePath, time.Now())
+	return filepath.Join(root, "runtime", "mihosh-update.json")
 }
 
 type updateCheckCache struct {
@@ -67,7 +86,7 @@ type updateCheckCache struct {
 	Failed    bool           `json:"failed,omitempty"`
 }
 
-func checkUpdate(ctx context.Context, client updateRequestClient, endpoint, currentVersion, cachePath string, now time.Time) (*model.UpdateInfo, error) {
+func checkUpdate(ctx context.Context, currentVersion, cachePath string, now time.Time, force bool, fetch func(context.Context, string) (*githubRelease, string, error)) (*model.UpdateInfo, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -81,7 +100,7 @@ func checkUpdate(ctx context.Context, client updateRequestClient, endpoint, curr
 		}
 	}
 	age := now.Sub(cache.CheckedAt)
-	if age >= 0 {
+	if !force && age >= 0 {
 		if cache.Failed && age < updateErrorTTL {
 			return nil, nil
 		}
@@ -94,7 +113,7 @@ func checkUpdate(ctx context.Context, client updateRequestClient, endpoint, curr
 	if cache.Release != nil {
 		etag = cache.ETag
 	}
-	release, etag, err := fetchUpdateRelease(ctx, client, endpoint, etag)
+	release, etag, err := fetch(ctx, etag)
 	cache.CheckedAt = now
 	cache.Failed = err != nil || release == nil && cache.Release == nil
 	if release != nil {
@@ -140,9 +159,36 @@ func fetchUpdateRelease(ctx context.Context, client updateRequestClient, endpoin
 	return &release, resp.Header.Get("ETag"), nil
 }
 
-func cachedUpdateInfo(release githubRelease, currentVersion string) *model.UpdateInfo {
+func fetchRoutedUpdateRelease(ctx context.Context, fetch func(context.Context, string, func([]byte) error) ([]byte, coreinfra.Route, error)) (*githubRelease, error) {
+	var release githubRelease
+	_, route, err := fetch(ctx, coreinfra.MihoshReleaseAPI, func(data []byte) error {
+		var candidate githubRelease
+		if err := json.Unmarshal(data, &candidate); err != nil {
+			return errors.New("invalid update release JSON")
+		}
+		if !stableUpdateRelease(candidate) {
+			return errors.New("invalid stable update release")
+		}
+		release = candidate
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !route.Trusted() {
+		// Mirror metadata can announce a version but cannot authorize an executable.
+		release.Assets = nil
+	}
+	return &release, nil
+}
+
+func stableUpdateRelease(release githubRelease) bool {
 	latest := "v" + strings.TrimPrefix(release.TagName, "v")
-	if release.Draft || release.Prerelease || !semver.IsValid(latest) || semver.Prerelease(latest) != "" {
+	return !release.Draft && !release.Prerelease && semver.IsValid(latest) && semver.Prerelease(latest) == ""
+}
+
+func cachedUpdateInfo(release githubRelease, currentVersion string) *model.UpdateInfo {
+	if !stableUpdateRelease(release) {
 		return nil
 	}
 
@@ -151,6 +197,7 @@ func cachedUpdateInfo(release githubRelease, currentVersion string) *model.Updat
 	isDev := currentVersion == "" || currentVersion == "dev" || currentVersion == "unknown"
 	if !isDev {
 		current := "v" + strings.TrimPrefix(currentVersion, "v")
+		latest := "v" + strings.TrimPrefix(release.TagName, "v")
 		// 仅当远程版本严格大于本地版本时才提示更新
 		if !semver.IsValid(current) || semver.Compare(current, latest) >= 0 {
 			return nil

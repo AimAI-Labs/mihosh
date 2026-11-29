@@ -61,13 +61,7 @@ func (m Model) Init() tea.Cmd {
 		tick,
 		subAutoUpdateTick(),
 		listenWSMessages(m.wsCtx, m.wsInbox),
-		func() tea.Msg {
-			info, err := service.CheckUpdate(m.wsCtx, model.Version)
-			if err != nil || info == nil {
-				return messages.UpdateCheckedMsg{}
-			}
-			return messages.UpdateCheckedMsg{Info: info}
-		},
+		func() tea.Msg { return updateCheckRequestedMsg{} },
 		tea.Sequence(func() tea.Msg {
 			if err := service.PreserveSubscriptionUsage(); err != nil {
 				return messages.ErrMsg{Err: err}
@@ -78,6 +72,22 @@ func (m Model) Init() tea.Cmd {
 			return messages.LocalSubImportedMsg{Profile: p, Err: err}
 		}, sub.AutoUpdateDueSubsCmd(m.profileSvc)),
 	)
+}
+
+type updateCheckRequestedMsg struct{ manual bool }
+
+func (m *Model) beginUpdateCheck(manual bool) tea.Cmd {
+	m.updateCheckPending = true
+	m.manualUpdatePending = manual
+	ctx := m.wsCtx
+	return func() tea.Msg {
+		check := service.CheckUpdate
+		if manual {
+			check = service.RefreshUpdate
+		}
+		info, err := check(ctx, model.Version)
+		return messages.UpdateCheckedMsg{Info: info, Err: err, Manual: manual}
+	}
 }
 
 // Close also covers terminal errors and signal-driven exits from Bubble Tea.

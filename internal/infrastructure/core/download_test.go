@@ -130,13 +130,19 @@ func TestPreferredDownloadRouteKeepsFallback(t *testing.T) {
 		want       []string
 	}{
 		{"proxy", false, []string{proxy, accelerator, direct}},
+		{"auto", true, []string{proxy, direct, accelerator}},
+		{"proxy", true, []string{proxy, direct, accelerator}},
 		{"accelerator", false, []string{accelerator, proxy, direct}},
 		{"accelerator", true, []string{proxy, direct, accelerator}},
 		{"direct", false, []string{direct, proxy, accelerator}},
 		{"direct", true, []string{direct, proxy, accelerator}},
 	} {
 		f.PreferredRoute = tt.preference
-		routes, err := f.routes(testAssetURL, tt.metadata)
+		source := testAssetURL
+		if tt.metadata {
+			source = MihoshReleaseAPI
+		}
+		routes, err := f.routes(source, tt.metadata)
 		if err != nil {
 			t.Fatal(err)
 		}

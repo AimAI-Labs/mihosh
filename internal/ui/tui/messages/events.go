@@ -433,7 +433,9 @@ type SysStatusResultMsg struct {
 // ========= Auto Update Messages =========
 
 type UpdateCheckedMsg struct {
-	Info *model.UpdateInfo
+	Info   *model.UpdateInfo
+	Err    error
+	Manual bool
 }
 
 type UpdateAppliedMsg struct {

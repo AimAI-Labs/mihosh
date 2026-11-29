@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -39,6 +40,44 @@ func TestSettingsBrandingTicksOnlyOnSettingsPage(t *testing.T) {
 	require.Nil(t, m.settingsState.StartBranding(), "re-entry schedules a single tick")
 }
 
+func TestClickCurrentVersionChecksForUpdates(t *testing.T) {
+	i18n.Init()
+	m := Model{currentPage: layout.PageSettings, config: &config.Config{}, width: 36, height: 25}
+	m.onPageChange()
+	for y, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+		if at := strings.Index(line, "Mihosh "+model.Version); at >= 0 {
+			_, cmd := m.Update(tea.MouseMsg{X: lipgloss.Width(line[:at]), Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+			require.NotNil(t, cmd)
+			require.Equal(t, updateCheckRequestedMsg{manual: true}, cmd())
+			return
+		}
+	}
+	t.Fatal("current version row is missing")
+}
+
+func TestManualUpdateCheckQueuesOnceAndReportsResult(t *testing.T) {
+	i18n.Init()
+	info := &model.UpdateInfo{Version: "v9.8.7"}
+	m := Model{updateInfo: info}
+	m, _, _ = m.applyCoreEvent(updateCheckRequestedMsg{})
+	manual := updateCheckRequestedMsg{manual: true}
+	m, cmd, _ := m.applyCoreEvent(manual)
+	require.Nil(t, cmd, "wait for the automatic check to finish")
+	require.Equal(t, i18n.T("update.checking"), m.notice.Message.Text)
+	m, cmd, _ = m.applyCoreEvent(messages.UpdateCheckedMsg{})
+	require.NotNil(t, cmd, "start the queued check")
+	m, cmd, _ = m.applyCoreEvent(manual)
+	require.Nil(t, cmd, "deduplicate repeated clicks")
+	m, _, _ = m.applyCoreEvent(messages.UpdateCheckedMsg{Manual: true, Err: errors.New("network unavailable")})
+	require.Equal(t, i18n.T("update.check_failed"), m.notice.Message.Text)
+	require.Equal(t, info, m.updateInfo)
+	m, cmd, _ = m.applyCoreEvent(manual)
+	require.NotNil(t, cmd, "allow rechecking after failure")
+	m, _, _ = m.applyCoreEvent(messages.UpdateCheckedMsg{Manual: true})
+	require.Equal(t, i18n.T("update.up_to_date"), m.notice.Message.Text)
+	require.Nil(t, m.updateInfo)
+}
+
 func TestSettingsBrandingClickRipples(t *testing.T) {
 	i18n.Init()
 	m := Model{currentPage: layout.PageSettings, config: &config.Config{}, width: 100, height: 34}
@@ -68,7 +107,6 @@ func TestSettingsBrandingClickRipples(t *testing.T) {
 	require.Equal(t, crest, ansi.Cut(line, 16, 17))
 	require.Equal(t, crest, ansi.Cut(line, 83, 84))
 	require.Contains(t, view(clicked), "Mihosh "+model.Version)
-	require.Contains(t, clicked.renderPage(width, height), "\x1b]8;;https://github.com/AimAI-Labs/mihosh\x1b\\")
 	next, _ := clicked.Update(messages.BrandingTickMsg{})
 	advanced := next.(Model)
 	line = strings.Split(view(advanced), "\n")[row]

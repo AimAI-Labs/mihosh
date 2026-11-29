@@ -70,7 +70,6 @@ func TestSettingsLogoUsesAvailableSpace(t *testing.T) {
 			require.Empty(t, strings.TrimSpace(lines[logoEnd+1]))
 			require.Equal(t, indent+"Mihosh "+model.Version, strings.TrimRight(lines[logoEnd+2], " "))
 			require.Equal(t, indent+"Built: "+model.Date, strings.TrimRight(lines[logoEnd+3], " "))
-			require.Contains(t, view, "\x1b]8;;https://github.com/AimAI-Labs/mihosh\x1b\\")
 			require.NotContains(t, view, "https://github.com/MetaCubeX/mihomo")
 		})
 	}
@@ -123,7 +122,6 @@ func TestSettingsBrandingBackdrop(t *testing.T) {
 					require.Equal(t, label, ansi.Cut(line, indent, ansi.StringWidth(content)))
 				}
 			}
-			require.Contains(t, view, "\x1b]8;;https://github.com/AimAI-Labs/mihosh\x1b\\")
 			state.brandingFrame += 11
 			require.NotEqual(t, text, ansi.Strip(RenderSettingsPage(state, width, height)))
 		}

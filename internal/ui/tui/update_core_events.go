@@ -110,10 +110,50 @@ func (m Model) applyCoreEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.guideState = m.guideState.Dismiss()
 		return m, nil, true
 
+	case updateCheckRequestedMsg:
+		if msg.manual && !m.manualUpdatePending {
+			if m.notice.Message.Text == i18n.T("update.check_failed") {
+				m.notice.Clear()
+			}
+			m.publishNotice(i18n.T("update.checking"), messages.NoticeInfo)
+		}
+		if m.updateCheckPending {
+			m.manualUpdatePending = m.manualUpdatePending || msg.manual
+			return m, nil, true
+		}
+		cmd := m.beginUpdateCheck(msg.manual)
+		return m, cmd, true
+
 	case messages.UpdateCheckedMsg:
-		if msg.Info != nil {
+		m.updateCheckPending = false
+		if !msg.Manual && m.manualUpdatePending {
+			cmd := m.beginUpdateCheck(true)
+			return m, cmd, true
+		}
+		m.manualUpdatePending = false
+		if msg.Err != nil {
+			if msg.Manual {
+				m.notice.Publish(messages.NoticeMsg{Text: i18n.T("update.check_failed"), Detail: msg.Err.Error(), Level: messages.NoticeWarning})
+			}
+			return m, nil, true
+		}
+		if !m.isUpdating {
 			m.updateInfo = msg.Info
-			m.settingsState.SetLatestVersion(msg.Info.Version)
+			version := ""
+			if msg.Info != nil {
+				version = msg.Info.Version
+			} else {
+				m.showUpdateDialog = false
+				m.updateError = nil
+			}
+			m.settingsState.SetLatestVersion(version)
+		}
+		if msg.Manual {
+			text := i18n.T("update.up_to_date")
+			if msg.Info != nil {
+				text = i18n.Tf("update.found", msg.Info.Version)
+			}
+			m.publishNotice(text, messages.NoticeSuccess)
 		}
 		return m, nil, true
 
