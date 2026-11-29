@@ -40,12 +40,18 @@ type MouseHit struct {
 	Index  int
 }
 
-func modeSwitchLabels() []string {
-	return []string{
+func modeSwitchCells(width int) []string {
+	cells := []string{
 		i18n.T("nodes.mode_rule"),
 		i18n.T("nodes.mode_global"),
 		i18n.T("nodes.mode_direct"),
 	}
+	if common.DisplayWidth(strings.Join(cells, "│"))+2*len(cells)+2 <= width {
+		for i, label := range cells {
+			cells[i] = " " + label + " "
+		}
+	}
+	return cells
 }
 
 const (
@@ -68,7 +74,7 @@ func RenderModeSwitchComponent(currentMode string, width int, layout ...NodesLay
 	}
 
 	modeValues := []string{"rule", "global", "direct"}
-	modes := modeSwitchLabels()
+	modes := modeSwitchCells(width)
 
 	activeStyle := lipgloss.NewStyle().
 		Background(theme.Resolve(common.TokyoSelected())).
@@ -79,8 +85,7 @@ func RenderModeSwitchComponent(currentMode string, width int, layout ...NodesLay
 	separatorStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoMuted()))
 
 	var leftParts []string
-	for i, label := range modes {
-		cell := " " + label + " "
+	for i, cell := range modes {
 		if strings.ToLower(currentMode) == modeValues[i] {
 			leftParts = append(leftParts, activeStyle.Render(cell))
 		} else {
@@ -138,9 +143,9 @@ func resolveModeBarMouseHit(width, pageX, pageY int) MouseHit {
 	innerWidth := width - 2
 
 	curX := 1
-	modes := modeSwitchLabels()
-	for i, label := range modes {
-		w := common.DisplayWidth(" " + label + " ")
+	modes := modeSwitchCells(width)
+	for i, cell := range modes {
+		w := common.DisplayWidth(cell)
 		if pageX >= curX && pageX < curX+w && curX+w <= width-1 {
 			return MouseHit{Target: MouseTargetMode, Index: i}
 		}

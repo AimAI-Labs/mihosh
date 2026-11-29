@@ -198,6 +198,29 @@ func TestParseHexColor(t *testing.T) {
 	}
 }
 
+func TestModeBarDisplaysEnglishModesAtMinimumWidth(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
+		for _, width := range []int{common.MinMainWidth, 80} {
+			row := strings.Split(ansi.Strip(RenderModeSwitchComponent("direct", width)), "\n")[1]
+			for i, label := range []string{"Rule", "Global", "Direct"} {
+				at := strings.Index(row, label)
+				if at < 0 {
+					t.Fatalf("%s width %d: missing %s in %q", lang, width, label, row)
+				}
+				x := lipgloss.Width(row[:at])
+				for offset := range len(label) {
+					if hit := resolveModeBarMouseHit(width, x+offset, 1); hit.Target != MouseTargetMode || hit.Index != i {
+						t.Fatalf("%s width %d: click on %s mapped to %+v", lang, width, label, hit)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestModeBarDisplaysClickableLayoutsAtRight(t *testing.T) {
 	i18n.Init()
 	t.Cleanup(func() { i18n.SetLanguageOverride("") })
@@ -212,7 +235,7 @@ func TestModeBarDisplaysClickableLayoutsAtRight(t *testing.T) {
 			}
 		}
 		row := lines[1]
-		modes, layouts := modeSwitchLabels(), layoutSwitchLabels()
+		modes, layouts := modeSwitchCells(width), layoutSwitchLabels()
 		if len(layouts) != 2 || layouts[0] != "⊞" || layouts[1] != "◫" {
 			t.Fatalf("%s: unexpected layout icons: %#v", lang, layouts)
 		}
@@ -220,7 +243,7 @@ func TestModeBarDisplaysClickableLayoutsAtRight(t *testing.T) {
 			t.Fatalf("%s: expected icon-only layout switcher, got text in %q", lang, row)
 		}
 		wantRight := " " + strings.Join(layouts, " │ ") + " │"
-		if !strings.HasSuffix(row, wantRight) || !strings.Contains(row, strings.Join(modes, " │ ")) {
+		if !strings.HasSuffix(row, wantRight) || !strings.Contains(row, strings.Join(modes, "│")) {
 			t.Fatalf("%s: expected left mode and right layout icons: %q", lang, row)
 		}
 		for i, label := range layouts {
