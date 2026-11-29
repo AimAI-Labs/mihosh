@@ -1,5 +1,4 @@
 {
-  // Mirrors [mcp_servers.codegraph] in .codex/config.toml; keep both in sync.
   "mcpServers": {
     "codegraph": {
       "type": "stdio",
