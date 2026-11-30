@@ -75,6 +75,9 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		return m, listenWSMessages(m.wsCtx, m.wsInbox)
 	}
 
+	if next, cmd, handled := m.applyControllerEvent(msg); handled {
+		return next, cmd
+	}
 	if next, cmd, handled := m.applyCoreEvent(msg); handled {
 		return next, cmd
 	}
@@ -262,6 +265,11 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 	case messages.NoticeExpiredMsg:
 		m.notice.Expire(msg.ID)
 	}
+	if m.controllers.Editing() {
+		var cmd tea.Cmd
+		m.controllers, cmd = m.controllers.UpdateEditor(msg)
+		return m, cmd
+	}
 	return m, nil
 }
 
@@ -300,7 +308,7 @@ func (m *Model) advanceAutoRefreshTransientState() {
 }
 
 func (m *Model) showsExternalSystemStatus() bool {
-	return m.currentPage == layout.PageCore && m.coreState.ShowsExternalSystemStatus() &&
+	return !m.usingSavedController() && m.currentPage == layout.PageCore && m.coreState.ShowsExternalSystemStatus() &&
 		(m.config == nil || m.config.Core.ExternalController == "")
 }
 
@@ -338,12 +346,17 @@ func (m *Model) refreshOnConnect() tea.Cmd {
 			connections.FetchConnections(m.client),
 			rules.FetchRules(m.client),
 		)
+		if m.usingSavedController() {
+			cmds = append(cmds, fetchMemory(m.client))
+		}
 	}
-	if m.profileSvc != nil {
-		cmds = append(cmds, sub.FetchSubs(m.profileSvc))
-	}
-	if m.coreSvc != nil {
-		cmds = append(cmds, m.coreState.Refresh())
+	if !m.usingSavedController() {
+		if m.profileSvc != nil {
+			cmds = append(cmds, sub.FetchSubs(m.profileSvc))
+		}
+		if m.coreSvc != nil {
+			cmds = append(cmds, m.coreState.Refresh())
+		}
 	}
 	return tea.Batch(cmds...)
 }

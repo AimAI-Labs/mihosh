@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -38,7 +39,10 @@ type Client struct {
 	secret     string
 	httpClient *http.Client
 	generation uint64
+	readOnly   bool
 }
+
+var ErrReadOnlyController = errors.New("controller instance is read-only")
 
 // noProxyTransport 屏蔽系统环境变量代理（如 http_proxy/https_proxy），
 // 确保与 mihomo 本地 API 的通信不受终端代理污染。
@@ -64,9 +68,14 @@ func NewClient(endpoint config.MihomoEndpoint, timeout int) *Client {
 // UpdateEndpoint 原子更新 baseURL 与 secret。
 // 后续 DoRequest 会使用新值；httpClient 的 timeout 等保持不变。
 func (c *Client) UpdateEndpoint(baseURL, secret string) {
+	c.UpdateTarget(baseURL, secret, false)
+}
+
+func (c *Client) UpdateTarget(baseURL, secret string, readOnly bool) {
 	c.mu.Lock()
 	c.baseURL = baseURL
 	c.secret = secret
+	c.readOnly = readOnly
 	c.generation++
 	c.mu.Unlock()
 }
@@ -75,7 +84,13 @@ func (c *Client) UpdateEndpoint(baseURL, secret string) {
 func (c *Client) Snapshot() *Client {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return &Client{baseURL: c.baseURL, secret: c.secret, httpClient: c.httpClient, generation: c.generation}
+	return &Client{baseURL: c.baseURL, secret: c.secret, httpClient: c.httpClient, generation: c.generation, readOnly: c.readOnly}
+}
+
+func (c *Client) ReadOnly() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.readOnly
 }
 
 func (c *Client) Generation() uint64 {
@@ -127,7 +142,11 @@ func (c *Client) doRawRequest(ctx context.Context, method, path string, body int
 	c.mu.RLock()
 	baseURL := c.baseURL
 	secret := c.secret
+	readOnly := c.readOnly
 	c.mu.RUnlock()
+	if readOnly && !isControllerViewRequest(method, path) {
+		return nil, ErrReadOnlyController
+	}
 
 	reqURL := ControllerHTTPURL(baseURL) + path
 
@@ -168,6 +187,18 @@ func (c *Client) doRawRequest(ctx context.Context, method, path string, body int
 	return resp, nil
 }
 
+func isControllerViewRequest(method, path string) bool {
+	if method != http.MethodGet {
+		return false
+	}
+	switch path {
+	case "/version", "/configs", "/proxies", "/rules", "/connections", "/memory", "/providers/proxies", "/providers/rules":
+		return true
+	default:
+		return false
+	}
+}
+
 // NewHTTPClientWithProxy 创建一个带代理的 HTTP 客户端
 func (c *Client) NewHTTPClientWithProxy(proxyAddr string) (*http.Client, error) {
 	if proxyAddr == "" {
@@ -203,7 +234,12 @@ type VersionInfo struct {
 
 // GetVersion 获取 Mihomo 内核版本信息
 func (c *Client) GetVersion() (*VersionInfo, error) {
-	data, err := c.DoRequest(http.MethodGet, "/version", nil)
+	return c.GetVersionContext(context.Background())
+}
+
+// GetVersionContext 获取 Mihomo 内核版本信息（支持上下文超时与取消）
+func (c *Client) GetVersionContext(ctx context.Context) (*VersionInfo, error) {
+	data, err := c.doRequest(ctx, http.MethodGet, "/version", nil)
 	if err != nil {
 		return nil, err
 	}

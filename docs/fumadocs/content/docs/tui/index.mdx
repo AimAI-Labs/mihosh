@@ -60,6 +60,12 @@ You can switch between different pages using:
 
 Press `d` on the Core runtime page or on a disconnected page. The diagnostics check the Mihomo controller, WebSocket and proxy port and show the next step for each problem. On supported systems they also check the managed service, system proxy and TUN. Press `Enter` to send a single HTTP request through the proxy to the address shown, or `c` to copy a report with private details removed.
 
+## Saved controllers and instance switching
+
+Press `Alt+C` or click the instance label on the left of the bottom status bar to open the controller switcher and switch between **Local** and saved **remote controllers** (`n` add, `e` edit, `d` delete, `Enter` switch). Saved entries are stored in `controllers.json` (`0600`) inside the Mihosh config directory with secrets masked in the UI.
+
+Mihosh verifies reachability and authentication before switching to a remote controller; if authentication fails or the controller is unreachable, the active instance remains unchanged. Switching only changes what Mihosh views: remote controllers provide read-only viewing for status, nodes, rules, connections, and logs, with mutating actions disabled.
+
 ## Auto-refresh
 
 The **Auto refresh** countdown in the top navigation shows when Mihosh will next read the node list, proxy groups, active nodes and proxy mode from the connected Mihomo core. This keeps the Nodes page in sync when another client changes a selection or switches between Rule, Global and Direct modes. After a successful read, the countdown briefly shows `✔`. Mihosh shows a sync notice when it detects changes to the groups, their members, their active nodes or the mode.

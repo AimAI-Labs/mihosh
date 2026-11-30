@@ -12,6 +12,18 @@ import (
 )
 
 func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.controllers.Open {
+		var cmd tea.Cmd
+		switch {
+		case isMouseLeftPress(msg):
+			m.controllers, cmd = m.controllers.Click(msg.X, msg.Y, m.width, m.height)
+		case isMouseWheelUp(msg):
+			m.controllers, cmd = m.controllers.Key(tea.KeyMsg{Type: tea.KeyUp})
+		case isMouseWheelDown(msg):
+			m.controllers, cmd = m.controllers.Key(tea.KeyMsg{Type: tea.KeyDown})
+		}
+		return m, cmd
+	}
 	if m.guideState.Active {
 		return m, nil
 	}

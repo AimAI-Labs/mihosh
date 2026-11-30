@@ -16,6 +16,7 @@ const (
 	coreTargetSync coreTargetAction = iota
 	coreTargetReconnect
 	coreTargetStopped
+	coreTargetSwitch
 )
 
 type coreTargetOptions struct {
@@ -31,6 +32,9 @@ type coreTargetRequest struct {
 }
 
 func (m *Model) requestCoreTarget(action coreTargetAction, opts coreTargetOptions) tea.Cmd {
+	if m.usingSavedController() {
+		return nil
+	}
 	if action == coreTargetSync && m.targetPending != nil && m.targetPending.action != coreTargetSync {
 		// A newer snapshot still has to invalidate work from the previous runtime.
 		action = m.targetPending.action
@@ -52,6 +56,10 @@ func (m *Model) requestCoreTarget(action coreTargetAction, opts coreTargetOption
 
 func (m *Model) applyResolvedCoreTarget(msg messages.CoreTargetResolvedMsg) tea.Cmd {
 	if msg.Request != m.targetRequest || m.targetPending == nil {
+		return nil
+	}
+	if m.usingSavedController() {
+		m.targetPending = nil
 		return nil
 	}
 	request := m.targetPending
@@ -90,13 +98,14 @@ func (m *Model) updateCoreTarget(target service.MihomoTarget, update coreTargetA
 		old := m.client.EndpointSnapshot()
 		reset = old.ExternalController != endpoint.ExternalController || old.Secret != endpoint.Secret
 	}
+	reset = reset || update == coreTargetSwitch
 	invalidate := reset || update != coreTargetSync
 	if invalidate {
 		m.connectionEpoch++
 		m.connectionReady = false
 		m.connectionChecking = false
 		if m.client != nil {
-			m.client.UpdateEndpoint(endpoint.ExternalController, endpoint.Secret)
+			m.client.UpdateTarget(endpoint.ExternalController, endpoint.Secret, m.usingSavedController())
 		}
 		if m.wsClient != nil {
 			m.wsClient.UpdateEndpoint(endpoint.ExternalController, endpoint.Secret)
@@ -105,7 +114,11 @@ func (m *Model) updateCoreTarget(target service.MihomoTarget, update coreTargetA
 			}
 		}
 	}
-	changed := messages.CoreTargetChangedMsg{Reset: reset, Invalidate: invalidate, ConfigPath: target.ConfigPath, ProxyURL: service.MixedPortToProxyURL(endpoint.MixedPort)}
+	proxyURL := ""
+	if !m.usingSavedController() && endpoint.MixedPort > 0 {
+		proxyURL = service.MixedPortToProxyURL(endpoint.MixedPort)
+	}
+	changed := messages.CoreTargetChangedMsg{Reset: reset, Invalidate: invalidate, ReadOnly: m.usingSavedController(), ConfigPath: target.ConfigPath, ProxyURL: proxyURL}
 	m.coreState, _ = m.coreState.Update(changed)
 	m.rulesState, _ = m.rulesState.Update(changed)
 	m.connsState, _ = m.connsState.Update(changed)
@@ -116,6 +129,9 @@ func (m *Model) updateCoreTarget(target service.MihomoTarget, update coreTargetA
 	}
 	if update == coreTargetStopped {
 		m.connectionChecked = true
+		return nil
+	}
+	if update == coreTargetSwitch {
 		return nil
 	}
 	if reset || update == coreTargetReconnect {

@@ -75,6 +75,7 @@ type State struct {
 	configSvc      *service.ConfigService
 	coreSvc        *service.CoreService
 	providerPanel  providers.State
+	readOnly       bool
 	testURL        string
 	timeout        int
 	Mode           string // 运行模式 "Rule", "Global", "Direct", in mihomo API lowercase.
@@ -274,6 +275,7 @@ func (s State) ToPageState(width, height int) PageState {
 		ActiveChain:      activeChain,
 		ChainModal:       s.ChainModal,
 		ProviderPanel:    s.providerPanel,
+		ReadOnly:         s.readOnly,
 	}
 }
 
@@ -292,7 +294,17 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if msg.Reset {
 			next := NewState(s.client, s.testURL, s.timeout).SetServices(s.configSvc, s.coreSvc)
 			next.Layout = s.Layout
+			next.readOnly = msg.ReadOnly
+			if msg.ReadOnly {
+				next.Chains = nil
+				next.ChainModal = ChainModalState{}
+			}
 			return next, nil
+		}
+		s.readOnly = msg.ReadOnly
+		if msg.ReadOnly {
+			s.Chains = nil
+			s.ChainModal = ChainModalState{}
 		}
 		if msg.Invalidate {
 			s.providerPanel = s.providerPanel.Reset()
@@ -371,7 +383,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			s.applyGroupSelection(s.SelectedGroup + 1)
 
 		case key.Matches(msg, common.Keys.Enter):
-			if len(s.GroupNames) > 0 && s.SelectedGroup < len(s.GroupNames) &&
+			if !s.readOnly && len(s.GroupNames) > 0 && s.SelectedGroup < len(s.GroupNames) &&
 				len(display) > 0 && s.SelectedProxy < len(display) {
 				groupName := s.GroupNames[s.SelectedGroup]
 				proxyName := display[s.SelectedProxy]
@@ -379,21 +391,26 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			}
 
 		case key.Matches(msg, common.Keys.Test):
-			if len(display) > 0 && s.SelectedProxy < len(display) {
+			if !s.readOnly && len(display) > 0 && s.SelectedProxy < len(display) {
 				proxyName := display[s.SelectedProxy]
 				return s.StartSingleTest(proxyName)
 			}
 
 		case key.Matches(msg, common.Keys.TestAll):
-			if len(s.CurrentProxies) > 0 {
+			if !s.readOnly && len(s.CurrentProxies) > 0 {
 				return s.startBatchTest(s.CurrentProxies)
 			}
 
 		case msg.String() == "f":
-			s.ShowTestDetail = true
-			s.DetailScrollTop = 0
+			if !s.readOnly {
+				s.ShowTestDetail = true
+				s.DetailScrollTop = 0
+			}
 
 		case msg.String() == "m":
+			if s.readOnly {
+				return s, nil
+			}
 			modes := []string{"rule", "global", "direct"}
 			currentIdx := -1
 			for i, v := range modes {
@@ -419,7 +436,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return s.LocateActiveProxy()
 
 		case msg.String() == "c":
-			return s.OpenChainModal()
+			if !s.readOnly {
+				return s.OpenChainModal()
+			}
 
 		case msg.String() == "s":
 			s.cycleSortOrder()
@@ -530,7 +549,7 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 		return s, nil
 
 	case MouseTargetGroupTest:
-		if hit.Index < 0 || hit.Index >= len(s.GroupNames) {
+		if s.readOnly || hit.Index < 0 || hit.Index >= len(s.GroupNames) {
 			return s, nil
 		}
 		s.MouseFocus = nodesMouseFocusGroup
@@ -546,7 +565,7 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 		s.SelectedProxy = hit.Index
 		s.ProxyScrollTop = min(s.ProxyScrollTop, s.SelectedProxy)
 
-		if !s.doubleClickDetector.IsDoubleClick(MouseTargetProxy, hit.Index, now) {
+		if s.readOnly || !s.doubleClickDetector.IsDoubleClick(MouseTargetProxy, hit.Index, now) {
 			return s, nil
 		}
 		if len(s.GroupNames) == 0 || s.SelectedGroup < 0 || s.SelectedGroup >= len(s.GroupNames) {
@@ -565,6 +584,9 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 		return s, nil
 
 	case MouseTargetMode:
+		if s.readOnly {
+			return s, nil
+		}
 		modes := []string{"rule", "global", "direct"}
 		if hit.Index >= 0 && hit.Index < len(modes) {
 			mode := modes[hit.Index]

@@ -56,6 +56,7 @@ type PageState struct {
 	CurrentIP            components.CurrentIPBarState
 	CurrentIPModalOpen   bool
 	CurrentIPModalScroll int
+	ReadOnly             bool
 }
 
 // RenderConnectionsPage 渲染连接监控页面
@@ -72,8 +73,11 @@ func RenderConnectionsPage(state PageState) string {
 	var page string
 	if state.ViewMode == ConnViewTraffic {
 		modeSwitch := renderConnModeSwitch(state)
-		ipBar := components.RenderCurrentIPBar(state.CurrentIP, state.Width)
-		page = renderTrafficTab(state, []string{modeSwitch, ipBar})
+		content := []string{modeSwitch}
+		if !state.ReadOnly {
+			content = append(content, components.RenderCurrentIPBar(state.CurrentIP, state.Width))
+		}
+		page = renderTrafficTab(state, content)
 	} else {
 		page = renderConnectionListTab(state)
 	}

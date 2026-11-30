@@ -47,6 +47,9 @@ func (m Model) View() string {
 	if m.statusMenu.kind != statusMenuClosed {
 		fullPage = m.statusMenuLayout().popup.Overlay(fullPage, true)
 	}
+	if m.controllers.Open {
+		return m.controllers.Overlay(fullPage, m.width, m.height)
+	}
 
 	// ── 报错弹窗叠加 ──
 	if m.notice.DetailsOpen {

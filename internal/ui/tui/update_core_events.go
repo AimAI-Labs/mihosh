@@ -41,7 +41,13 @@ func (m Model) applyCoreEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		if msg.Epoch != m.connectionEpoch {
 			return m, nil, true
 		}
-		m.coreState, _ = m.coreState.Update(msg)
+		if m.usingSavedController() {
+			if msg.Err == nil && msg.Version != "" {
+				m.controllers.Version = msg.Version
+			}
+		} else {
+			m.coreState, _ = m.coreState.Update(msg)
+		}
 		m.connectionChecked = true
 		m.connectionChecking = false
 		m.connectionReady = msg.Err == nil

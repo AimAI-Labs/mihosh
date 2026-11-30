@@ -61,7 +61,7 @@ func (s State) SetCurrentIPFetcher(fn func(context.Context, string) (*model.IPIn
 
 // EnsureCurrentIP triggers an exit IP lookup if the traffic tab is active and IP data is missing or stale.
 func (s State) EnsureCurrentIP() (State, tea.Cmd) {
-	if s.connViewMode != ConnViewTraffic || s.currentIP.loading {
+	if s.readOnly || s.connViewMode != ConnViewTraffic || s.currentIP.loading {
 		return s, nil
 	}
 	if !s.currentIP.fetched || s.currentIP.dirty || s.currentIP.countdown <= 0 {
@@ -72,6 +72,9 @@ func (s State) EnsureCurrentIP() (State, tea.Cmd) {
 
 // RefreshCurrentIP immediately fetches the current exit IP info via the configured proxy.
 func (s State) RefreshCurrentIP() (State, tea.Cmd) {
+	if s.readOnly {
+		return s, nil
+	}
 	s.currentIP.cancelFetch()
 	s.currentIP.requestID++
 	reqID := s.currentIP.requestID
@@ -131,7 +134,7 @@ func (s State) ToggleCurrentIPMask() State {
 }
 
 func (s State) tickCurrentIP() (State, tea.Cmd) {
-	if s.connViewMode != ConnViewTraffic || s.currentIP.loading {
+	if s.readOnly || s.connViewMode != ConnViewTraffic || s.currentIP.loading {
 		return s, nil
 	}
 	if !s.currentIP.fetched || s.currentIP.dirty {

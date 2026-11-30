@@ -156,7 +156,9 @@ func (m *Model) onPageChange() tea.Cmd {
 		width, height := m.getPageSize()
 		m.connsState, _ = m.connsState.Update(messages.PageResizeMsg{Width: width, Height: height})
 		var ipCmd tea.Cmd
-		m.connsState, ipCmd = m.connsState.EnsureCurrentIP()
+		if !m.usingSavedController() {
+			m.connsState, ipCmd = m.connsState.EnsureCurrentIP()
+		}
 		if cmd != nil {
 			m.connsState = m.connsState.ResetPrevConnIDs()
 			cmd = tea.Batch(cmd, m.ensureConnTick())
@@ -182,6 +184,14 @@ func (m *Model) refreshMenu() tea.Cmd {
 	}
 	switch m.currentPage {
 	case layout.PageCore:
+		if m.usingSavedController() {
+			return tea.Batch(
+				m.checkCoreConnection(true),
+				m.fetchNodes(),
+				connections.FetchConnections(m.client),
+				fetchMemory(m.client),
+			)
+		}
 		var cmd tea.Cmd
 		m.coreState, cmd = m.coreState.RefreshOnEntry()
 		if m.connectionChecked && !m.connectionReady {
@@ -195,6 +205,9 @@ func (m *Model) refreshMenu() tea.Cmd {
 	case layout.PageRules:
 		return rules.FetchRules(m.client)
 	case layout.PageSub:
+		if m.usingSavedController() {
+			return nil
+		}
 		cmd := sub.RefreshSubs(m.profileSvc)
 		if m.connectionChecked && !m.connectionReady {
 			return tea.Batch(cmd, m.checkCoreConnection(true))
@@ -233,12 +246,15 @@ func (m *Model) refreshCurrentPage() tea.Cmd {
 	}
 	switch m.currentPage {
 	case layout.PageCore:
+		if m.usingSavedController() {
+			return m.refreshMenu()
+		}
 		var cmd tea.Cmd
 		m.coreState, cmd = m.coreState.RefreshCurrent()
 		return tea.Batch(cmd, m.requestCoreTarget(coreTargetSync, coreTargetOptions{probe: true}))
 	case layout.PageConnections:
 		cmd := m.refreshMenu()
-		if m.connsState.ViewMode() == connections.ConnViewTraffic {
+		if !m.usingSavedController() && m.connsState.ViewMode() == connections.ConnViewTraffic {
 			var ipCmd tea.Cmd
 			m.connsState, ipCmd = m.connsState.RefreshCurrentIP()
 			return tea.Batch(cmd, ipCmd)

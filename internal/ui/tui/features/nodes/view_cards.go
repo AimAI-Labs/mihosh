@@ -284,7 +284,7 @@ func ResolveMouseHit(state PageState, pageX, pageY int) MouseHit {
 		return none
 	}
 
-	if row == box.Y+1 && box.GroupIndex >= 0 && box.GroupIndex < len(state.GroupNames) {
+	if !state.ReadOnly && row == box.Y+1 && box.GroupIndex >= 0 && box.GroupIndex < len(state.GroupNames) {
 		group := state.Groups[state.GroupNames[box.GroupIndex]]
 		rightText, _ := cardHeaderDelayText(state, group)
 		hitW := maxInt(2, common.DisplayWidth(rightText))
@@ -402,6 +402,9 @@ func cardHeaderDelayText(state PageState, group model.Group) (string, int) {
 	if d > 0 {
 		return fmt.Sprintf("%d", d), d
 	}
+	if state.ReadOnly {
+		return "", 0
+	}
 	return "⚡", 0
 }
 
@@ -503,6 +506,9 @@ func renderGridCell(state PageState, b cardBox, idx int) (string, string) {
 	d := proxyDelay(state, name)
 
 	delay := "⚡"
+	if state.ReadOnly {
+		delay = "--"
+	}
 	if d > 0 {
 		delay = fmt.Sprintf("%d", d)
 	} else if d < 0 {

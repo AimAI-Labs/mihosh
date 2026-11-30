@@ -61,6 +61,7 @@ type PageState struct {
 	// 编辑规则弹窗状态
 	ShowEditForm    bool // 是否显示编辑规则弹窗
 	EditOriginIndex int  // 原始规则在 rules 列表中的原始索引
+	ReadOnly        bool
 }
 
 // RenderRulesPage 渲染规则页面
@@ -218,6 +219,17 @@ func buildRulesInlineHelpHints(state PageState) []common.InlineHelpHint {
 			{Key: "Esc", Desc: i18n.T("help.rules_search.cancel")},
 			{Key: "⌫", Desc: i18n.T("help.rules_search.backspace")},
 			{Key: "Ctrl+R/F", Desc: i18n.T("help.rules_search.regex_fuzzy")},
+		}
+	}
+
+	if state.ReadOnly {
+		return []common.InlineHelpHint{
+			{Key: "↑↓", Desc: i18n.T("help.rules.hint_select")},
+			{Key: "/", Desc: i18n.T("help.rules.hint_search")},
+			{Key: "t", Desc: i18n.T("help.rules.hint_type"), Tone: common.InlineHelpToneInfo},
+			{Key: "p", Desc: i18n.T("providers.rules"), Tone: common.InlineHelpToneInfo},
+			{Key: "r", Desc: i18n.T("help.rules.hint_refresh")},
+			{Key: "?", Desc: i18n.T("core.inline.help")},
 		}
 	}
 

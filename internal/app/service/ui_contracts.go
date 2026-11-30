@@ -63,6 +63,7 @@ var DefaultConfig = config.DefaultConfig
 
 var (
 	ErrProvidersUnsupported = api.ErrProvidersUnsupported
+	ErrReadOnlyController   = api.ErrReadOnlyController
 	ErrRawNotFound          = profile.ErrRawNotFound
 	ErrChainProxyNotFound   = profile.ErrChainProxyNotFound
 	ErrChainCycle           = profile.ErrChainCycle

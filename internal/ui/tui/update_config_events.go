@@ -180,7 +180,7 @@ func (m Model) applyConfigEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 
 	case messages.MihomoConfigMsg:
 		m.coreState, _ = m.coreState.Update(msg)
-		if msg.Target != nil && m.targetPending == nil {
+		if msg.Target != nil && m.targetPending == nil && !m.usingSavedController() {
 			cmd := m.updateCoreTarget(*msg.Target, coreTargetSync)
 			return m, cmd, true
 		}

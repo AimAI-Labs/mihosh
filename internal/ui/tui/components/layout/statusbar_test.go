@@ -113,3 +113,35 @@ func TestStatusBarFiveTierDelayColors(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusBarInstanceAndReadOnlySpans(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
+		for _, readOnly := range []bool{false, true} {
+			for _, width := range []int{1, 4, 13, 20, 40, 80, 120, 180} {
+				bar := LayoutStatusBar(width, StatusBarData{
+					Instance: "RemoteEdge",
+					ReadOnly: readOnly,
+					Mode:     "rule",
+					Node:     "HK-01",
+					Delay:    45,
+					Metrics:  StatusMetrics(nil),
+				})
+				divider, line, ok := strings.Cut(ansi.Strip(bar.Text), "\n")
+				require.True(t, ok)
+				require.Equal(t, width, lipgloss.Width(divider))
+				require.Equal(t, width, lipgloss.Width(line))
+				if width >= 13 {
+					inst := ansi.Cut(line, bar.Instance.Start, bar.Instance.End)
+					require.NotEmpty(t, inst)
+					if readOnly && width >= 40 {
+						require.Contains(t, inst, i18n.T("controllers.readonly_badge"))
+					}
+				}
+			}
+		}
+	}
+}

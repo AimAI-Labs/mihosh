@@ -264,7 +264,7 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 	s.ruleScrollTop = ruleListWindow(pageState).Start
 
 	// 双击：打开编辑
-	if isDouble {
+	if !s.readOnly && isDouble {
 		origIdx := s.filteredRuleIndices[idx]
 		if origIdx >= 0 && origIdx < len(s.rules) {
 			return s.openEditFormForIndex(origIdx)

@@ -257,6 +257,19 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 		}
 	}
 
+	if s.readOnly {
+		return []common.InlineHelpHint{
+			{Key: "↑↓", Desc: i18n.T("help.nodes.hint_select")},
+			{Key: "←→", Desc: i18n.T("help.nodes.hint_group")},
+			{Key: "v", Desc: i18n.T("help.nodes.hint_layout"), Tone: common.InlineHelpToneInfo},
+			{Key: "g", Desc: i18n.T("help.nodes.hint_locate"), Tone: common.InlineHelpToneInfo},
+			{Key: "p", Desc: i18n.T("providers.proxies"), Tone: common.InlineHelpToneInfo},
+			{Key: "s", Desc: i18n.T("help.nodes.hint_sort"), Tone: common.InlineHelpToneInfo},
+			{Key: "/", Desc: i18n.T("help.nodes.hint_search")},
+			{Key: "?", Desc: i18n.T("help.nodes.hint_more")},
+		}
+	}
+
 	// 普通模式：单行精简提示（核心操作 + ? 打开完整帮助）
 	return []common.InlineHelpHint{
 		{Key: "↑↓", Desc: i18n.T("help.nodes.hint_select")},

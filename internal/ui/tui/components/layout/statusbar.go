@@ -59,6 +59,8 @@ type StatusBarData struct {
 	Metrics           []string
 	AppMemory         int64
 	LinkStatus        string
+	Instance          string
+	ReadOnly          bool
 }
 
 type StatusSpan struct{ Start, End int }
@@ -78,6 +80,7 @@ type StatusBarLayout struct {
 	Text              string
 	Mode, Node, Delay StatusSpan
 	Metrics, History  StatusSpan
+	Instance          StatusSpan
 }
 
 // LayoutStatusBar keeps controls visible and drops whole metric segments under width pressure.
@@ -95,8 +98,24 @@ func LayoutStatusBar(width int, data StatusBarData) StatusBarLayout {
 
 	bar := StatusBarLayout{}
 	line := ""
-	bar.Mode.appendTo(&line, accent.Render(ansi.Truncate(mode, room, "…")))
-	room -= lipgloss.Width(line)
+	if data.Instance != "" && room >= 5 {
+		name := ansi.Truncate(data.Instance, min(16, room-4), "…")
+		style := accent
+		if data.ReadOnly {
+			badge := " [" + i18n.T("controllers.readonly_badge") + "]"
+			candidate := name + badge
+			if room-4-lipgloss.Width(candidate) >= 3 && lipgloss.Width(candidate) <= 24 {
+				name = candidate
+			}
+			style = lipgloss.NewStyle().Foreground(theme.Resolve(styles.Warning()))
+		}
+		bar.Instance.appendTo(&line, style.Render(name))
+		line += dim.Render(" │ ")
+		room -= lipgloss.Width(line)
+	}
+	modeLabel := accent.Render(ansi.Truncate(mode, room, "…"))
+	bar.Mode.appendTo(&line, modeLabel)
+	room -= lipgloss.Width(modeLabel)
 
 	delay := "--"
 	if data.Delay > 0 {

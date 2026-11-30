@@ -6,6 +6,7 @@ import (
 	corepage "github.com/AimAI-Labs/mihosh/internal/ui/tui/features/core"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/controllers"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/guide"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/help"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/logs"
@@ -49,8 +50,9 @@ type Model struct {
 	// 共享图表数据（Connections 页面和 StatusBar 共用）
 	chartData *model.ChartData
 
-	notice     notice.State
-	statusMenu statusMenuState
+	notice      notice.State
+	statusMenu  statusMenuState
+	controllers controllers.State
 
 	// 内核未连接占位屏的像素动画帧
 	placeholderState placeholder.State

@@ -60,6 +60,7 @@ type State struct {
 
 	ColorAdjustLight float64 // 0.2-0.4 建议明度增加比例
 	ColorAdjustDark  float64 // 0.15-0.25 建议明度降低比例
+	readOnly         bool
 	client           *service.Client
 	configSvc        *service.ConfigService
 	coreSvc          *service.CoreService
@@ -100,6 +101,7 @@ func (s State) ToPageState(width, height int) PageState {
 		// 编辑规则弹窗状态
 		ShowEditForm:    s.showEditForm,
 		EditOriginIndex: s.editOriginIndex,
+		ReadOnly:        s.readOnly,
 	}
 }
 
@@ -124,9 +126,19 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			next := NewState(s.client, s.configSvc, s.coreSvc)
 			next.FilterEngine = s.FilterEngine
 			next.ColorAdjustLight, next.ColorAdjustDark = s.ColorAdjustLight, s.ColorAdjustDark
+			next.readOnly = msg.ReadOnly
 			s = next
-		} else if msg.Invalidate {
-			s.providerPanel = s.providerPanel.Reset()
+		} else {
+			s.readOnly = msg.ReadOnly
+			if msg.ReadOnly {
+				s.showAddForm = false
+				s.showEditForm = false
+				s.showDeleteConfirm = false
+				s.addForm = addForm{}
+			}
+			if msg.Invalidate {
+				s.providerPanel = s.providerPanel.Reset()
+			}
 		}
 		return s.SetConfigPath(msg.ConfigPath), nil
 
@@ -205,19 +217,31 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			s.toggleType(types[s.typeFilterCursor])
 
 		case msg.String() == "n":
+			if s.readOnly {
+				return s, nil
+			}
 			// 打开添加自定义规则弹窗（每次打开重置为干净表单）
 			s.showAddForm = true
 			s.addForm = newAddForm(s.configPath)
 
 		case msg.String() == "d":
+			if s.readOnly {
+				return s, nil
+			}
 			// 打开删除确认弹窗（针对当前选中规则）
 			return s.openDeleteConfirm()
 
 		case key.Matches(msg, common.Keys.Enter):
+			if s.readOnly {
+				return s, nil
+			}
 			// Enter 打开编辑规则弹窗（针对当前选中规则）
 			return s.openEditForm()
 
 		case msg.String() == "e":
+			if s.readOnly {
+				return s, nil
+			}
 			// 在外部编辑器中打开配置文件
 			return s.openConfigEditor()
 

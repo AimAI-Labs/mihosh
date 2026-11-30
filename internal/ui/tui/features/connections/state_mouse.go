@@ -124,12 +124,21 @@ func (s State) HandleMouseLeft(
 		return s.EnsureCurrentIP()
 
 	case MouseTargetIPMaskToggle:
+		if s.readOnly {
+			return s, nil
+		}
 		return s.ToggleCurrentIPMask(), nil
 
 	case MouseTargetIPRefresh:
+		if s.readOnly {
+			return s, nil
+		}
 		return s.RefreshCurrentIP()
 
 	case MouseTargetIPDetail:
+		if s.readOnly {
+			return s, nil
+		}
 		s.currentIP.width = pageWidth
 		s.currentIP.height = pageHeight
 		s.openCurrentIPModal()
@@ -180,6 +189,9 @@ func (s State) HandleMouseLeft(
 		return s.openSelectedConnectionDetail()
 
 	case MouseTargetSiteTest:
+		if s.readOnly {
+			return s, nil
+		}
 		idx := hit.Index
 		if idx < 0 || idx >= len(s.siteTests) {
 			return s, nil

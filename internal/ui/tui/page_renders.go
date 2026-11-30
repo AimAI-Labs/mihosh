@@ -8,6 +8,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/notice"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/placeholder"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/controllers"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/logs"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/nodes"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/rules"
@@ -31,7 +32,11 @@ func (m *Model) mainPageLayout() mainPageLayout {
 	firstWidth := width - 1
 	var hints []common.InlineHelpHint
 	if m.coreUnavailable() {
-		hints = []common.InlineHelpHint{{Key: "d", Desc: i18n.T("core.action.doctor")}}
+		if m.usingSavedController() {
+			hints = []common.InlineHelpHint{{Key: "Alt+C", Desc: i18n.T("controllers.switch")}}
+		} else {
+			hints = []common.InlineHelpHint{{Key: "d", Desc: i18n.T("core.action.doctor")}}
+		}
 	} else {
 		switch m.currentPage {
 		case layout.PageNodes:
@@ -44,12 +49,27 @@ func (m *Model) mainPageLayout() mainPageLayout {
 		case layout.PageRules:
 			hints = m.rulesState.InlineHelpHints()
 		case layout.PageSub:
-			hints = m.subState.InlineHelpHints(width)
+			if m.usingSavedController() {
+				hints = []common.InlineHelpHint{
+					{Key: "Alt+C", Desc: i18n.T("controllers.switch")},
+					{Key: "?", Desc: i18n.T("core.inline.help")},
+				}
+			} else {
+				hints = m.subState.InlineHelpHints(width)
+			}
 		case layout.PageSettings:
 			hints = m.settingsState.InlineHelpHints()
 		case layout.PageCore:
-			hints = m.coreState.InlineHelpHints()
-			firstWidth = m.coreState.InlineHelpFirstWidth(width)
+			if m.usingSavedController() {
+				hints = []common.InlineHelpHint{
+					{Key: "Alt+C", Desc: i18n.T("controllers.switch")},
+					{Key: "r", Desc: i18n.T("help.rules.hint_refresh")},
+					{Key: "?", Desc: i18n.T("core.inline.help")},
+				}
+			} else {
+				hints = m.coreState.InlineHelpHints()
+				firstWidth = m.coreState.InlineHelpFirstWidth(width)
+			}
 		}
 	}
 	rows := wrapPageHelp(hints, width-1, firstWidth)
@@ -122,8 +142,14 @@ func (m *Model) renderPage(width, height int) string {
 	case layout.PageRules:
 		return rules.RenderRulesPage(m.rulesState.ToPageState(width, height))
 	case layout.PageSub:
+		if m.usingSavedController() {
+			return controllers.RenderReadOnlySubPage(m.controllers.Label(), width, height)
+		}
 		return sub.RenderSubPage(m.subState.ToPageState(width, height))
 	case layout.PageCore:
+		if m.usingSavedController() {
+			return controllers.RenderStatusPage(m.remoteStatusSnapshot(), width, height)
+		}
 		return m.coreState.RenderPage(width, height)
 	}
 	return ""

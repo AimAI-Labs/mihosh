@@ -98,10 +98,13 @@ func ResolveMouseHit(state PageState, pageX, pageY int) MouseHit {
 		return hit
 	}
 
-	line := connectionsModeSwitchHeight + 1 // 模式切换(3) + 空行(1)
+	line := connectionsModeSwitchHeight
+	if !state.ReadOnly {
+		line++ // ipBar(1)
+	}
 
 	if state.ViewMode == ConnViewTraffic {
-		if pageY == connectionsModeSwitchHeight {
+		if !state.ReadOnly && pageY == connectionsModeSwitchHeight {
 			if pageX >= 0 && pageX < state.Width {
 				ipLayout := components.LayoutCurrentIPBar(state.CurrentIP, state.Width)
 				if ipLayout.IPStartX >= 0 && pageX >= ipLayout.IPStartX && pageX < ipLayout.IPEndX {
@@ -631,7 +634,10 @@ func calcMaxChartHeight(state PageState) int {
 	}
 	// 流量监控 tab：图表可使用更多空间（不需要为连接列表预留行数）
 	if state.ViewMode == ConnViewTraffic {
-		otherUsed := connectionsModeSwitchHeight + 2 // 模式切换(3) + 空行(1) + 底部留白(1)
+		otherUsed := connectionsModeSwitchHeight + 1 // 模式切换(3) + 底部留白(1)
+		if !state.ReadOnly {
+			otherUsed++ // IP 栏(1)
+		}
 		if len(state.SiteTests) > 0 {
 			layoutCols, _ := components.GetSiteTestLayout(state.Width, len(state.SiteTests))
 			cardRows := (len(state.SiteTests) + layoutCols - 1) / layoutCols
@@ -725,34 +731,38 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 	switch s.connViewMode {
 	case ConnViewTraffic:
 		var hints []common.InlineHelpHint
-		if len(s.siteTests) > 0 {
+		if !s.readOnly && len(s.siteTests) > 0 {
 			hints = append(hints,
 				common.InlineHelpHint{Key: "←→", Desc: i18n.T("help.conns.hint_site")},
 				common.InlineHelpHint{Key: "S", Desc: i18n.T("help.conns.hint_test_all"), Tone: common.InlineHelpToneSuccess},
 				common.InlineHelpHint{Key: "s", Desc: i18n.T("help.conns.hint_test"), Tone: common.InlineHelpToneSuccess},
 			)
 		}
-		return append(hints,
+		hints = append(hints,
 			common.InlineHelpHint{Key: "v", Desc: i18n.T("help.conns.hint_chart_style"), Tone: common.InlineHelpToneInfo},
 			common.InlineHelpHint{Key: "t", Desc: i18n.T("help.conns.hint_chart_range"), Tone: common.InlineHelpToneInfo},
 			common.InlineHelpHint{Key: "u", Desc: i18n.T("help.conns.hint_chart_up"), Tone: common.InlineHelpToneSuccess},
 			common.InlineHelpHint{Key: "d", Desc: i18n.T("help.conns.hint_chart_down"), Tone: common.InlineHelpToneInfo},
-			common.InlineHelpHint{Key: "i", Desc: i18n.T("help.conns.hint_ip_mask")},
-			common.InlineHelpHint{Key: "I", Desc: i18n.T("help.conns.hint_ip_detail"), Tone: common.InlineHelpToneInfo},
+		)
+		if !s.readOnly {
+			hints = append(hints,
+				common.InlineHelpHint{Key: "i", Desc: i18n.T("help.conns.hint_ip_mask")},
+				common.InlineHelpHint{Key: "I", Desc: i18n.T("help.conns.hint_ip_detail"), Tone: common.InlineHelpToneInfo},
+			)
+		}
+		hints = append(hints,
 			common.InlineHelpHint{Key: "h", Desc: i18n.T("help.conns.hint_switch")},
 			common.InlineHelpHint{Key: "?", Desc: i18n.T("core.inline.help")},
-			dnsHint,
-			unlock,
 		)
+		if !s.readOnly {
+			hints = append(hints, dnsHint, unlock)
+		}
+		return hints
 
 	case ConnViewActive:
 		pauseHint := common.InlineHelpHint{Key: "p", Desc: i18n.T("help.conns.hint_pause")}
 		if s.paused {
 			pauseHint = common.InlineHelpHint{Key: "p", Desc: i18n.T("help.conns.hint_resume"), Tone: common.InlineHelpToneWarning}
-		}
-		closeHint := common.InlineHelpHint{Key: "x/X", Desc: i18n.T("help.conns.hint_close")}
-		if s.currentQuery().HasEffectiveFilter() {
-			closeHint = common.InlineHelpHint{Key: "X", Desc: i18n.T("help.conns.hint_close_matched"), Tone: common.InlineHelpToneDanger}
 		}
 		hints := []common.InlineHelpHint{
 			{Key: "↑↓", Desc: i18n.T("help.conns.hint_select")},
@@ -762,17 +772,28 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 			{Key: "t", Desc: i18n.T("help.conns.hint_proto"), Tone: common.InlineHelpToneInfo},
 			{Key: "f", Desc: i18n.T("help.conns.hint_field"), Tone: common.InlineHelpToneInfo},
 			{Key: "i", Desc: i18n.T("help.conns.hint_inline")},
-			closeHint,
-			{Key: "/", Desc: i18n.T("help.conns.hint_search")},
-			{Key: "h", Desc: i18n.T("help.conns.hint_switch")},
 		}
+		if !s.readOnly {
+			closeHint := common.InlineHelpHint{Key: "x/X", Desc: i18n.T("help.conns.hint_close")}
+			if s.currentQuery().HasEffectiveFilter() {
+				closeHint = common.InlineHelpHint{Key: "X", Desc: i18n.T("help.conns.hint_close_matched"), Tone: common.InlineHelpToneDanger}
+			}
+			hints = append(hints, closeHint)
+		}
+		hints = append(hints,
+			common.InlineHelpHint{Key: "/", Desc: i18n.T("help.conns.hint_search")},
+			common.InlineHelpHint{Key: "h", Desc: i18n.T("help.conns.hint_switch")},
+		)
 		if s.inlineDetailFocused {
 			hints[0] = common.InlineHelpHint{Key: "↑↓", Desc: i18n.T("help.conns_detail.scroll")}
 			hints = append(hints, common.InlineHelpHint{Key: "Esc", Desc: i18n.T("help.conns_search.cancel")})
 		} else {
 			hints = append(hints, common.InlineHelpHint{Key: "?", Desc: i18n.T("core.inline.help")})
 		}
-		return append(hints, dnsHint, unlock)
+		if !s.readOnly {
+			hints = append(hints, dnsHint, unlock)
+		}
+		return hints
 
 	case ConnViewHistory:
 		pauseHint := common.InlineHelpHint{Key: "p", Desc: i18n.T("help.conns.hint_pause")}
@@ -796,7 +817,10 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 		} else {
 			hints = append(hints, common.InlineHelpHint{Key: "?", Desc: i18n.T("core.inline.help")})
 		}
-		return append(hints, dnsHint, unlock)
+		if !s.readOnly {
+			hints = append(hints, dnsHint, unlock)
+		}
+		return hints
 	}
 
 	return nil

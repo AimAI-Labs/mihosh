@@ -171,6 +171,7 @@ func buildHelpSections(ctx HelpContext) []section {
 	return append(sections, section{
 		title: i18n.T("statusbar.help"),
 		bindings: []keybinding{
+			{"Alt+C", i18n.T("controllers.title")},
 			{"Alt+M", i18n.T("statusbar.mode")},
 			{"Alt+I", i18n.T("statusbar.metrics")},
 			{"Alt+N", i18n.T("statusbar.history")},

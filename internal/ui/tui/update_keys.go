@@ -14,6 +14,15 @@ import (
 )
 
 func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.controllers.Open {
+		if msg.String() == "ctrl+c" {
+			m.onAppQuit()
+			return m, tea.Quit
+		}
+		var cmd tea.Cmd
+		m.controllers, cmd = m.controllers.Key(msg)
+		return m, cmd
+	}
 	if m.currentPage == layout.PageCore && msg.String() == "ctrl+c" {
 		m.onAppQuit()
 		return m, tea.Quit
@@ -129,7 +138,7 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.statusMenu.kind != statusMenuClosed {
 		return m.handleStatusMenuKey(msg)
 	}
-	if m.coreUnavailable() && msg.String() == "d" {
+	if m.coreUnavailable() && !m.usingSavedController() && msg.String() == "d" {
 		return m.openCoreDoctor()
 	}
 
@@ -179,6 +188,8 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case msg.String() == "alt+n":
 		m.openStatusMenu(statusMenuHistory, m.statusBar().History.Start)
 		return m, nil
+	case msg.String() == "alt+c":
+		return m.openControllers()
 	}
 
 	// 分发到页面子状态
@@ -196,6 +207,9 @@ func (m Model) openCoreDoctor() (tea.Model, tea.Cmd) {
 
 // dispatchToPage 将消息分发到当前页面子状态
 func (m Model) dispatchToPage(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.usingSavedController() && (m.currentPage == layout.PageCore || m.currentPage == layout.PageSub) {
+		return m, nil
+	}
 	// 占位屏期间页面内容不可用，只保留布局尺寸消息，避免操作落在不可见的页面上。
 	if m.coreUnavailable() {
 		if _, resize := msg.(messages.PageResizeMsg); !resize {
@@ -263,6 +277,9 @@ func (m Model) dispatchToPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // pageInputCapture asks the page to own its mode-specific input rules.
 func (m *Model) pageInputCapture() common.InputCapture {
+	if m.usingSavedController() && (m.currentPage == layout.PageCore || m.currentPage == layout.PageSub) {
+		return common.InputCapture{}
+	}
 	switch m.currentPage {
 	case layout.PageCore:
 		return m.coreState.InputCapture()

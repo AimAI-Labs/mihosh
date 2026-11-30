@@ -124,7 +124,7 @@ func (s State) hasSelection() bool {
 }
 
 func (s State) refreshable() bool {
-	return !s.busy && s.hasSelection() && !errors.Is(s.loadErr, service.ErrProvidersUnsupported) && s.items[s.selected].Refreshable()
+	return !s.busy && (s.client == nil || !s.client.ReadOnly()) && s.hasSelection() && !errors.Is(s.loadErr, service.ErrProvidersUnsupported) && s.items[s.selected].Refreshable()
 }
 
 func (s State) Input(msg tea.Msg) (State, tea.Cmd) {

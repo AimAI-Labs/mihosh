@@ -52,6 +52,7 @@ type State struct {
 	// 鼠标双击检测
 	doubleClickDetector common.DoubleClickDetector[struct{}]
 
+	readOnly bool
 	resolver *service.IPResolver
 }
 
@@ -206,8 +207,17 @@ func (s State) ToPageState(width, height int) PageState {
 func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	switch msg := msg.(type) {
 	case messages.CoreTargetChangedMsg:
+		s.readOnly = msg.ReadOnly
 		if msg.Reset {
 			s.coreLogPending = ""
+			s.coreLogCursor = 0
+			s.paused = false
+			s.detailMode = false
+			s.detailLog = nil
+			s.detailParsed = nil
+			s.detailResolved = nil
+			s.detailSourcePrivate = false
+			s.detailScroll = 0
 			return s.ClearLogs(), nil
 		}
 		return s, nil
@@ -339,7 +349,7 @@ func (s State) openLogDetail() (State, tea.Cmd) {
 	s.detailScroll = 0
 
 	// 如果源IP是内网IP，异步查询应用来源
-	if parsed.SourceIP != "" && service.IsPrivateIP(parsed.SourceIP) {
+	if !s.readOnly && parsed.SourceIP != "" && service.IsPrivateIP(parsed.SourceIP) {
 		s.detailSourcePrivate = true
 		return s, ResolveLogSourceIP(s.resolver, parsed.SourceIP)
 	}

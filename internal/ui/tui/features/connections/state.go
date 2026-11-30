@@ -76,6 +76,7 @@ type State struct {
 	queryCache *connQueryCache
 
 	client         *service.Client
+	readOnly       bool
 	timeout        int
 	chartData      *model.ChartData
 	chartStyle     components.TrafficChartStyle
@@ -275,6 +276,10 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		topNModalItems = s.CalculateTopN(0, 5*time.Minute)
 	}
 
+	siteTests := s.siteTests
+	if s.readOnly {
+		siteTests = nil
+	}
 	return PageState{
 		Connections:          s.visibleConnections(),
 		Width:                width,
@@ -297,7 +302,7 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		ChartHideDown:        s.chartHideDown,
 		ViewMode:             s.connViewMode,
 		ClosedConnections:    s.visibleClosedConnections(),
-		SiteTests:            s.siteTests,
+		SiteTests:            siteTests,
 		SelectedSiteTest:     s.selectedSiteTest,
 		TopNItems:            topNItems,
 		TopNModalMode:        s.topNModalMode,
@@ -316,6 +321,7 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		CurrentIP:            s.currentIPBarState(),
 		CurrentIPModalOpen:   s.currentIP.modalOpen,
 		CurrentIPModalScroll: s.currentIP.modalScroll,
+		ReadOnly:             s.readOnly,
 	}
 }
 
@@ -326,6 +332,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if msg.Reset {
 			s.CancelTest()
 			next := NewState(msg.ProxyURL, model.DefaultSiteTests(), s.client, s.timeout, s.chartData)
+			next.readOnly = msg.ReadOnly
 			next.unlock.width = s.unlock.width
 			next.currentIPFetcher = s.currentIPFetcher
 			next.chartStyle = s.chartStyle
@@ -334,7 +341,13 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			next.chartHideDown = s.chartHideDown
 			return next, nil
 		}
-		if msg.Invalidate || msg.ProxyURL != s.proxyAddr {
+		s.readOnly = msg.ReadOnly
+		if msg.ReadOnly {
+			s.closeUnlock()
+			s.closeDNSQuery()
+			s.closeCurrentIPModal()
+		}
+		if msg.Invalidate || msg.ProxyURL != s.proxyAddr || msg.ReadOnly {
 			s.routePending = false
 			s.CancelTest()
 			s.currentIP.invalidate()
@@ -424,10 +437,16 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		}
 
 		if msg.String() == "U" {
+			if s.readOnly {
+				return s, nil
+			}
 			s.openUnlock()
 			return s, nil
 		}
 		if msg.String() == "D" {
+			if s.readOnly {
+				return s, nil
+			}
 			return s, s.openDNSQuery()
 		}
 
@@ -453,23 +472,31 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			case msg.String() == "d":
 				s.chartHideDown = !s.chartHideDown
 			case msg.String() == "i":
-				s = s.ToggleCurrentIPMask()
-			case msg.String() == "I":
-				s.openCurrentIPModal()
-			case msg.String() == "s":
-				return s.triggerSiteTestByIndex(s.selectedSiteTest, s.timeout)
-			case msg.String() == "S":
-				indices := make([]int, len(s.siteTests))
-				for i := range indices {
-					indices[i] = i
+				if !s.readOnly {
+					s = s.ToggleCurrentIPMask()
 				}
-				return s.startSiteTests(indices, s.timeout)
+			case msg.String() == "I":
+				if !s.readOnly {
+					s.openCurrentIPModal()
+				}
+			case msg.String() == "s":
+				if !s.readOnly {
+					return s.triggerSiteTestByIndex(s.selectedSiteTest, s.timeout)
+				}
+			case msg.String() == "S":
+				if !s.readOnly {
+					indices := make([]int, len(s.siteTests))
+					for i := range indices {
+						indices[i] = i
+					}
+					return s.startSiteTests(indices, s.timeout)
+				}
 			case key.Matches(msg, common.Keys.Left):
-				if s.selectedSiteTest > 0 {
+				if !s.readOnly && s.selectedSiteTest > 0 {
 					s.selectedSiteTest--
 				}
 			case key.Matches(msg, common.Keys.Right):
-				if s.selectedSiteTest < len(s.siteTests)-1 {
+				if !s.readOnly && s.selectedSiteTest < len(s.siteTests)-1 {
 					s.selectedSiteTest++
 				}
 			}
@@ -554,7 +581,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return s.openSelectedConnectionDetail()
 
 		case msg.String() == "x":
-			if s.connViewMode == ConnViewActive {
+			if !s.readOnly && s.connViewMode == ConnViewActive {
 				conn := s.selectedConnection()
 				if conn != nil {
 					id := conn.ID
@@ -567,7 +594,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			}
 
 		case msg.String() == "X":
-			if s.connViewMode == ConnViewActive {
+			if !s.readOnly && s.connViewMode == ConnViewActive {
 				if s.currentQuery().HasEffectiveFilter() {
 					matched := s.filteredConnections()
 					if len(matched) == 0 {

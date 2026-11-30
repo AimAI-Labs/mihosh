@@ -37,6 +37,28 @@ type ConnectionRouteMsg struct {
 	GroupName  string
 }
 
+type ControllersListedMsg struct {
+	ID      uint64
+	Entries []service.SavedController
+	Saved   bool
+	Deleted bool
+	Err     error
+}
+
+type ControllerPickedMsg struct {
+	ID    uint64
+	Entry service.SavedController
+}
+
+type ControllerVerifiedMsg struct {
+	ID      uint64
+	Entry   service.SavedController
+	Target  service.MihomoTarget
+	Config  *service.Config
+	Version string
+	Err     error
+}
+
 type GroupsMsg struct {
 	Groups       map[string]model.Group
 	OrderedNames []string
@@ -562,6 +584,7 @@ type CoreTargetResolvedMsg struct {
 type CoreTargetChangedMsg struct {
 	Reset      bool
 	Invalidate bool // In-flight requests are stale even when the endpoint is unchanged.
+	ReadOnly   bool
 	ConfigPath string
 	ProxyURL   string
 }

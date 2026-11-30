@@ -42,6 +42,7 @@ type PageState struct {
 	ActiveChain      service.ProxyChain
 	ChainModal       ChainModalState
 	ProviderPanel    providers.State
+	ReadOnly         bool
 }
 
 // displayWidth 委托给 common.DisplayWidth
