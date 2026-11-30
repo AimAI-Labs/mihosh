@@ -15,12 +15,14 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/require"
 )
 
@@ -58,11 +60,13 @@ func TestStatusBarModeMenuAndNodeLocation(t *testing.T) {
 	row := m.mainPageLayout().statusRow()
 	m, _ = clickStatusMenu(m, bar.Mode.Start, row+1)
 	require.Equal(t, statusMenuMode, m.statusMenu.kind)
-	left, top, _, bottom := m.statusMenuLayout().popup.Bounds()
+	setStatusPopupColorProfile(t)
+	view := m.statusMenuLayout()
+	left, top, _, bottom := view.popup.Bounds()
 	require.Equal(t, bar.Mode.Start, left)
 	require.Equal(t, row, bottom)
-	require.Contains(t, ansi.Strip(m.View()), i18n.T("statusbar.mode"))
-	m, cmd := clickStatusMenu(m, left+2, top+2+1)
+	assertStatusPopup(t, view, i18n.T("statusbar.mode"), "Esc")
+	m, cmd := clickStatusMenu(m, left+2, top+view.rowTop+1)
 	require.Equal(t, statusMenuClosed, m.statusMenu.kind)
 	require.NotNil(t, cmd)
 	next, _ := m.update(cmd())
@@ -192,6 +196,8 @@ func TestStatusBarHistoryRetainsRecentNoticesAndCapturesInput(t *testing.T) {
 	bar := m.statusBar()
 	m, _ = clickStatusMenu(m, bar.History.Start, m.mainPageLayout().statusRow()+1)
 	require.Equal(t, statusMenuHistory, m.statusMenu.kind)
+	setStatusPopupColorProfile(t)
+	assertStatusPopup(t, m.statusMenuLayout(), i18n.T("statusbar.history"), i18n.T("statusbar.history_help"))
 	require.Contains(t, ansi.Strip(m.View()), latest)
 	m.moveStatusMenu(service.NoticeHistoryLimit - 1)
 	require.Contains(t, ansi.Strip(m.View()), "notice-08")
@@ -199,6 +205,28 @@ func TestStatusBarHistoryRetainsRecentNoticesAndCapturesInput(t *testing.T) {
 	m, _ = clickStatusMenu(m, 1, m.mainPageLayout().statusRow()+1)
 	require.Equal(t, statusMenuClosed, m.statusMenu.kind)
 	require.Equal(t, layout.PageNodes, m.currentPage)
+}
+
+func setStatusPopupColorProfile(t *testing.T) {
+	t.Helper()
+	profile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+}
+
+func assertStatusPopup(t *testing.T, view statusMenuView, title, hint string) {
+	t.Helper()
+	left, top, right, bottom := view.popup.Bounds()
+	rendered := view.popup.View()
+	lines := strings.Split(rendered, "\n")
+	panel := ansi.Cut(lines[top], left, right)
+	border := lipgloss.NewStyle().Foreground(theme.Resolve(theme.Current().Primary))
+	frame := theme.Frame()
+	color, _, _ := strings.Cut(border.Render(frame.TopLeft), frame.TopLeft)
+	require.True(t, strings.HasPrefix(panel, color+frame.TopLeft))
+	require.NotContains(t, ansi.Strip(strings.Join(lines[top:bottom], "\n")), title)
+	require.Equal(t, 1, view.rowTop)
+	require.True(t, strings.HasSuffix(ansi.Strip(ansi.Cut(lines[bottom-2], left, right)), hint+" "+frame.Right))
 }
 
 func TestStatusBarHistoryRestoresNoticeSummariesAfterRestart(t *testing.T) {

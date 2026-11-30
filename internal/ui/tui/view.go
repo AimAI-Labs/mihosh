@@ -45,7 +45,10 @@ func (m Model) View() string {
 	fullPage := lipgloss.JoinVertical(lipgloss.Left, topNav, bodyContent,
 		notice.Render(m.visibleNotice(), m.width), page.renderFooter(footerContent), statusBar.Text)
 	if m.statusMenu.kind != statusMenuClosed {
-		fullPage = m.statusMenuLayout().popup.Overlay(fullPage, true)
+		popup := m.statusMenuLayout().popup
+		if left, _, right, _ := popup.Bounds(); left < right {
+			fullPage = popup.Overlay(fullPage, true)
+		}
 	}
 	if m.controllers.Open {
 		return m.controllers.Overlay(fullPage, m.width, m.height)
