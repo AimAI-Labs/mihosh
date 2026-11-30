@@ -10,6 +10,21 @@ import (
 
 // ========= Global Lifecycle & API Messages =========
 
+type OpenProvidersMsg struct {
+	Kind model.ProviderKind
+	Name string
+}
+
+type ProviderResultMsg struct {
+	Kind      model.ProviderKind
+	ID        uint64
+	Action    string
+	Name      string
+	Items     []model.Provider
+	ListErr   error
+	ActionErr error
+}
+
 type GroupsMsg struct {
 	Groups       map[string]model.Group
 	OrderedNames []string

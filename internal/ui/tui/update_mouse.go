@@ -49,20 +49,21 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m.handleStatusMenuMouse(msg)
 	}
 	page := m.mainPageLayout()
-	if msg.Y == page.noticeRow() && !(m.currentPage == layout.PageCore && m.coreState.DoctorOpen()) {
+	capture := m.pageInputCapture()
+	if msg.Y == page.noticeRow() && !capture.Modal {
 		if isMouseLeftPress(msg) {
 			if m.notice.Message.Text == "" && m.currentPage == layout.PageNodes && !m.nodesState.Testing &&
-				!m.pageInputCapture().Active && notice.HitText(m.visibleNotice().Text, msg.X, m.width) {
+				!capture.Active && notice.HitText(m.visibleNotice().Text, msg.X, m.width) {
 				return m.dispatchToPage(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
 			}
 			m.notice.OpenDetails(msg.X, m.width)
 		}
 		return m, nil
 	}
-	if m.pageInputCapture().Active {
+	if capture.Active {
 		pageX, pageY, pageWidth, pageHeight, ok := page.resolveMainPageMouseHit(msg.X, msg.Y)
 		if !ok {
-			if m.currentPage == layout.PageCore && isMouseLeftPress(msg) {
+			if (capture.Modal || m.currentPage == layout.PageCore) && isMouseLeftPress(msg) {
 				return m.dispatchToPage(messages.PageMouseClickMsg{X: -1, Y: -1, Width: page.width, Height: page.height})
 			}
 			return m, nil

@@ -86,6 +86,13 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
+	case messages.ProviderResultMsg:
+		if msg.Kind == model.ProxyProvider {
+			m.nodesState, _ = m.nodesState.Update(msg)
+		} else {
+			m.rulesState, _ = m.rulesState.Update(msg)
+		}
+
 	case messages.GroupsMsg:
 		prevProxy, _, _ := m.nodesState.GetActiveProxyAndDelay()
 		m.nodesState = m.nodesState.ApplyGroups(msg.Groups, msg.OrderedNames)

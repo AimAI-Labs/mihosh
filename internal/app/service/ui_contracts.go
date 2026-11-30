@@ -62,10 +62,11 @@ const (
 var DefaultConfig = config.DefaultConfig
 
 var (
-	ErrRawNotFound        = profile.ErrRawNotFound
-	ErrChainProxyNotFound = profile.ErrChainProxyNotFound
-	ErrChainCycle         = profile.ErrChainCycle
-	ErrChainConflict      = profile.ErrChainConflict
+	ErrProvidersUnsupported = api.ErrProvidersUnsupported
+	ErrRawNotFound          = profile.ErrRawNotFound
+	ErrChainProxyNotFound   = profile.ErrChainProxyNotFound
+	ErrChainCycle           = profile.ErrChainCycle
+	ErrChainConflict        = profile.ErrChainConflict
 )
 
 func Load() (*Config, error) { return config.Load() }

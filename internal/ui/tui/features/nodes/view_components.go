@@ -228,6 +228,9 @@ func renderNodeSearchBar(state PageState) string {
 // 各页面共享，避免重复实现。
 
 func (s State) InlineHelpHints() []common.InlineHelpHint {
+	if s.providerPanel.Open {
+		return s.providerPanel.Hints()
+	}
 	if s.ChainModal.Open {
 		return []common.InlineHelpHint{
 			{Key: "↵", Desc: i18n.T("help.nodes_chain.toggle")},
@@ -264,6 +267,7 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 		{Key: "m", Desc: i18n.T("help.nodes.hint_mode")},
 		{Key: "v", Desc: i18n.T("help.nodes.hint_layout"), Tone: common.InlineHelpToneInfo},
 		{Key: "g", Desc: i18n.T("help.nodes.hint_locate"), Tone: common.InlineHelpToneInfo},
+		{Key: "p", Desc: i18n.T("providers.proxies"), Tone: common.InlineHelpToneInfo},
 		{Key: "c", Desc: i18n.T("help.nodes.hint_chain"), Tone: common.InlineHelpToneInfo},
 		{Key: "s", Desc: i18n.T("help.nodes.hint_sort"), Tone: common.InlineHelpToneInfo},
 		{Key: "/", Desc: i18n.T("help.nodes.hint_search")},
@@ -273,7 +277,7 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 }
 
 func (s State) InlineHelpFirstWidth(width int) int {
-	if s.ChainModal.Open || s.ShowTestDetail || s.NodeFilterMode {
+	if s.providerPanel.Open || s.ChainModal.Open || s.ShowTestDetail || s.NodeFilterMode {
 		return width - 1
 	}
 	chain, _ := s.ActiveGroupChain()

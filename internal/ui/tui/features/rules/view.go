@@ -5,6 +5,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/providers"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 )
 
@@ -29,6 +30,7 @@ type filteredRule struct {
 
 // PageState 规则页面状态
 type PageState struct {
+	ProviderPanel       providers.State
 	Rules               []model.Rule // 规则列表
 	FilteredRuleIndices []int        // 过滤后的规则索引
 	FilterText          string       // 搜索关键词
@@ -126,6 +128,9 @@ func RenderRulesPage(state PageState) string {
 		picker, _ := typePickerDialog(state)
 		result = picker.Overlay(result, true)
 	}
+	if state.ProviderPanel.Open {
+		result = state.ProviderPanel.Overlay(result, state.Width, state.Height)
+	}
 
 	return result
 }
@@ -222,6 +227,7 @@ func buildRulesInlineHelpHints(state PageState) []common.InlineHelpHint {
 		{Key: "↵", Desc: i18n.T("help.rules.hint_modify")},
 		{Key: "/", Desc: i18n.T("help.rules.hint_search")},
 		{Key: "t", Desc: i18n.T("help.rules.hint_type"), Tone: common.InlineHelpToneInfo},
+		{Key: "p", Desc: i18n.T("providers.rules"), Tone: common.InlineHelpToneInfo},
 		{Key: "n", Desc: i18n.T("help.rules.hint_add")},
 		{Key: "d", Desc: i18n.T("help.rules.hint_delete")},
 		{Key: "e", Desc: i18n.T("help.rules.hint_edit")},
@@ -231,6 +237,9 @@ func buildRulesInlineHelpHints(state PageState) []common.InlineHelpHint {
 }
 
 func (s State) InlineHelpHints() []common.InlineHelpHint {
+	if s.providerPanel.Open {
+		return s.providerPanel.Hints()
+	}
 	return buildRulesInlineHelpHints(s.ToPageState(0, 0))
 }
 

@@ -9,6 +9,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/providers"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/bubbles/key"
@@ -73,6 +74,7 @@ type State struct {
 	client         *service.Client
 	configSvc      *service.ConfigService
 	coreSvc        *service.CoreService
+	providerPanel  providers.State
 	testURL        string
 	timeout        int
 	Mode           string // 运行模式 "Rule", "Global", "Direct", in mihomo API lowercase.
@@ -271,6 +273,7 @@ func (s State) ToPageState(width, height int) PageState {
 		FilterEngine:     s.FilterEngine,
 		ActiveChain:      activeChain,
 		ChainModal:       s.ChainModal,
+		ProviderPanel:    s.providerPanel,
 	}
 }
 
@@ -278,6 +281,13 @@ func (s State) ToPageState(width, height int) PageState {
 func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 
 	switch msg := msg.(type) {
+	case messages.OpenProvidersMsg:
+		next, cmd := s.providerPanel.Show(s.client, model.ProxyProvider, msg.Name)
+		s.providerPanel = next
+		return s, cmd
+	case messages.ProviderResultMsg:
+		s.providerPanel = s.providerPanel.Complete(msg)
+		return s, nil
 	case messages.CoreTargetChangedMsg:
 		if msg.Reset {
 			next := NewState(s.client, s.testURL, s.timeout).SetServices(s.configSvc, s.coreSvc)
@@ -285,14 +295,24 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return next, nil
 		}
 		if msg.Invalidate {
+			s.providerPanel = s.providerPanel.Reset()
 			return s.ResetTesting(), nil
 		}
 		return s, nil
 	case messages.PageMouseScrollMsg:
+		if s.providerPanel.Open {
+			return s.providerInput(msg)
+		}
 		return s.HandleMouseScroll(msg.Up, msg.X, msg.Y, msg.Width, msg.Height), nil
 	case messages.PageMouseClickMsg:
+		if s.providerPanel.Open {
+			return s.providerInput(msg)
+		}
 		return s.HandleMouseLeft(msg.X, msg.Y, msg.Width, msg.Height)
 	case tea.KeyMsg:
+		if s.providerPanel.Open {
+			return s.providerInput(msg)
+		}
 		// 链式代理弹窗拦截所有按键
 		if s.ChainModal.Open {
 			return s.handleChainModalKey(msg)
@@ -327,6 +347,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		display := s.displayProxies()
 
 		switch {
+		case msg.String() == "p":
+			return s.Update(messages.OpenProvidersMsg{Kind: model.ProxyProvider})
 		case key.Matches(msg, common.Keys.Up):
 			s.MouseFocus = nodesMouseFocusProxy
 			if s.SelectedProxy > 0 {
@@ -947,8 +969,15 @@ func (s State) UpdateTestConfig(testURL string, timeout int) State {
 // InputCapture declares which input belongs to the current page mode.
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
-		Active:    s.NodeFilterMode || s.ShowTestDetail || s.ChainModal.Open,
-		Help:      s.NodeFilterMode,
+		Active:    s.providerPanel.Open || s.NodeFilterMode || s.ShowTestDetail || s.ChainModal.Open,
+		Modal:     s.providerPanel.Open,
+		Help:      s.providerPanel.Open || s.NodeFilterMode,
 		Interrupt: s.NodeFilterMode,
 	}
+}
+
+func (s State) providerInput(msg tea.Msg) (State, tea.Cmd) {
+	next, cmd := s.providerPanel.Input(msg)
+	s.providerPanel = next
+	return s, cmd
 }

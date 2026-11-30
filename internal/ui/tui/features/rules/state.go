@@ -4,6 +4,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/providers"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -20,6 +21,7 @@ const (
 
 // State 规则页面完整状态
 type State struct {
+	providerPanel       providers.State
 	rules               []model.Rule
 	filteredRuleIndices []int // 预分配，重建时重用底层数组
 	ruleFilter          string
@@ -69,6 +71,7 @@ func NewState(client *service.Client, configSvc *service.ConfigService, coreSvc 
 // ToPageState 转换为渲染层所需的 PageState
 func (s State) ToPageState(width, height int) PageState {
 	return PageState{
+		ProviderPanel:       s.providerPanel,
 		Rules:               s.rules,
 		FilteredRuleIndices: s.filteredRuleIndices,
 		FilterText:          s.ruleFilter,
@@ -107,20 +110,38 @@ func (s State) SetConfigPath(path string) State {
 // Update 处理规则页面按键
 func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	switch msg := msg.(type) {
+	case messages.OpenProvidersMsg:
+		next, cmd := s.providerPanel.Show(s.client, model.RuleProvider, msg.Name)
+		s.providerPanel = next
+		return s, cmd
+	case messages.ProviderResultMsg:
+		s.providerPanel = s.providerPanel.Complete(msg)
+		return s, nil
 	case messages.CoreTargetChangedMsg:
 		if msg.Reset {
 			next := NewState(s.client, s.configSvc, s.coreSvc)
 			next.FilterEngine = s.FilterEngine
 			next.ColorAdjustLight, next.ColorAdjustDark = s.ColorAdjustLight, s.ColorAdjustDark
 			s = next
+		} else if msg.Invalidate {
+			s.providerPanel = s.providerPanel.Reset()
 		}
 		return s.SetConfigPath(msg.ConfigPath), nil
 
 	case messages.PageMouseScrollMsg:
+		if s.providerPanel.Open {
+			return s.providerInput(msg)
+		}
 		return s.HandleMouseScroll(msg.Up), nil
 	case messages.PageMouseClickMsg:
+		if s.providerPanel.Open {
+			return s.providerInput(msg)
+		}
 		return s.HandleMouseLeft(msg.X, msg.Y, msg.Width, msg.Height)
 	case tea.KeyMsg:
+		if s.providerPanel.Open {
+			return s.providerInput(msg)
+		}
 		if s.showAddForm || s.showEditForm {
 			if s.addForm.typePickerOpen {
 				return s.updateTypePicker(msg)
@@ -150,6 +171,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		}
 
 		switch {
+		case msg.String() == "p":
+			return s.Update(messages.OpenProvidersMsg{Kind: model.RuleProvider})
 		case key.Matches(msg, common.Keys.Up):
 			if s.selectedRule > 0 {
 				s.selectedRule--
@@ -260,5 +283,11 @@ func (s State) FilterMode() bool { return s.ruleFilterMode }
 func (s State) InputCapture() common.InputCapture {
 	textInput := s.ruleFilterMode || s.showAddForm || s.showEditForm
 	active := textInput || s.showDeleteConfirm
-	return common.InputCapture{Active: active, Help: textInput, Interrupt: active}
+	return common.InputCapture{Active: s.providerPanel.Open || active, Modal: s.providerPanel.Open, Help: s.providerPanel.Open || textInput, Interrupt: active}
+}
+
+func (s State) providerInput(msg tea.Msg) (State, tea.Cmd) {
+	next, cmd := s.providerPanel.Input(msg)
+	s.providerPanel = next
+	return s, cmd
 }

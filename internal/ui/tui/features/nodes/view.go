@@ -9,6 +9,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/providers"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/mattn/go-runewidth"
@@ -40,6 +41,7 @@ type PageState struct {
 	FilterEngine     FilterEngine
 	ActiveChain      service.ProxyChain
 	ChainModal       ChainModalState
+	ProviderPanel    providers.State
 }
 
 // displayWidth 委托给 common.DisplayWidth
@@ -74,7 +76,9 @@ func RenderNodesPage(state PageState) string {
 
 	mainContent := lipgloss.JoinVertical(lipgloss.Left, topBar, renderSortLabel(state), bodyArea, footerLine)
 
-	if state.ChainModal.Open {
+	if state.ProviderPanel.Open {
+		mainContent = state.ProviderPanel.Overlay(mainContent, state.Width, state.Height)
+	} else if state.ChainModal.Open {
 		modal := buildChainModal(state)
 		mainContent = dialog.New(modal, state.Width, state.Height).Clipped().Overlay(mainContent, true)
 	} else if state.ShowTestDetail {
