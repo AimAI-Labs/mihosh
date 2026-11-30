@@ -107,6 +107,28 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 			}
 		}
 	}
-	lines := []string{common.CardHeading(inner, title, action), kind, updated, traffic, expiry, transfer, progress}
+	lines := []string{common.CardHeading(inner, title, action)}
+	if status := subscriptionStatus(p, active); status != "" {
+		lines = append(lines, status)
+	}
+	lines = append(lines, kind, updated, traffic, expiry, transfer, progress, "")
 	return common.RenderCardWithBorder(width, frame, border, lines[:height-2])
+}
+
+func subscriptionStatus(p service.Profile, active bool) string {
+	var status []string
+	if p.Update.Fetch != "" && p.Update.Fetch != service.ProfileFetchReady {
+		status = append(status, i18n.T("sub.update."+p.Update.Fetch))
+	}
+	apply := p.Update.Apply
+	if !active && apply == service.ProfileApplyApplied {
+		apply = "waiting"
+	}
+	if apply != "" && (apply != "waiting" || p.Update.Fetch != service.ProfileFetchPending) {
+		status = append(status, i18n.T("sub.apply."+apply))
+	}
+	if p.Update.AttemptAt > 0 {
+		status = append(status, time.Unix(0, p.Update.AttemptAt).Local().Format("01-02 15:04"))
+	}
+	return strings.Join(status, " · ")
 }

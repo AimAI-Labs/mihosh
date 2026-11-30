@@ -5,12 +5,17 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 	"github.com/stretchr/testify/require"
 )
 
 func TestImportRawDirectoryKeepsSourcesAndUpdatesSnapshotsExplicitly(t *testing.T) {
 	svc := newIsolatedService(t)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	cfg.Core.ExternalController = "127.0.0.1:1"
+	require.NoError(t, config.Save(cfg))
 	dir, err := profile.RawDirectory()
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(dir, 0700))
@@ -37,7 +42,12 @@ func TestImportRawDirectoryKeepsSourcesAndUpdatesSnapshotsExplicitly(t *testing.
 	require.NoError(t, svc.FetchProfile(entry.UID))
 	read, err = profile.ReadRawFile(entry.UID)
 	require.NoError(t, err)
-	require.Equal(t, updated, read)
+	require.Equal(t, initial, read)
+	entry, err = svc.findProfile(entry.UID)
+	require.NoError(t, err)
+	pending, err := profile.ReadPendingUpdate(entry)
+	require.NoError(t, err)
+	require.Equal(t, updated, pending)
 	require.NoError(t, svc.DeleteProfile(entry.UID))
 	read, err = os.ReadFile(file)
 	require.NoError(t, err)

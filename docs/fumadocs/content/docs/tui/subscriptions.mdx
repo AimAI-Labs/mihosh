@@ -16,6 +16,12 @@ description: Manage remote proxy subscriptions
 | `d` | Delete rule |
 | `/` | Search for a specific subscription name |
 
+## Updating and applying
+
+Refresh downloads the source and validates the generated configuration when a local Mihomo binary is available. An invalid update keeps the last usable source and running configuration. If validation is unavailable, the new download stays in a separate candidate and shows **Awaiting validation**. Press `Enter` on the subscription to apply it. A candidate replaces the source after Mihomo accepts it, and previous sources remain available in the subscription history.
+
+The Subscriptions page stays available while the core is disconnected. Cards show the latest attempt, last successful download and apply status. Open the batch notice for per-subscription failures.
+
 ## Local files and previews
 
 Place `.yaml` or `.yml` profiles in `raw/` under the Mihosh configuration root. Mihosh imports them at startup and when you open or refresh the Subscriptions page. Each imported profile keeps a snapshot. Use `u` to refresh it after editing the source. To prevent a deleted subscription from being imported again, move its source out of `raw/`.

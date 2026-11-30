@@ -33,7 +33,6 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
-	"gopkg.in/yaml.v3"
 )
 
 // ErrSubNotFound 表示给定 UID 的订阅不存在。
@@ -230,6 +229,7 @@ func (s *ProfileService) EditProfile(uid, name string, src profile.SubSource) er
 			}
 			p.UpdatedAt = 0
 			p.Usage = nil
+			p.Update = profile.UpdateState{}
 		}
 		p.Source = src
 		return nil
@@ -259,45 +259,29 @@ func (s *ProfileService) FetchProfile(uid string) error {
 }
 
 func (s *ProfileService) FetchProfileContext(ctx context.Context, uid string) error {
-	p, err := s.findProfile(uid)
-	if err != nil {
-		return err
-	}
-	return fetchProfile(ctx, p)
+	_, err := s.UpdateProfile(ctx, uid)
+	return err
 }
 
-func fetchProfile(ctx context.Context, p profile.Profile) error {
-	var opts profile.DownloadOptions
-	if p.Source.UseProxy {
-		opts.ProxyURL = subscriptionProxyURL(config.ResolveMihomoEndpoint())
-	}
-	raw, usage, err := profile.DownloadWithOptions(ctx, p.Source, opts)
+type ProfileUpdateResult struct {
+	UID   string `json:"uid"`
+	Name  string `json:"name"`
+	Stage string `json:"stage"`
+}
+
+func (s *ProfileService) UpdateProfile(ctx context.Context, uid string) (ProfileUpdateResult, error) {
+	result := ProfileUpdateResult{UID: uid, Stage: "unavailable"}
+	cfg, err := config.Load()
 	if err != nil {
-		return err
+		return result, err
 	}
-	return config.Update(func(cfg *config.Config) error {
-		for i := range cfg.Subs {
-			current := &cfg.Subs[i]
-			if current.UID != p.UID {
-				continue
-			}
-			if !current.Source.SameOrigin(p.Source) {
-				return errors.New(i18n.T("sub.err.source_changed"))
-			}
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if err := profile.WriteRawForSource(p, raw); err != nil {
-				return err
-			}
-			current.UpdatedAt = time.Now().Unix()
-			if usage != nil {
-				current.Usage = usage
-			}
-			return nil
-		}
-		return ErrSubNotFound
-	})
+	p, err := profileByUID(cfg, uid)
+	if err != nil {
+		return result, err
+	}
+	result.Name = p.Name
+	result.Stage, err = fetchSubscription(ctx, cfg, p)
+	return result, err
 }
 
 func subscriptionProxyURL(endpoint config.MihomoEndpoint) string {
@@ -314,76 +298,62 @@ func subscriptionProxyURL(endpoint config.MihomoEndpoint) string {
 	return (&url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(endpoint.MixedPort))}).String()
 }
 
-func snapshotForActivation(ctx context.Context, p profile.Profile) (*yaml.Node, error) {
-	raw, err := profile.ReadRawForProfile(p)
-	missing := errors.Is(err, profile.ErrRawNotFound)
-	if errors.Is(err, profile.ErrStaleRaw) || missing {
-		if fetchErr := fetchProfile(ctx, p); fetchErr != nil {
-			if missing && p.Source.Kind == profile.SourceLocal {
-				return nil, errors.Join(err, fetchErr)
-			}
-			return nil, fetchErr
-		}
-		return profile.ReadRawForProfile(p)
-	}
-	return raw, err
-}
-
 // BatchUpdateResult summarizes a concurrent batch update of remote subscriptions.
 type BatchUpdateResult struct {
 	Total   int
 	Updated int
+	Pending int
 	Failed  int
-	Errors  []string
+	Items   []ProfileUpdateResult
 }
 
-// BatchUpdateRemoteProfiles fetches the specified remote profiles reusing FetchProfileContext
+// BatchUpdateRemoteProfiles fetches the specified remote profiles reusing UpdateProfile
 // with bounded concurrency.
 func (s *ProfileService) BatchUpdateRemoteProfiles(ctx context.Context, uids []string) BatchUpdateResult {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	res := BatchUpdateResult{Total: len(uids)}
+	res := BatchUpdateResult{Total: len(uids), Items: make([]ProfileUpdateResult, len(uids))}
+	for i, uid := range uids {
+		res.Items[i] = ProfileUpdateResult{UID: uid, Stage: "canceled"}
+	}
 	if len(uids) == 0 {
 		return res
 	}
 	limit := min(model.TestConcurrency, 4)
-	jobs := make(chan string)
-	var (
-		wg sync.WaitGroup
-		mu sync.Mutex
-	)
+	jobs := make(chan int)
+	var wg sync.WaitGroup
 	for range min(limit, len(uids)) {
 		wg.Go(func() {
-			for id := range jobs {
+			for index := range jobs {
 				if ctx.Err() != nil {
 					return
 				}
-				err := s.FetchProfileContext(ctx, id)
-				mu.Lock()
-				if err != nil {
-					res.Failed++
-					res.Errors = append(res.Errors, err.Error())
-				} else {
-					res.Updated++
-				}
-				mu.Unlock()
+				item, _ := s.UpdateProfile(ctx, uids[index])
+				res.Items[index] = item
 			}
 		})
 	}
 dispatch:
-	for _, uid := range uids {
+	for i := range uids {
 		select {
-		case jobs <- uid:
+		case jobs <- i:
 		case <-ctx.Done():
 			break dispatch
 		}
 	}
 	close(jobs)
 	wg.Wait()
-	if skipped := res.Total - res.Updated - res.Failed; skipped > 0 {
-		res.Failed += skipped
-		res.Errors = append(res.Errors, ctx.Err().Error())
+	for _, item := range res.Items {
+		switch item.Stage {
+		case profile.FetchReady:
+			res.Updated++
+		case profile.FetchPending:
+			res.Updated++
+			res.Pending++
+		default:
+			res.Failed++
+		}
 	}
 	return res
 }
@@ -468,11 +438,16 @@ func (s *ProfileService) activate(uid string, cleared []string) (ActivateResult,
 	return s.activateLocked(uid, cleared)
 }
 
-func (s *ProfileService) activateLocked(uid string, cleared []string) (ActivateResult, error) {
+func (s *ProfileService) activateLocked(uid string, cleared []string) (result ActivateResult, activationErr error) {
 	p, err := s.findProfile(uid)
 	if err != nil {
 		return ActivateResult{}, err
 	}
+	defer func() {
+		if activationErr != nil {
+			activationErr = errors.Join(activationErr, markProfileApplyFailure(p))
+		}
+	}()
 	cfg, cfgErr := config.Load()
 	if cfgErr == nil && cfg.Core.Mode == "managed" {
 		if s.core != nil {
@@ -499,11 +474,11 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 	if s.core != nil {
 		ctx = s.core.lifetime
 	}
-	raw, err := snapshotForActivation(ctx, p)
+	snapshot, err := snapshotForActivation(ctx, p)
 	if err != nil {
 		return ActivateResult{}, err
 	}
-	generated, err := profile.GenerateFromSnapshot(raw, path, cleared, false)
+	generated, err := profile.GenerateFromSnapshot(snapshot.raw, path, cleared, false)
 	if err != nil {
 		return ActivateResult{}, err
 	}
@@ -517,6 +492,10 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 	target := profileApplyTarget{path: path, digest: sha256.Sum256(generated.Data), generation: generation}
 	identityChanged := false
 	unchanged := remote
+	var undoCandidate func() error
+	if len(snapshot.candidate) > 0 && client == nil {
+		return result, errors.New(i18n.T("sub.err.activation_no_client"))
+	}
 	if remote {
 		if overrides, err := profile.ReadMihomoOverrides(); err == nil {
 			result.NeedsRestart = identityRequestedForRemote(overrides, cfg.Core.ExternalController, cfg.Core.ExternalSecret)
@@ -534,6 +513,18 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 			result.BackupName = backup
 			if err := profile.WriteFinal(path, generated.Data); err != nil {
 				return result, fmt.Errorf("写入最终配置失败: %w", err)
+			}
+			if len(snapshot.candidate) > 0 && readErr == nil {
+				undoCandidate = func() error {
+					current, err := os.ReadFile(path)
+					if err != nil {
+						return err
+					}
+					if !bytes.Equal(current, generated.Data) {
+						return errors.New(i18n.T("sub.update.superseded"))
+					}
+					return profile.WriteFinal(path, existing)
+				}
 			}
 		}
 		result.ConfigWritten = true
@@ -557,6 +548,17 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 			result.NeedsRestart = identityChanged && reloadErr == nil
 		}
 		if reloadErr != nil {
+			var apiErr *api.APIError
+			if errors.As(reloadErr, &apiErr) {
+				redacted := *apiErr
+				redacted.Body = profileValidationOutput(apiErr.Body, generated.Data)
+				reloadErr = &redacted
+			}
+			if undoCandidate != nil {
+				restoreErr := undoCandidate()
+				result.ConfigWritten = restoreErr != nil
+				reloadErr = errors.Join(reloadErr, restoreErr)
+			}
 			key := "sub.err.activation_reload"
 			if result.ConfigWritten {
 				key = "sub.err.activation_reload_written"
@@ -569,7 +571,7 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 		return result, errors.New(i18n.T("sub.err.activation_target_changed"))
 	}
 	s.applied = &confirmedProfileApply{target: target, result: result}
-	if err := config.Update(func(latest *config.Config) error { return setActiveProfile(latest, p) }); err != nil {
+	if err := config.Update(func(latest *config.Config) error { return recordProfileActivation(latest, p, snapshot, true) }); err != nil {
 		return result, fmt.Errorf("%s: %w", i18n.T("sub.err.activation_metadata"), err)
 	}
 	result.ActiveSaved = true

@@ -87,10 +87,11 @@ func UpdateSubCmd(svc *service.ProfileService, uid string) tea.Cmd {
 		if svc == nil {
 			return messages.SubFetchErrorMsg{UID: uid, Err: errNoService}
 		}
-		if err := svc.FetchProfile(uid); err != nil {
+		result, err := svc.UpdateProfile(context.Background(), uid)
+		if err != nil {
 			return messages.SubFetchErrorMsg{UID: uid, Err: err}
 		}
-		return messages.SubFetchDoneMsg{UID: uid}
+		return messages.SubFetchDoneMsg{Result: result}
 	}
 }
 
@@ -104,7 +105,9 @@ func UpdateAllRemoteSubsCmd(svc *service.ProfileService) tea.Cmd {
 		return messages.SubBatchFetchDoneMsg{
 			Total:   res.Total,
 			Updated: res.Updated,
+			Pending: res.Pending,
 			Failed:  res.Failed,
+			Items:   res.Items,
 			Err:     err,
 		}
 	}
@@ -120,7 +123,9 @@ func AutoUpdateDueSubsCmd(svc *service.ProfileService) tea.Cmd {
 		return messages.SubBatchFetchDoneMsg{
 			Total:   res.Total,
 			Updated: res.Updated,
+			Pending: res.Pending,
 			Failed:  res.Failed,
+			Items:   res.Items,
 			Auto:    true,
 			Err:     err,
 		}

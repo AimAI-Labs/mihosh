@@ -178,11 +178,7 @@ func (m *Model) refreshMenu() tea.Cmd {
 		m.syncProcessLogs()
 	}
 	if m.coreUnavailable() {
-		reconnect := m.checkCoreConnection(true)
-		if m.currentPage == layout.PageSub {
-			return tea.Batch(reconnect, sub.RefreshSubs(m.profileSvc))
-		}
-		return reconnect
+		return m.checkCoreConnection(true)
 	}
 	switch m.currentPage {
 	case layout.PageCore:
@@ -199,7 +195,11 @@ func (m *Model) refreshMenu() tea.Cmd {
 	case layout.PageRules:
 		return rules.FetchRules(m.client)
 	case layout.PageSub:
-		return sub.RefreshSubs(m.profileSvc)
+		cmd := sub.RefreshSubs(m.profileSvc)
+		if m.connectionChecked && !m.connectionReady {
+			return tea.Batch(cmd, m.checkCoreConnection(true))
+		}
+		return cmd
 	case layout.PageSettings:
 		if m.configSvc != nil {
 			m.reloadStoredConfig()

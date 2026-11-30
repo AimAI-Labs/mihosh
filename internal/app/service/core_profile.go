@@ -231,31 +231,17 @@ func (s *CoreService) lockManagedProcessState(root string) (running bool, releas
 // prepareManagedCandidate sanitizes, applies managed TUN/DNS policy, validates with the
 // managed core binary, and backs up the existing runtime config.
 func (s *CoreService) prepareManagedCandidate(ctx context.Context, cfg *config.Config, root, path string, generated []byte) ([]byte, string, error) {
-	data, err := sanitizeManagedInbound(generated)
+	data, err := managedCandidateData(cfg, root, generated)
 	if err != nil {
-		return nil, "", err
-	}
-	data, err = applyManagedNetwork(data, cfg.Core.TUN, root)
-	if err != nil {
-		return nil, "", err
-	}
-	candidate, err := os.CreateTemp(filepath.Dir(path), ".candidate-*.yaml")
-	if err != nil {
-		return nil, "", err
-	}
-	defer func() { _ = os.Remove(candidate.Name()) }()
-	if _, err = candidate.Write(data); err != nil {
-		_ = candidate.Close()
-		return nil, "", err
-	}
-	if err = candidate.Close(); err != nil {
 		return nil, "", err
 	}
 	binary, err := coreinfra.BinaryPath(root, cfg.Core.Version, runtime.GOOS)
 	if err != nil {
 		return nil, "", err
 	}
-	if err = s.validateConfig(ctx, cfg, binary, path, candidate.Name(), data); err != nil {
+	if err = withValidationCandidate(path, data, func(candidate string) error {
+		return s.validateConfig(ctx, cfg, binary, path, candidate, data)
+	}); err != nil {
 		return nil, "", err
 	}
 	if err = ctx.Err(); err != nil {
@@ -273,6 +259,30 @@ func (s *CoreService) prepareManagedCandidate(ctx context.Context, cfg *config.C
 		return nil, "", err
 	}
 	return data, backup, nil
+}
+
+func managedCandidateData(cfg *config.Config, root string, generated []byte) ([]byte, error) {
+	data, err := sanitizeManagedInbound(generated)
+	if err != nil {
+		return nil, err
+	}
+	return applyManagedNetwork(data, cfg.Core.TUN, root)
+}
+
+func withValidationCandidate(path string, data []byte, validate func(string) error) error {
+	candidate, err := os.CreateTemp(filepath.Dir(path), ".candidate-*.yaml")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(candidate.Name())
+	if _, err = candidate.Write(data); err != nil {
+		_ = candidate.Close()
+		return err
+	}
+	if err = candidate.Close(); err != nil {
+		return err
+	}
+	return validate(candidate.Name())
 }
 
 func recoverManagedProfile(root string) error {
@@ -420,6 +430,7 @@ func (s *CoreService) applyProfile(ctx context.Context, uid string, startIfStopp
 	}
 	var generated profile.GeneratedConfig
 	var selected profile.Profile
+	var snapshot activationSnapshot
 	if basic {
 		data, e := managedBaseConfig()
 		if e != nil {
@@ -434,17 +445,17 @@ func (s *CoreService) applyProfile(ctx context.Context, uid string, startIfStopp
 		if err != nil {
 			return ActivateResult{}, err
 		}
-		raw, readErr := snapshotForActivation(ctx, selected)
-		if readErr != nil {
-			return ActivateResult{}, readErr
+		snapshot, err = snapshotForActivation(ctx, selected)
+		if err != nil {
+			return ActivateResult{}, err
 		}
-		generated, err = profile.GenerateFromSnapshot(raw, path, cleared, true)
+		generated, err = profile.GenerateFromSnapshot(snapshot.raw, path, cleared, true)
 	}
 	if err != nil {
 		return ActivateResult{}, err
 	}
-	updateActiveSub := func() error {
-		return config.Update(func(latest *config.Config) error { return setActiveProfile(latest, selected) })
+	updateActiveSub := func(applied bool) error {
+		return config.Update(func(latest *config.Config) error { return recordProfileActivation(latest, selected, snapshot, applied) })
 	}
 	data, backup, err := s.prepareManagedCandidate(ctx, cfg, root, path, generated.Data)
 	if err != nil {
@@ -458,7 +469,7 @@ func (s *CoreService) applyProfile(ctx context.Context, uid string, startIfStopp
 			path:      path,
 			recovery:  recovery,
 			candidate: data,
-			afterSave: updateActiveSub,
+			afterSave: func() error { return updateActiveSub(true) },
 		}
 		if err = s.replaceCore(ctx, change); err != nil {
 			return ActivateResult{}, err
@@ -514,7 +525,7 @@ func (s *CoreService) applyProfile(ctx context.Context, uid string, startIfStopp
 		}
 		started = true
 	}
-	if err = updateActiveSub(); err != nil {
+	if err = updateActiveSub(running || started); err != nil {
 		return rollback(err)
 	}
 	if err = os.Remove(journal); err != nil {

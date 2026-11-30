@@ -117,6 +117,7 @@ func BuildBundle(cfg *config.Config, mergeYAML, ruleEdits, chainEdits []byte, re
 	subs := make([]profile.Profile, 0, len(cfg.Subs))
 	for _, sub := range cfg.Subs {
 		cloned := sub
+		cloned.Update = profile.UpdateState{}
 		if sub.Usage != nil {
 			u := *sub.Usage
 			cloned.Usage = &u

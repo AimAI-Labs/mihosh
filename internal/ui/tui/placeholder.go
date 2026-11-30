@@ -12,7 +12,7 @@ import (
 // placeholderPage 判断页面是否依赖内核数据：未连接内核时这些页面统一展示占位屏。
 func placeholderPage(page layout.PageType) bool {
 	switch page {
-	case layout.PageNodes, layout.PageConnections, layout.PageLogs, layout.PageRules, layout.PageSub:
+	case layout.PageNodes, layout.PageConnections, layout.PageLogs, layout.PageRules:
 		return true
 	}
 	return false

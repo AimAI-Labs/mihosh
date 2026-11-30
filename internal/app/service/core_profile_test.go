@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -407,4 +408,56 @@ func TestConnectExternalRejectsInvalidPort(t *testing.T) {
 	for _, addr := range []string{"127.0.0.1:", "127.0.0.1:0", "127.0.0.1:99999", "http://127.0.0.1:abc"} {
 		require.Error(t, svc.ConnectExternal(addr, "", 7890), "expected error for %q", addr)
 	}
+}
+
+func TestManagedSubscriptionUpdateRejectsErrorPagesAndInvalidConfig(t *testing.T) {
+	core, _, oldRuntime := prepareManagedProfile(t)
+	const previous = "proxies: []\nrules: ['MATCH,DIRECT']\n"
+	const invalid = "proxies: [{name: Bad, type: invalid}]\n"
+	var response atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch response.Load() {
+		case 1:
+			_, _ = w.Write([]byte("<html>upstream error</html>"))
+		case 2:
+			_, _ = w.Write([]byte(invalid))
+		case 3:
+			<-r.Context().Done()
+		default:
+			_, _ = w.Write([]byte(previous))
+		}
+	}))
+	t.Cleanup(server.Close)
+	root, err := config.GetConfigDir()
+	require.NoError(t, err)
+	binary, err := coreinfra.BinaryPath(root, "v1.2.3", runtime.GOOS)
+	require.NoError(t, err)
+	script := "#!/bin/sh\nfor candidate do :; done\nif grep -q invalid \"$candidate\"; then exit 1; fi\n"
+	require.NoError(t, os.WriteFile(binary, []byte(script), 0700))
+	svc := NewProfileService(nil, core)
+	p, err := svc.AddProfile("remote", profile.SubSource{URL: server.URL})
+	require.NoError(t, err)
+
+	first, err := svc.UpdateProfile(t.Context(), p.UID)
+	require.NoError(t, err)
+	require.Equal(t, profile.FetchReady, first.Stage)
+	for i, stage := range []string{profile.FetchDownloadFailed, profile.FetchValidationFailed, profile.FetchDownloadFailed} {
+		response.Store(int32(i + 1))
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		outcome, err := svc.UpdateProfile(ctx, p.UID)
+		cancel()
+		require.Error(t, err)
+		require.Equal(t, stage, outcome.Stage)
+		persisted, err := svc.findProfile(p.UID)
+		require.NoError(t, err)
+		require.Equal(t, stage, persisted.Update.Fetch)
+		raw, err := profile.ReadRawFile(p.UID)
+		require.NoError(t, err)
+		require.Equal(t, previous, string(raw))
+	}
+	path, err := config.ManagedMihomoConfigPath()
+	require.NoError(t, err)
+	runtimeConfig, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, oldRuntime, runtimeConfig)
 }

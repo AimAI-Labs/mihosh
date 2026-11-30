@@ -21,7 +21,6 @@ var coreDependentPages = []layout.PageType{
 	layout.PageConnections,
 	layout.PageLogs,
 	layout.PageRules,
-	layout.PageSub,
 }
 
 func placeholderModel(page layout.PageType) Model {
@@ -82,8 +81,8 @@ func TestUncheckedConnectionKeepsPageUntilFirstCheck(t *testing.T) {
 	require.NotContains(t, ansi.Strip(m.View()), i18n.T("placeholder.title"))
 }
 
-func TestCoreAndSettingsPagesNeverShowPlaceholder(t *testing.T) {
-	for _, page := range []layout.PageType{layout.PageCore, layout.PageSettings} {
+func TestCoreSettingsAndSubscriptionsNeverShowPlaceholder(t *testing.T) {
+	for _, page := range []layout.PageType{layout.PageCore, layout.PageSettings, layout.PageSub} {
 		m := placeholderModel(page)
 		require.False(t, m.coreUnavailable(), "page %d must stay usable", page)
 	}
@@ -128,7 +127,7 @@ func TestPlaceholderSwallowsPageInput(t *testing.T) {
 	require.False(t, next.(Model).rulesState.ShowAddForm(), "page shortcuts must not open hidden dialogs")
 }
 
-func TestRefreshingLogsAndSubscriptionsPlaceholderReconnects(t *testing.T) {
+func TestRefreshingLogsAndSubscriptionsReconnects(t *testing.T) {
 	for _, page := range []layout.PageType{layout.PageLogs, layout.PageSub} {
 		m := placeholderModel(page)
 		m.client = api.NewClient(config.MihomoEndpoint{ExternalController: "127.0.0.1:9090"}, 1000)

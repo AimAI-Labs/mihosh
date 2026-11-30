@@ -89,19 +89,40 @@ type Profile struct {
 	Source    SubSource          `mapstructure:"source"     yaml:"source"`     // 原始配置来源
 	UpdatedAt int64              `mapstructure:"updated_at" yaml:"updated_at"` // 最近成功拉取的 unix 时间戳（秒），0=从未更新
 	Usage     *SubscriptionUsage `mapstructure:"usage" yaml:"usage,omitempty"`
+	Update    UpdateState        `mapstructure:"update" yaml:"update,omitempty"`
 }
 
+type UpdateState struct {
+	AttemptAt int64  `mapstructure:"attempt_at" yaml:"attempt_at"` // Unix nanoseconds, also identifies the pending candidate.
+	Fetch     string `mapstructure:"fetch" yaml:"fetch,omitempty"`
+	Apply     string `mapstructure:"apply" yaml:"apply,omitempty"`
+}
+
+const (
+	FetchReady            = "ready"
+	FetchPending          = "pending"
+	FetchDownloadFailed   = "download_failed"
+	FetchValidationFailed = "validation_failed"
+	ApplyWaiting          = "waiting"
+	ApplyApplied          = "applied"
+	ApplyFailed           = "failed"
+)
+
 // IsDueForUpdate reports whether a remote subscription has an enabled auto-update
-// schedule whose interval has elapsed (or has never been updated).
+// schedule whose interval has elapsed since the latest download attempt.
 func (p Profile) IsDueForUpdate(now time.Time) bool {
 	if p.Source.Kind != SourceRemote || p.Source.UpdateInterval <= 0 {
 		return false
 	}
-	if p.UpdatedAt <= 0 {
+	last := time.Unix(p.UpdatedAt, 0)
+	if attempt := time.Unix(0, p.Update.AttemptAt); attempt.After(last) {
+		last = attempt
+	}
+	if !last.After(time.Unix(0, 0)) {
 		return true
 	}
 	interval := time.Duration(p.Source.UpdateInterval) * time.Minute
-	return now.Sub(time.Unix(p.UpdatedAt, 0)) >= interval
+	return now.Sub(last) >= interval
 }
 
 // FormatUpdateInterval formats an update interval in minutes as a compact label (e.g. 30m, 12h, 7d).

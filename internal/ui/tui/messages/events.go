@@ -277,7 +277,7 @@ type SubsLoadedMsg struct {
 }
 
 // SubFetchDoneMsg 订阅原始配置已成功拉取/读取。
-type SubFetchDoneMsg struct{ UID string }
+type SubFetchDoneMsg struct{ Result service.ProfileUpdateResult }
 
 // SubFetchErrorMsg 拉取订阅失败。
 type SubFetchErrorMsg struct {
@@ -291,7 +291,9 @@ func (m SubFetchErrorMsg) Error() string { return m.Err.Error() }
 type SubBatchFetchDoneMsg struct {
 	Total   int
 	Updated int
+	Pending int
 	Failed  int
+	Items   []service.ProfileUpdateResult
 	Auto    bool
 	Err     error
 }

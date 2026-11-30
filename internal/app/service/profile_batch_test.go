@@ -158,6 +158,7 @@ func TestOversizedRemoteSubscriptionPreservesLastSnapshot(t *testing.T) {
 	defer server.Close()
 	p, err := svc.AddProfile("size test", profile.SubSource{Kind: profile.SourceRemote, URL: server.URL})
 	require.NoError(t, err)
+	require.NoError(t, profile.WriteRawForSource(p, old))
 	require.NoError(t, svc.FetchProfile(p.UID))
 	first, err := svc.findProfile(p.UID)
 	require.NoError(t, err)

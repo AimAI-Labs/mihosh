@@ -76,7 +76,15 @@ func renderSubRow(p service.Profile, position int, active, updating, selected bo
 
 	const uidWidth, kindWidth, timeWidth = 8, 6, 14
 	available := width - lipgloss.Width(prefix)
-	flex := available - uidWidth - kindWidth - timeWidth - 4
+	status := subscriptionStatus(p, active)
+	if updating {
+		status = ""
+	}
+	statusWidth := 0
+	if status != "" {
+		statusWidth = min(lipgloss.Width(status)+1, max(1, available/2))
+	}
+	flex := available - uidWidth - kindWidth - timeWidth - 4 - statusWidth
 	var row string
 	if flex >= 16 {
 		nameWidth := max(8, flex/8)
@@ -91,10 +99,13 @@ func renderSubRow(p service.Profile, position int, active, updating, selected bo
 			cell(p.Source.Display(), flex-nameWidth, palette.Secondary),
 			cell(updated, timeWidth, updateColor),
 		}, " ")
-	} else if available >= timeWidth+9 {
-		row = cell(p.Name, available-timeWidth-1, palette.Bright) + " " + cell(updated, timeWidth, updateColor)
+	} else if available-statusWidth >= timeWidth+9 {
+		row = cell(p.Name, available-statusWidth-timeWidth-1, palette.Bright) + " " + cell(updated, timeWidth, updateColor)
 	} else {
-		row = cell(p.Name, max(1, available), palette.Bright)
+		row = cell(p.Name, max(1, available-statusWidth), palette.Bright)
+	}
+	if statusWidth > 1 {
+		row += " " + cell(status, statusWidth-1, palette.Secondary)
 	}
 	row = prefix + row
 	if selected {

@@ -1,11 +1,15 @@
 package tui
 
 import (
+	"strings"
+
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/preferences"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/sub"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
@@ -37,13 +41,17 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 
 	case messages.SubFetchDoneMsg:
 		m.subState = m.subState.ClearUpdating()
-		m.publishNotice(i18n.T("sub.updated_toast"), messages.NoticeSuccess)
+		if msg.Result.Stage == service.ProfileFetchPending {
+			m.publishNotice(i18n.T("sub.update.pending"), messages.NoticeWarning)
+		} else {
+			m.publishNotice(i18n.T("sub.updated_toast"), messages.NoticeSuccess)
+		}
 		return m, sub.FetchSubs(m.profileSvc), true
 
 	case messages.SubFetchErrorMsg:
 		m.publishError(msg.Err)
 		m.subState = m.subState.ClearUpdating()
-		return m, nil, true
+		return m, sub.FetchSubs(m.profileSvc), true
 
 	case messages.SubAutoUpdateTickMsg:
 		if m.subState.BatchUpdating() {
@@ -66,19 +74,7 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 			}
 			return m, nil, true
 		}
-		if msg.Auto {
-			if msg.Failed > 0 {
-				m.publishNotice(i18n.Tf("sub.auto_partial", msg.Updated, msg.Total, msg.Failed), messages.NoticeWarning)
-			} else if msg.Updated > 0 {
-				m.publishNotice(i18n.Tf("sub.auto_updated", msg.Updated), messages.NoticeSuccess)
-			}
-		} else {
-			if msg.Failed > 0 {
-				m.publishNotice(i18n.Tf("sub.batch_partial", msg.Updated, msg.Total, msg.Failed), messages.NoticeWarning)
-			} else {
-				m.publishNotice(i18n.Tf("sub.batch_done", msg.Updated), messages.NoticeSuccess)
-			}
-		}
+		m.notice.Publish(subscriptionBatchNotice(msg))
 		return m, sub.FetchSubs(m.profileSvc), true
 
 	case messages.SubActivatedMsg:
@@ -88,7 +84,7 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 			if msg.CoreApplied && m.connectionReady && !msg.Restarted {
 				return m, m.refreshOnConnect(), true
 			}
-			return m, nil, true
+			return m, sub.FetchSubs(m.profileSvc), true
 		}
 		cmd := m.finishSubConfigApply(msg.MergeErr, msg.Restarted, msg.NeedsRestart, msg.Remote,
 			"sub.activated_toast", "sub.activated_merge_warn_toast")
@@ -184,6 +180,30 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 	}
 
 	return m, nil, false
+}
+
+func subscriptionBatchNotice(msg messages.SubBatchFetchDoneMsg) messages.NoticeMsg {
+	level := messages.NoticeSuccess
+	prefix := "sub.batch_done"
+	if msg.Auto {
+		prefix = "sub.auto_updated"
+	}
+	text := i18n.Tf(prefix, msg.Updated)
+	var details []string
+	if msg.Failed > 0 || msg.Pending > 0 {
+		level = messages.NoticeWarning
+		text = i18n.Tf("sub.update.batch", msg.Updated-msg.Pending, msg.Pending, msg.Failed)
+		for _, item := range msg.Items {
+			if item.Stage != service.ProfileFetchReady {
+				name := strings.Join(strings.Fields(ansi.Strip(item.Name)), " ")
+				if name == "" {
+					name = item.UID
+				}
+				details = append(details, name+" · "+i18n.T("sub.update."+item.Stage))
+			}
+		}
+	}
+	return messages.NoticeMsg{Text: text, Detail: strings.Join(details, "\n"), Level: level}
 }
 
 func (m *Model) finishSubConfigApply(mergeErr error, restarted, needsRestart, remote bool, successKey, warningKey string) tea.Cmd {

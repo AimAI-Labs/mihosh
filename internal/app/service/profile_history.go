@@ -80,7 +80,7 @@ func (s *ProfileService) rollbackRawSnapshot(uid, snapshotID string) (*ActivateR
 	var before profile.Profile
 	var restore func() error
 	var active bool
-	err := config.WithLockedConfig(func(cfg *config.Config) error {
+	err := config.Update(func(cfg *config.Config) error {
 		var err error
 		before, err = profileByUID(cfg, uid)
 		if err != nil {
@@ -88,12 +88,24 @@ func (s *ProfileService) rollbackRawSnapshot(uid, snapshotID string) (*ActivateR
 		}
 		active = cfg.ActiveSub == uid
 		restore, err = profile.RestoreRawSnapshot(before, snapshotID)
-		return err
+		if err != nil {
+			return err
+		}
+		current, err := subscriptionForMutation(cfg, before)
+		if err != nil {
+			return err
+		}
+		current.Update.Fetch = profile.FetchReady
+		current.Update.Apply = profile.ApplyWaiting
+		return nil
 	})
 	if errors.Is(err, profile.ErrStaleRaw) {
 		return nil, errors.New(i18n.T("sub.err.snapshot_source_changed"))
 	}
 	if err != nil {
+		if restore != nil {
+			err = errors.Join(err, config.WithLockedConfig(func(*config.Config) error { return restore() }))
+		}
 		return nil, err
 	}
 	if !active {
@@ -101,15 +113,19 @@ func (s *ProfileService) rollbackRawSnapshot(uid, snapshotID string) (*ActivateR
 	}
 	result, err := s.activateLocked(uid, nil)
 	if err != nil {
-		restoreErr := config.WithLockedConfig(func(cfg *config.Config) error {
-			current, readErr := profileByUID(cfg, uid)
+		restoreErr := config.Update(func(cfg *config.Config) error {
+			current, readErr := subscriptionForMutation(cfg, before)
 			if readErr != nil {
 				return readErr
 			}
-			if !current.Source.SameOrigin(before.Source) {
+			if current.Update.AttemptAt != before.Update.AttemptAt {
 				return profile.ErrStaleRaw
 			}
-			return restore()
+			if err := restore(); err != nil {
+				return err
+			}
+			current.Update = before.Update
+			return nil
 		})
 		return &result, errors.Join(err, restoreErr)
 	}

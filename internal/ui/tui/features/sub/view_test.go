@@ -158,6 +158,21 @@ func TestRenderSubCardUsageFitsViewport(t *testing.T) {
 	}
 }
 
+func TestSubscriptionCardKeepsDownloadAndApplyStatesDistinct(t *testing.T) {
+	p := profile.Profile{
+		Name:      "Work",
+		UpdatedAt: 1700000000,
+		Update:    profile.UpdateState{AttemptAt: 1700000500000000000, Fetch: profile.FetchPending, Apply: profile.ApplyFailed},
+	}
+	card := ansi.Strip(renderSubCard(p, true, false, true, 72, subCardHeight))
+	assert.Contains(t, card, i18n.T("sub.update.pending"))
+	assert.Contains(t, card, i18n.T("sub.apply.failed"))
+	assert.Contains(t, card, relativeTime(p.UpdatedAt))
+	row := ansi.Strip(renderSubRow(p, 1, true, false, true, 100))
+	assert.Contains(t, row, i18n.T("sub.update.pending"))
+	assert.Contains(t, row, i18n.T("sub.apply.failed"))
+}
+
 func TestSubscriptionActiveBorderSurvivesSelection(t *testing.T) {
 	colorProfile := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)

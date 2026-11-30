@@ -287,6 +287,7 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 				return config.ProfileFiles{}, fmt.Errorf("duplicate subscription UID in bundle: %q", incoming.UID)
 			}
 			mergedSub := incoming
+			mergedSub.Update = profile.UpdateState{}
 			if local, ok := existingByUID[incoming.UID]; ok {
 				if syncinfra.MatchesRedactedSubscriptionURL(local.Source.URL, mergedSub.Source.URL) {
 					mergedSub.Source.URL = local.Source.URL
@@ -301,9 +302,12 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 						return config.ProfileFiles{}, err
 					}
 					mergedSub.UpdatedAt = 0
-				} else if mergedSub.Usage == nil && local.Usage != nil {
-					u := *local.Usage
-					mergedSub.Usage = &u
+				} else {
+					mergedSub.Update = local.Update
+					if mergedSub.Usage == nil && local.Usage != nil {
+						u := *local.Usage
+						mergedSub.Usage = &u
+					}
 				}
 			}
 			restoredSubs = append(restoredSubs, mergedSub)
