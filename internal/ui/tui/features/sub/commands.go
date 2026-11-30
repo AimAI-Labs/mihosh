@@ -113,6 +113,24 @@ func UpdateAllRemoteSubsCmd(svc *service.ProfileService) tea.Cmd {
 	}
 }
 
+// UpdateRemoteSubsCmd updates the given subset of remote subscription UIDs concurrently.
+func UpdateRemoteSubsCmd(svc *service.ProfileService, uids []string) tea.Cmd {
+	targets := append([]string(nil), uids...)
+	return func() tea.Msg {
+		if svc == nil {
+			return messages.SubBatchFetchDoneMsg{Err: errNoService}
+		}
+		res := svc.BatchUpdateRemoteProfiles(context.Background(), targets)
+		return messages.SubBatchFetchDoneMsg{
+			Total:   res.Total,
+			Updated: res.Updated,
+			Pending: res.Pending,
+			Failed:  res.Failed,
+			Items:   res.Items,
+		}
+	}
+}
+
 // AutoUpdateDueSubsCmd 检查并更新所有达到定时自动更新周期的远程订阅。
 func AutoUpdateDueSubsCmd(svc *service.ProfileService) tea.Cmd {
 	return func() tea.Msg {

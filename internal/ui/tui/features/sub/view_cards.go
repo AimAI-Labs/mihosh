@@ -29,7 +29,7 @@ func renderList(state PageState, grid common.CardGrid) string {
 	list := grid.Render(func(i, width, height int) string {
 		p := state.Subs[state.FilteredIdx[i]]
 		active := p.UID == state.ActiveUID
-		updating := p.UID == state.UpdatingUID || (state.BatchUpdating && p.Source.Kind == service.SourceRemote)
+		updating := state.IsUpdating(p)
 		selected := i == grid.Window.Selected
 		if state.ListMode {
 			return renderSubRowFrame(p, i+1, active, updating, selected, width, state.UpdateAnimFrame)

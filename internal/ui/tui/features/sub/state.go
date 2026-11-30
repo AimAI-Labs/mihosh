@@ -52,10 +52,10 @@ type State struct {
 	// 鼠标双击
 	doubleClickDetector common.DoubleClickDetector[struct{}]
 
-	updatingUID       string // 当前正在更新的订阅 UID
-	batchUpdating     bool   // 当前是否正在批量更新远程订阅
-	updateAnimFrame   int    // 更新加载动画与边框流动帧序号
-	updateAnimPending bool   // 防止重复调度动画定时器
+	updatingUIDs      map[string]struct{} // 正在异步更新中的订阅 UID 集合（copy-on-write）
+	batchUpdating     bool                // 当前是否正在批量更新远程订阅
+	updateAnimFrame   int                 // 更新加载动画与边框流动帧序号
+	updateAnimPending bool                // 防止重复调度动画定时器
 
 	svc *service.ProfileService
 }
@@ -87,6 +87,13 @@ func (s State) ToPageState(width, height int) PageState {
 	if s.editForm != nil {
 		editFormVal = *s.editForm
 	}
+	var updating map[string]bool
+	if len(s.updatingUIDs) > 0 {
+		updating = make(map[string]bool, len(s.updatingUIDs))
+		for uid := range s.updatingUIDs {
+			updating[uid] = true
+		}
+	}
 	return PageState{
 		Subs:            s.subs,
 		FilteredIdx:     s.filteredIdx,
@@ -105,7 +112,7 @@ func (s State) ToPageState(width, height int) PageState {
 		EditForm:        editFormVal,
 		ShowDeleteConf:  s.showDeleteConf,
 		DeleteUID:       s.deleteUID,
-		UpdatingUID:     s.updatingUID,
+		UpdatingUIDs:    updating,
 		BatchUpdating:   s.batchUpdating,
 		UpdateAnimFrame: s.updateAnimFrame,
 		File:            s.file,
@@ -372,23 +379,39 @@ func (s State) activateSelected() (State, tea.Cmd) {
 	return s, ActivateSubCmd(s.svc, uid)
 }
 
-// updateSelected 拉取当前选中订阅。
+// updateSelected 拉取当前选中订阅（允许与其他不同订阅并发更新，阻止同一订阅重复拉取）。
 func (s State) updateSelected() (State, tea.Cmd) {
-	if s.updatingUID != "" || s.batchUpdating || len(s.filteredIdx) == 0 || s.selected < 0 || s.selected >= len(s.filteredIdx) {
+	if len(s.filteredIdx) == 0 || s.selected < 0 || s.selected >= len(s.filteredIdx) {
 		return s, nil
 	}
-	uid := s.subs[s.filteredIdx[s.selected]].UID
-	s.updatingUID = uid
-	return s, UpdateSubCmd(s.svc, uid)
+	p := s.subs[s.filteredIdx[s.selected]]
+	if s.isUIDUpdating(p.UID, p.Source.Kind) {
+		return s, nil
+	}
+	s = s.SetUpdating(p.UID)
+	return s, UpdateSubCmd(s.svc, p.UID)
 }
 
-// updateAllRemote 一键批量更新全部远程订阅。
+// updateAllRemote 一键批量更新全部远程订阅（跳过已处于单条更新中的订阅）。
 func (s State) updateAllRemote() (State, tea.Cmd) {
-	if s.updatingUID != "" || s.batchUpdating {
+	if s.batchUpdating {
+		return s, nil
+	}
+	if len(s.updatingUIDs) == 0 {
+		s.batchUpdating = true
+		return s, UpdateAllRemoteSubsCmd(s.svc)
+	}
+	var remaining []string
+	for _, p := range s.subs {
+		if p.Source.Kind == service.SourceRemote && !s.IsUpdatingUID(p.UID) {
+			remaining = append(remaining, p.UID)
+		}
+	}
+	if len(remaining) == 0 {
 		return s, nil
 	}
 	s.batchUpdating = true
-	return s, UpdateAllRemoteSubsCmd(s.svc)
+	return s, UpdateRemoteSubsCmd(s.svc, remaining)
 }
 
 // BatchUpdating 返回是否正在执行批量/自动订阅更新。
@@ -409,22 +432,54 @@ func (s State) ClearBatchUpdating() State {
 	return s
 }
 
-// SetUpdating 标记指定的订阅为正在更新。
+// SetUpdating 标记指定的订阅为正在更新（copy-on-write 维护并发集合）。
 func (s State) SetUpdating(uid string) State {
-	s.updatingUID = uid
+	if uid == "" {
+		return s
+	}
+	next := make(map[string]struct{}, len(s.updatingUIDs)+1)
+	for existing := range s.updatingUIDs {
+		next[existing] = struct{}{}
+	}
+	next[uid] = struct{}{}
+	s.updatingUIDs = next
 	return s
 }
 
-// ClearUpdating 清除正在更新的订阅标记。
-func (s State) ClearUpdating() State {
-	s.updatingUID = ""
+// ClearUpdating 清除指定订阅的正在更新标记。
+func (s State) ClearUpdating(uid string) State {
+	if uid != "" && len(s.updatingUIDs) > 0 {
+		if _, ok := s.updatingUIDs[uid]; ok {
+			if len(s.updatingUIDs) == 1 {
+				s.updatingUIDs = nil
+			} else {
+				next := make(map[string]struct{}, len(s.updatingUIDs)-1)
+				for existing := range s.updatingUIDs {
+					if existing != uid {
+						next[existing] = struct{}{}
+					}
+				}
+				s.updatingUIDs = next
+			}
+		}
+	}
 	if !s.isUpdating() {
 		s.updateAnimFrame = 0
 	}
 	return s
 }
 
-func (s State) isUpdating() bool { return s.updatingUID != "" || s.batchUpdating }
+// IsUpdatingUID reports whether uid currently has an individual update in flight.
+func (s State) IsUpdatingUID(uid string) bool {
+	_, ok := s.updatingUIDs[uid]
+	return ok
+}
+
+func (s State) isUIDUpdating(uid string, kind service.SourceKind) bool {
+	return s.IsUpdatingUID(uid) || (s.batchUpdating && kind == service.SourceRemote)
+}
+
+func (s State) isUpdating() bool { return len(s.updatingUIDs) > 0 || s.batchUpdating }
 
 // StartUpdateAnim schedules a single animation tick while any subscription update is active.
 func (s *State) StartUpdateAnim() tea.Cmd {

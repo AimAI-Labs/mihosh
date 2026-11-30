@@ -1,12 +1,18 @@
 package sub
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -334,4 +340,85 @@ func TestSubscriptionReopeningSearchRestoresAllRows(t *testing.T) {
 			require.Equal(t, []int{0, 1, 2}, s.filteredIdx)
 		})
 	}
+}
+
+func TestSubscriptionConcurrentDifferentProfileUpdatesAndDuplicateGuard(t *testing.T) {
+	i18n.Init()
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+
+	var hitsA, hitsB, hitsC atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/a":
+			hitsA.Add(1)
+		case "/b":
+			hitsB.Add(1)
+		case "/c":
+			hitsC.Add(1)
+		}
+		_, _ = w.Write([]byte("proxies: []\n"))
+	}))
+	defer srv.Close()
+
+	svc := service.NewProfileService(nil)
+	a, err := svc.AddProfile("Sub-A", profile.SubSource{Kind: profile.SourceRemote, URL: srv.URL + "/a"})
+	require.NoError(t, err)
+	b, err := svc.AddProfile("Sub-B", profile.SubSource{Kind: profile.SourceRemote, URL: srv.URL + "/b"})
+	require.NoError(t, err)
+	c, err := svc.AddProfile("Sub-C", profile.SubSource{Kind: profile.SourceRemote, URL: srv.URL + "/c"})
+	require.NoError(t, err)
+	local, err := svc.AddProfile("Sub-Local", profile.SubSource{Kind: profile.SourceLocal, Path: "/tmp/nonexistent-sub.yaml"})
+	require.NoError(t, err)
+	subs, _, err := svc.ListProfiles()
+	require.NoError(t, err)
+
+	s := NewState(svc).ApplySubs(subs, a.UID)
+	// Start manual update on Sub-A.
+	s, cmdA := s.Update(newRuneKey("u"))
+	require.NotNil(t, cmdA)
+	require.True(t, s.IsUpdatingUID(a.UID))
+
+	// Re-triggering the same subscription while in flight is ignored.
+	sSame, cmdDup := s.Update(newRuneKey("u"))
+	require.Nil(t, cmdDup)
+	require.Equal(t, s.IsUpdatingUID(a.UID), sSame.IsUpdatingUID(a.UID))
+
+	// Pressing 'u' or clicking refresh on another subscription starts it concurrently.
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyDown})
+	s, cmdB := s.Update(newRuneKey("u"))
+	require.NotNil(t, cmdB)
+	require.True(t, s.IsUpdatingUID(a.UID))
+	require.True(t, s.IsUpdatingUID(b.UID))
+
+	// Both updating cards animate simultaneously while Sub-C and Sub-Local stay idle.
+	s.updateAnimFrame = 2
+	rendered := ansi.Strip(RenderSubPage(s.ToPageState(150, 26)))
+	spin2 := subUpdateSpinner(2)
+	require.Contains(t, rendered, "Sub-A ["+spin2+" "+i18n.T("sub.updating")+"]")
+	require.Contains(t, rendered, "Sub-B ["+spin2+" "+i18n.T("sub.updating")+"]")
+	require.NotContains(t, rendered, "Sub-C ["+spin2)
+	require.NotContains(t, rendered, local.Name+" ["+spin2)
+
+	// Completing Sub-A keeps Sub-B active and retains animation progress; clearing Sub-B resets frame.
+	s = s.ClearUpdating(a.UID)
+	require.False(t, s.IsUpdatingUID(a.UID))
+	require.True(t, s.IsUpdatingUID(b.UID))
+	require.Equal(t, 2, s.updateAnimFrame)
+
+	// Pressing 'U' while Sub-B is individually updating batches only the remaining remote profiles (Sub-A & Sub-C).
+	s, batchCmd := s.Update(newRuneKey("U"))
+	require.NotNil(t, batchCmd)
+	require.True(t, s.BatchUpdating())
+	batchMsg := batchCmd().(messages.SubBatchFetchDoneMsg)
+	require.NoError(t, batchMsg.Err)
+	require.Equal(t, 2, batchMsg.Total)
+	require.Equal(t, int32(1), hitsA.Load())
+	require.Zero(t, hitsB.Load())
+	require.Equal(t, int32(1), hitsC.Load())
+	_ = c
+
+	s = s.ClearBatchUpdating()
+	s = s.ClearUpdating(b.UID)
+	require.False(t, s.IsUpdatingUID(b.UID))
+	require.Zero(t, s.updateAnimFrame)
 }

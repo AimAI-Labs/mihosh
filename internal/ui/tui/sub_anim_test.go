@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -63,4 +64,61 @@ func TestSubUpdateAnimLifecycleOnPageSub(t *testing.T) {
 	next, cmd = m.Update(messages.SubUpdateAnimTickMsg{})
 	m = next.(Model)
 	require.Nil(t, cmd)
+}
+
+func TestSubConcurrentUpdatesKeepAnimatingUntilLastCompletes(t *testing.T) {
+	i18n.Init()
+	m := newTestModel(nil, "", 1000)
+	t.Cleanup(m.Close)
+	m.width, m.height = 120, 28
+	m.currentPage = layout.PageSub
+	m.connectionChecked, m.connectionReady = true, true
+	m.subState = m.subState.ApplySubs([]profile.Profile{
+		{
+			UID:    "r1",
+			Name:   "RemoteAlpha",
+			Source: profile.SubSource{Kind: profile.SourceRemote, URL: "https://example.com/a"},
+		},
+		{
+			UID:    "r2",
+			Name:   "RemoteBeta",
+			Source: profile.SubSource{Kind: profile.SourceRemote, URL: "https://example.com/b"},
+		},
+	}, "r1")
+
+	// Trigger concurrent updates on r1 then r2.
+	next, cmd1 := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
+	m = next.(Model)
+	require.NotNil(t, cmd1)
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	next, cmd2 := next.(Model).Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
+	m = next.(Model)
+	require.NotNil(t, cmd2)
+	require.True(t, m.subState.IsUpdatingUID("r1"))
+	require.True(t, m.subState.IsUpdatingUID("r2"))
+
+	// Advance animation tick and confirm both cards render updating badges.
+	next, tickCmd := m.Update(messages.SubUpdateAnimTickMsg{})
+	m = next.(Model)
+	require.NotNil(t, tickCmd)
+	page := ansi.Strip(m.renderPage(120, 24))
+	require.Contains(t, page, "RemoteAlpha [")
+	require.Contains(t, page, "RemoteBeta [")
+
+	// Completing r1 leaves r2 updating and keeps animation ticks active.
+	next, _ = m.Update(messages.SubFetchDoneMsg{Result: service.ProfileUpdateResult{UID: "r1", Name: "RemoteAlpha"}})
+	m = next.(Model)
+	require.False(t, m.subState.IsUpdatingUID("r1"))
+	require.True(t, m.subState.IsUpdatingUID("r2"))
+	next, tickCmd = m.Update(messages.SubUpdateAnimTickMsg{})
+	m = next.(Model)
+	require.NotNil(t, tickCmd)
+
+	// Completing r2 with error clears the last active update and stops animation ticks.
+	next, _ = m.Update(messages.SubFetchErrorMsg{UID: "r2", Err: errors.New("boom")})
+	m = next.(Model)
+	require.False(t, m.subState.IsUpdatingUID("r2"))
+	next, tickCmd = m.Update(messages.SubUpdateAnimTickMsg{})
+	m = next.(Model)
+	require.Nil(t, tickCmd)
 }

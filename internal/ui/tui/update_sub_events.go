@@ -37,6 +37,7 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		return m, nil, true
 
 	case messages.SubDeletedMsg:
+		m.subState = m.subState.ClearUpdating(msg.UID)
 		m.publishNotice(i18n.T("sub.deleted_toast"), messages.NoticeSuccess)
 		return m, sub.FetchSubs(m.profileSvc), true
 
@@ -45,7 +46,7 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		return m, nil, true
 
 	case messages.SubFetchDoneMsg:
-		m.subState = m.subState.ClearUpdating()
+		m.subState = m.subState.ClearUpdating(msg.Result.UID)
 		if msg.Result.Stage == service.ProfileFetchPending {
 			m.publishNotice(i18n.T("sub.update.pending"), messages.NoticeWarning)
 		} else {
@@ -55,7 +56,7 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 
 	case messages.SubFetchErrorMsg:
 		m.publishError(msg.Err)
-		m.subState = m.subState.ClearUpdating()
+		m.subState = m.subState.ClearUpdating(msg.UID)
 		return m, sub.FetchSubs(m.profileSvc), true
 
 	case messages.SubAutoUpdateTickMsg:

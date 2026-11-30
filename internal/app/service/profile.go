@@ -49,10 +49,12 @@ var ErrDuplicateProfileName error = duplicateProfileNameError{}
 
 // ProfileService 订阅管理服务。
 type ProfileService struct {
-	core    *CoreService
-	client  *api.Client
-	mu      sync.Mutex // Activate 流程串行化
-	applied *confirmedProfileApply
+	core         *CoreService
+	client       *api.Client
+	mu           sync.Mutex // Activate 流程串行化
+	fetchSemOnce sync.Once
+	fetchSem     chan struct{}
+	applied      *confirmedProfileApply
 }
 
 // NewProfileService 创建订阅管理服务。
@@ -275,8 +277,38 @@ type ProfileUpdateResult struct {
 	Stage string `json:"stage"`
 }
 
+func (s *ProfileService) acquireFetchSlot(ctx context.Context) (func(), error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.fetchSemOnce.Do(func() {
+		limit := max(1, min(model.TestConcurrency, 4))
+		s.fetchSem = make(chan struct{}, limit)
+	})
+	select {
+	case s.fetchSem <- struct{}{}:
+		return func() { <-s.fetchSem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 func (s *ProfileService) UpdateProfile(ctx context.Context, uid string) (ProfileUpdateResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	result := ProfileUpdateResult{UID: uid, Stage: "unavailable"}
+	release, err := s.acquireFetchSlot(ctx)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			result.Stage = "canceled"
+		}
+		return result, err
+	}
+	defer release()
 	cfg, err := config.Load()
 	if err != nil {
 		return result, err

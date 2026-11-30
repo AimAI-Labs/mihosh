@@ -45,11 +45,16 @@ type PageState struct {
 	EditForm        addForm
 	ShowDeleteConf  bool
 	DeleteUID       string
-	UpdatingUID     string
+	UpdatingUIDs    map[string]bool
 	BatchUpdating   bool
 	UpdateAnimFrame int
 	File            fileView
 	History         historyView
+}
+
+// IsUpdating reports whether the given profile is currently being updated individually or via batch.
+func (s PageState) IsUpdating(p service.Profile) bool {
+	return s.UpdatingUIDs[p.UID] || (s.BatchUpdating && p.Source.Kind == service.SourceRemote)
 }
 
 // RenderSubPage 渲染订阅页。

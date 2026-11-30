@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -172,5 +173,62 @@ func TestOversizedRemoteSubscriptionPreservesLastSnapshot(t *testing.T) {
 		current, err := svc.findProfile(p.UID)
 		require.NoError(t, err)
 		require.Equal(t, first.UpdatedAt, current.UpdatedAt)
+	}
+}
+
+func TestProfileServiceConcurrentManualUpdatesDifferentProfiles(t *testing.T) {
+	svc := newIsolatedService(t)
+	arrived := make(chan struct{}, 2)
+	release := make(chan struct{})
+	var bothInFlight atomic.Bool
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 2 {
+			bothInFlight.Store(true)
+			close(release)
+		}
+		arrived <- struct{}{}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			http.Error(w, "canceled", http.StatusRequestTimeout)
+			return
+		}
+		_, _ = w.Write([]byte("proxies: []\n"))
+	}))
+	defer server.Close()
+
+	a, err := svc.AddProfile("Alpha", profile.SubSource{Kind: profile.SourceRemote, URL: server.URL + "/a"})
+	require.NoError(t, err)
+	b, err := svc.AddProfile("Beta", profile.SubSource{Kind: profile.SourceRemote, URL: server.URL + "/b"})
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+
+	var wg sync.WaitGroup
+	results := make([]ProfileUpdateResult, 2)
+	errs := make([]error, 2)
+	for i, uid := range []string{a.UID, b.UID} {
+		wg.Add(1)
+		go func(idx int, id string) {
+			defer wg.Done()
+			results[idx], errs[idx] = svc.UpdateProfile(ctx, id)
+		}(i, uid)
+	}
+	wg.Wait()
+
+	require.NoError(t, errs[0])
+	require.NoError(t, errs[1])
+	require.Equal(t, profile.FetchPending, results[0].Stage)
+	require.Equal(t, profile.FetchPending, results[1].Stage)
+	require.True(t, bothInFlight.Load(), "expected distinct manual updates to execute concurrently")
+
+	subs, _, err := svc.ListProfiles()
+	require.NoError(t, err)
+	require.Len(t, subs, 2)
+	for _, p := range subs {
+		require.Equal(t, profile.FetchPending, p.Update.Fetch)
+		require.Greater(t, p.UpdatedAt, int64(0))
 	}
 }
