@@ -10,6 +10,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 )
 
@@ -90,20 +91,48 @@ func renderDoctorPlain(w io.Writer, report service.DoctorReport) error {
 }
 
 func renderDoctorTable(w io.Writer, report service.DoctorReport) error {
-	tw := newTabWriter(w)
-	if _, err := fmt.Fprintln(tw, "CHECK\tSTATUS\tTARGET\tMESSAGE\tHINT"); err != nil {
-		return err
-	}
+	rows := make([][]string, 0, len(report.Checks)+1)
+	rows = append(rows, []string{"CHECK", "STATUS", "TARGET", "MESSAGE", "HINT"})
 	for _, check := range report.Checks {
 		target := check.Target
 		if target == "" {
 			target = "-"
 		}
-		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", check.Name, strings.ToUpper(string(check.Status)), target, check.Message, check.Hint); err != nil {
+		rows = append(rows, []string{
+			check.Name,
+			strings.ToUpper(string(check.Status)),
+			target,
+			check.Message,
+			check.Hint,
+		})
+	}
+	var widths [5]int
+	for _, row := range rows {
+		for col, cell := range row {
+			if w := ansi.StringWidth(cell); w > widths[col] {
+				widths[col] = w
+			}
+		}
+	}
+	var b strings.Builder
+	for _, row := range rows {
+		b.Reset()
+		for col, cell := range row {
+			if col > 0 {
+				b.WriteString("  ")
+			}
+			b.WriteString(cell)
+			if col < len(row)-1 {
+				if pad := widths[col] - ansi.StringWidth(cell); pad > 0 {
+					b.WriteString(strings.Repeat(" ", pad))
+				}
+			}
+		}
+		if _, err := fmt.Fprintln(w, strings.TrimRight(b.String(), " ")); err != nil {
 			return err
 		}
 	}
-	return tw.Flush()
+	return nil
 }
 
 func doctorErrorForReport(report service.DoctorReport) error {

@@ -155,11 +155,11 @@ func (s State) Input(msg tea.Msg) (State, tea.Cmd) {
 		}
 		return s.Input(tea.KeyMsg{Type: step})
 	case messages.PageMouseClickMsg:
-		popup, window := s.layout(msg.Width, msg.Height)
+		popup, window, listTop := s.layout(msg.Width, msg.Height)
 		left, top, right, bottom := popup.Bounds()
 		if msg.X < left || msg.X >= right || msg.Y < top || msg.Y >= bottom {
 			s.Open = false
-		} else if hit := window.Start + msg.Y - top - 3; hit >= window.Start && hit < window.End {
+		} else if hit := window.Start + msg.Y - top - listTop; hit >= window.Start && hit < window.End {
 			s.selected = hit
 		}
 	}
@@ -178,46 +178,75 @@ func (s State) Hints() []common.InlineHelpHint {
 }
 
 func (s State) Overlay(base string, w, h int) string {
-	popup, _ := s.layout(w, h)
+	popup, _, _ := s.layout(w, h)
 	return popup.Overlay(base, true)
 }
 
-func (s State) layout(w, h int) (dialog.Dialog, common.ListWindow) {
-	width := max(1, min(102, w-2))
-	window := common.ResolveListWindow(len(s.items), s.selected, 0, max(1, h-7))
+func (s State) layout(w, h int) (dialog.Dialog, common.ListWindow, int) {
+	panelWidth := dialog.PanelWidth(w, 102)
+	innerWidth := max(1, panelWidth-4)
+	viewportHeight := max(1, h-1)
 	t := theme.Current()
-	title := lipgloss.NewStyle().Bold(true).Foreground(theme.Resolve(t.Primary))
-	status := ""
+
+	status, statusColor := "", t.Muted
 	switch {
 	case s.busy:
-		status = i18n.T("providers.loading")
+		status, statusColor = i18n.T("providers.loading"), t.Info
 	case errors.Is(s.loadErr, service.ErrProvidersUnsupported):
-		status = i18n.T("providers.unsupported")
+		status, statusColor = i18n.T("providers.unsupported"), t.Warning
 	case errors.Is(s.loadErr, errProviderMissing):
-		status = i18n.T("providers.missing")
+		status, statusColor = i18n.T("providers.missing"), t.Warning
 	case s.loadErr != nil:
-		status = i18n.T("providers.unreadable")
+		status, statusColor = i18n.T("providers.unreadable"), t.Danger
 	case len(s.items) == 0:
-		status = i18n.T("providers.empty")
+		status, statusColor = i18n.T("providers.empty"), t.Warning
 	}
-	rows := []string{title.Render(i18n.T("providers." + string(s.kind))), status}
-	nameWidth := max(4, width/3)
+
+	divider := common.DimStyle().Render(strings.Repeat("─", innerWidth))
+	var rows []string
+	if status != "" {
+		rows = append(rows, lipgloss.NewStyle().Foreground(theme.Resolve(statusColor)).Render(status))
+		if len(s.items) > 0 {
+			rows = append(rows, divider)
+		}
+	}
+
+	footerRows := 0
+	if s.hasSelection() {
+		footerRows = 2
+	}
+	listCap := max(1, viewportHeight-2-len(rows)-footerRows)
+	window := common.ResolveListWindow(len(s.items), s.selected, 0, listCap)
+	listTop := 1 + len(rows)
+
+	selectedStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Primary)).Background(theme.Resolve(t.Selected)).Bold(true)
+	normalStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Foreground))
+	nameWidth := max(4, innerWidth/3)
 	for i := window.Start; i < window.End; i++ {
 		p := s.items[i]
-		prefix, style := "  ", lipgloss.NewStyle()
+		prefix := "  "
 		if i == s.selected {
 			prefix = "› "
-			style = style.Foreground(theme.Resolve(t.Primary))
 		}
 		name := common.PadString(ansi.Truncate(providerText(p.Name), nameWidth, "…"), nameWidth)
-		row := fmt.Sprintf("%s%s  %s · %d", prefix, name, providerText(p.Vehicle), p.Count)
-		if !p.UpdatedAt.IsZero() && width >= 60 {
-			row += " · " + p.UpdatedAt.Local().Format("2006-01-02 15:04")
+		line := fmt.Sprintf("%s%s  %s · %d", prefix, name, providerText(p.Vehicle), p.Count)
+		if !p.UpdatedAt.IsZero() && innerWidth >= 56 {
+			line += " · " + p.UpdatedAt.Local().Format("2006-01-02 15:04")
 		}
-		if result := s.results[p.Name]; result != "" {
-			row += " · " + i18n.T("providers."+result)
+		result := s.results[p.Name]
+		if i == s.selected {
+			if result != "" {
+				line += " · " + i18n.T("providers."+result)
+			}
+			line = common.PadString(ansi.Truncate(line, innerWidth, "…"), innerWidth)
+			rows = append(rows, selectedStyle.Render(line))
+			continue
 		}
-		rows = append(rows, style.Render(ansi.Truncate(row, width, "…")))
+		rendered := normalStyle.Render(line)
+		if result != "" {
+			rendered += " · " + renderProviderResult(result, t)
+		}
+		rows = append(rows, rendered)
 	}
 	if s.hasSelection() {
 		p := s.items[s.selected]
@@ -225,17 +254,25 @@ func (s State) layout(w, h int) (dialog.Dialog, common.ListWindow) {
 		if !p.UpdatedAt.IsZero() {
 			stamp = p.UpdatedAt.Local().Format("2006-01-02 15:04")
 		}
+		footer := common.MutedStyle().Render(stamp)
 		if result := s.results[p.Name]; result != "" {
-			stamp += " · " + i18n.T("providers."+result)
+			footer += common.MutedStyle().Render(" · ") + renderProviderResult(result, t)
 		}
-		rows = append(rows, stamp)
+		rows = append(rows, divider, footer)
 	}
 	for i, row := range rows {
-		rows[i] = ansi.Truncate(row, width, "…")
+		rows[i] = ansi.Truncate(row, innerWidth, "…")
 	}
-	popup := lipgloss.NewStyle().Width(width).Border(theme.Frame()).
-		BorderForeground(theme.Resolve(t.Primary)).Render(strings.Join(rows, "\n"))
-	return dialog.New(popup, w, max(1, h-1)).Clipped(), window
+	popup := dialog.Panel(i18n.T("providers."+string(s.kind)), strings.Join(rows, "\n"), panelWidth, w, viewportHeight)
+	return popup, window, listTop
+}
+
+func renderProviderResult(result string, t theme.Theme) string {
+	color := t.Success
+	if strings.HasSuffix(result, "_failed") {
+		color = t.Danger
+	}
+	return lipgloss.NewStyle().Foreground(theme.Resolve(color)).Bold(true).Render(i18n.T("providers." + result))
 }
 
 func providerText(s string) string { return strings.Join(strings.Fields(ansi.Strip(s)), " ") }

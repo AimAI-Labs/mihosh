@@ -76,36 +76,38 @@ func renderSubRow(p service.Profile, position int, active, updating, selected bo
 
 	const uidWidth, kindWidth, timeWidth = 8, 6, 14
 	available := width - lipgloss.Width(prefix)
-	status := subscriptionStatus(p, active)
-	if updating {
-		status = ""
+	badges := ""
+	if !updating {
+		badges = subscriptionStatusBadges(p, active)
 	}
-	statusWidth := 0
-	if status != "" {
-		statusWidth = min(lipgloss.Width(status)+1, max(1, available/2))
-	}
-	flex := available - uidWidth - kindWidth - timeWidth - 4 - statusWidth
+	flex := available - uidWidth - kindWidth - timeWidth - 4
 	var row string
 	if flex >= 16 {
 		nameWidth := max(8, flex/8)
+		if badgeW := common.DisplayWidth(badges); badgeW > 0 {
+			cleanName := strings.Join(strings.Fields(ansi.Strip(p.Name)), " ")
+			desired := min(common.DisplayWidth(cleanName), 22) + 1 + badgeW
+			maxNameSlot := max(8, flex-10)
+			nameWidth = min(maxNameSlot, max(nameWidth, desired))
+		}
+		nameCell := common.PadString(formatSubscriptionTitle(p.Name, palette.Bright, badges, nameWidth), nameWidth)
 		kindColor := palette.Primary
 		if p.Source.Kind == service.SourceLocal {
 			kindColor = palette.Secondary
 		}
 		row = strings.Join([]string{
-			cell(p.Name, nameWidth, palette.Bright),
+			nameCell,
 			cell(p.UID, uidWidth, palette.Muted),
 			cell(p.Source.Kind.String(), kindWidth, kindColor),
 			cell(p.Source.Display(), flex-nameWidth, palette.Secondary),
 			cell(updated, timeWidth, updateColor),
 		}, " ")
-	} else if available-statusWidth >= timeWidth+9 {
-		row = cell(p.Name, available-statusWidth-timeWidth-1, palette.Bright) + " " + cell(updated, timeWidth, updateColor)
+	} else if available >= timeWidth+9 {
+		nameSlotW := available - timeWidth - 1
+		row = common.PadString(formatSubscriptionTitle(p.Name, palette.Bright, badges, nameSlotW), nameSlotW) +
+			" " + cell(updated, timeWidth, updateColor)
 	} else {
-		row = cell(p.Name, max(1, available-statusWidth), palette.Bright)
-	}
-	if statusWidth > 1 {
-		row += " " + cell(status, statusWidth-1, palette.Secondary)
+		row = formatSubscriptionTitle(p.Name, palette.Bright, badges, max(1, available))
 	}
 	row = prefix + row
 	if selected {

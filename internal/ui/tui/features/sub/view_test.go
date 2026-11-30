@@ -165,12 +165,86 @@ func TestSubscriptionCardKeepsDownloadAndApplyStatesDistinct(t *testing.T) {
 		Update:    profile.UpdateState{AttemptAt: 1700000500000000000, Fetch: profile.FetchPending, Apply: profile.ApplyFailed},
 	}
 	card := ansi.Strip(renderSubCard(p, true, false, true, 72, subCardHeight))
-	assert.Contains(t, card, i18n.T("sub.update.pending"))
-	assert.Contains(t, card, i18n.T("sub.apply.failed"))
+	titleLine := strings.Split(card, "\n")[1]
+	assert.Contains(t, titleLine, "Work")
+	assert.Contains(t, titleLine, i18n.T("sub.update.pending"))
+	assert.Contains(t, titleLine, i18n.T("sub.apply.failed"))
+	assert.Less(t, strings.Index(titleLine, "Work"), strings.Index(titleLine, i18n.T("sub.update.pending")))
 	assert.Contains(t, card, relativeTime(p.UpdatedAt))
+
 	row := ansi.Strip(renderSubRow(p, 1, true, false, true, 100))
 	assert.Contains(t, row, i18n.T("sub.update.pending"))
 	assert.Contains(t, row, i18n.T("sub.apply.failed"))
+	assert.Less(t, strings.Index(row, "Work"), strings.Index(row, i18n.T("sub.update.pending")))
+}
+
+func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
+	i18n.Init()
+	colorProfile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() {
+		lipgloss.SetColorProfile(colorProfile)
+		i18n.SetLanguageOverride("")
+	})
+
+	cases := []struct {
+		name   string
+		active bool
+		update profile.UpdateState
+		key    string
+	}{
+		{"waiting", false, profile.UpdateState{Fetch: profile.FetchReady, Apply: profile.ApplyWaiting}, "sub.apply.waiting"},
+		{"applied", true, profile.UpdateState{Fetch: profile.FetchReady, Apply: profile.ApplyApplied}, "sub.apply.applied"},
+		{"apply_failed", true, profile.UpdateState{Fetch: profile.FetchReady, Apply: profile.ApplyFailed}, "sub.apply.failed"},
+		{"pending", false, profile.UpdateState{Fetch: profile.FetchPending}, "sub.update.pending"},
+		{"download_failed", false, profile.UpdateState{Fetch: profile.FetchDownloadFailed}, "sub.update.download_failed"},
+	}
+
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
+		for _, tc := range cases {
+			t.Run(lang+"/"+tc.name, func(t *testing.T) {
+				p := profile.Profile{
+					UID:    "u1",
+					Name:   "Sub-" + tc.name,
+					Source: profile.SubSource{Kind: profile.SourceRemote, URL: "https://example.com/sub"},
+					Update: tc.update,
+				}
+				label := i18n.T(tc.key)
+
+				rawCard := renderSubCard(p, tc.active, false, false, 64, subCardHeight)
+				require.Contains(t, rawCard, "38;2;")
+				require.NotContains(t, rawCard, "48;2;")
+				cardLines := strings.Split(ansi.Strip(rawCard), "\n")
+				require.Greater(t, len(cardLines), 2)
+				assert.Contains(t, cardLines[1], p.Name)
+				assert.Contains(t, cardLines[1], "["+label+"]")
+				assert.Less(t, strings.Index(cardLines[1], p.Name), strings.Index(cardLines[1], "["+label+"]"))
+				assert.Contains(t, cardLines[1], "↻")
+
+				row := ansi.Strip(renderSubRow(p, 1, tc.active, false, false, 110))
+				nameIdx := strings.Index(row, p.Name)
+				badgeIdx := strings.Index(row, "["+label+"]")
+				uidIdx := strings.Index(row, p.UID)
+				require.NotEqual(t, -1, nameIdx)
+				require.NotEqual(t, -1, badgeIdx)
+				require.NotEqual(t, -1, uidIdx)
+				assert.Less(t, nameIdx, badgeIdx)
+				assert.Less(t, badgeIdx, uidIdx)
+			})
+		}
+	}
+
+	i18n.SetLanguageOverride("zh-CN")
+	longProfile := profile.Profile{
+		UID:    "u2",
+		Name:   "这是一个非常非常长的订阅名称用于验证截断时徽章仍然紧随名称显示",
+		Source: profile.SubSource{Kind: profile.SourceRemote, URL: "https://example.com/sub"},
+		Update: profile.UpdateState{Fetch: profile.FetchDownloadFailed},
+	}
+	heading := strings.Split(ansi.Strip(renderSubCard(longProfile, false, false, false, 48, subCardHeight)), "\n")[1]
+	assert.Contains(t, heading, "["+i18n.T("sub.update.download_failed")+"]")
+	assert.Contains(t, heading, "↻")
 }
 
 func TestSubscriptionActiveBorderSurvivesSelection(t *testing.T) {

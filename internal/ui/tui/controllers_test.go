@@ -17,6 +17,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/nodes"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
@@ -542,4 +543,61 @@ func TestControllersModalKeyboardAddAndDelete(t *testing.T) {
 	entries, err := service.ListSavedControllers()
 	require.NoError(t, err)
 	require.Empty(t, entries)
+}
+
+func TestControllersModalGlobalDialogTitleAndMouseClicks(t *testing.T) {
+	i18n.Init()
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+
+	coreB := newMockControllerCore(t, "edge", "v1.19.5", "rule", "EdgeNode", 20, "edge-sec")
+	_, err := service.SaveControllerEntry("", service.SavedController{Name: "Edge", Address: coreB.server.URL, Secret: "edge-sec"})
+	require.NoError(t, err)
+
+	m := newTestModel(nil, "", 1000)
+	t.Cleanup(m.Close)
+	m.width, m.height = 90, 28
+
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}, Alt: true})
+	m = runBatchAndNestedCmds(t, next.(Model), cmd, 4)
+	view := ansi.Strip(m.View())
+	require.Contains(t, view, theme.Frame().TopLeft+"─ "+i18n.T("controllers.title")+" ")
+
+	findCoords := func(rendered, needle string) (x, y int) {
+		for rowIdx, line := range strings.Split(rendered, "\n") {
+			if at := strings.Index(line, needle); at >= 0 {
+				return lipgloss.Width(line[:at]) + 1, rowIdx
+			}
+		}
+		t.Fatalf("missing %q in:\n%s", needle, rendered)
+		return 0, 0
+	}
+
+	// Click "Edge" entry in modal to switch directly to it.
+	x, y := findCoords(view, "Edge")
+	next, cmd = m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = runBatchAndNestedCmds(t, next.(Model), cmd, 8)
+	require.False(t, m.controllers.Open)
+	require.Equal(t, "Edge", m.controllers.Current.Name)
+
+	// Reopen modal, open editor, click Address field row, and type into it.
+	next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}, Alt: true})
+	m = runBatchAndNestedCmds(t, next.(Model), cmd, 4)
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	m = next.(Model)
+	require.True(t, m.controllers.Editing())
+
+	editView := ansi.Strip(m.View())
+	addrX, addrY := findCoords(editView, i18n.T("controllers.address"))
+	next, _ = m.Update(tea.MouseMsg{X: addrX, Y: addrY, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = next.(Model)
+	for _, r := range "http://10.0.0.2:9090" {
+		next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		m = next.(Model)
+	}
+	require.Contains(t, ansi.Strip(m.View()), "http://10.0.0.2:9090")
+
+	// Clicking outside the modal closes it.
+	next, _ = m.Update(tea.MouseMsg{X: 0, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = next.(Model)
+	require.False(t, m.controllers.Open)
 }

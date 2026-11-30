@@ -243,59 +243,101 @@ func (s State) pick() (State, tea.Cmd) {
 	return s, func() tea.Msg { return messages.ControllerPickedMsg{ID: id, Entry: entry} }
 }
 
+type controllersLayout struct {
+	popup     dialog.Dialog
+	window    common.ListWindow
+	listTop   int
+	footerRow int
+}
+
 func (s State) Click(x, y, width, height int) (State, tea.Cmd) {
 	if s.busy {
 		return s, nil
 	}
-	popup, window := s.layout(width, height)
-	left, top, right, bottom := popup.Bounds()
+	lay := s.layout(width, height)
+	left, top, right, bottom := lay.popup.Bounds()
 	if x < left || x >= right || y < top || y >= bottom {
 		s.Open, s.busy, s.editor = false, false, nil
 		s.request++
 		return s, nil
 	}
-	row := y - top - 3
+	relY := y - top
+	row := relY - lay.listTop
 	if s.editor != nil {
 		if row >= 0 && row < len(s.editor.fields) {
 			return s.focusField(row)
 		}
-		if row == len(s.editor.fields) {
+		if relY == lay.footerRow {
 			return s.save()
 		}
-	} else if row >= 0 && window.Start+row < window.End {
-		s.selected = window.Start + row
+	} else if row >= 0 && lay.window.Start+row < lay.window.End {
+		s.selected = lay.window.Start + row
 		return s.pick()
-	} else if row == window.End-window.Start {
+	} else if relY == lay.footerRow {
 		return s.edit(service.SavedController{})
 	}
 	return s, nil
 }
 
 func (s State) Overlay(base string, width, height int) string {
-	popup, _ := s.layout(width, height)
-	return popup.Overlay(base, true)
+	return s.layout(width, height).popup.Overlay(base, true)
 }
 
-func (s State) layout(width, height int) (dialog.Dialog, common.ListWindow) {
-	inner := max(1, min(74, width-2))
-	window := common.ResolveListWindow(len(s.entries)+1, s.selected, 0, max(1, height-6))
+func (s State) layout(width, height int) controllersLayout {
+	panelWidth := dialog.PanelWidth(width, 78)
+	inner := max(1, panelWidth-4)
 	t := theme.Current()
-	focus := lipgloss.NewStyle().Foreground(theme.Resolve(t.Primary)).Bold(true)
+	selectedStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Primary)).Background(theme.Resolve(t.Selected)).Bold(true)
 	muted := lipgloss.NewStyle().Foreground(theme.Resolve(t.Muted))
-	rows := []string{focus.Render(i18n.T("controllers.title")), label(s.message)}
+	activeCheck := lipgloss.NewStyle().Foreground(theme.Resolve(t.Success)).Bold(true).Render("✓ ")
+	divider := common.DimStyle().Render(strings.Repeat("─", inner))
+	addDivider := height >= 9
+
+	var rows []string
+	if msg := label(s.message); msg != "" {
+		msgStyle := muted
+		if s.busy {
+			msgStyle = lipgloss.NewStyle().Foreground(theme.Resolve(t.Info))
+		}
+		rows = append(rows, msgStyle.Render(msg))
+		if addDivider {
+			rows = append(rows, divider)
+		}
+	}
+	listTop := 1 + len(rows)
+
+	var window common.ListWindow
+	var footerRow int
 	if s.editor != nil {
-		for i, key := range []string{"name", "address", "secret"} {
+		keys := []string{"name", "address", "secret"}
+		labelW := 0
+		for _, key := range keys {
+			labelW = max(labelW, common.DisplayWidth(i18n.T("controllers."+key)))
+		}
+		labelW = min(labelW, max(4, inner/3))
+		for i, key := range keys {
 			field := s.editor.fields[i]
 			name := i18n.T("controllers." + key)
-			field.Width = max(1, inner-lipgloss.Width(name)-5)
+			field.Width = max(1, inner-labelW-5)
 			marker := "  "
 			if i == s.editor.focus {
 				marker = "› "
 			}
-			rows = append(rows, marker+name+"  "+field.View())
+			padded := common.PadString(ansi.Truncate(name, labelW, "…"), labelW)
+			rows = append(rows, marker+padded+"  "+field.View())
 		}
+		if addDivider {
+			rows = append(rows, divider)
+		}
+		footerRow = 1 + len(rows)
 		rows = append(rows, muted.Render(i18n.T("controllers.save")))
 	} else {
+		footerRows := 1
+		if addDivider {
+			footerRows++
+		}
+		listCap := max(1, height-2-len(rows)-footerRows)
+		window = common.ResolveListWindow(len(s.entries)+1, s.selected, 0, listCap)
 		for i := window.Start; i < window.End; i++ {
 			entry := service.SavedController{}
 			if i > 0 {
@@ -305,24 +347,30 @@ func (s State) layout(width, height int) (dialog.Dialog, common.ListWindow) {
 			if entry.Name != "" {
 				name = label(entry.Name) + " · " + label(entry.Address)
 			}
-			if entry == s.Current {
-				name = "✓ " + name
-			}
+			isCurrent := entry == s.Current
 			if i == s.selected {
-				name = focus.Render("› " + name)
+				if isCurrent {
+					name = "✓ " + name
+				}
+				line := common.PadString(ansi.Truncate("› "+name, inner, "…"), inner)
+				rows = append(rows, selectedStyle.Render(line))
+			} else if isCurrent {
+				rows = append(rows, "  "+activeCheck+name)
 			} else {
-				name = "  " + name
+				rows = append(rows, "  "+name)
 			}
-			rows = append(rows, name)
 		}
+		if addDivider {
+			rows = append(rows, divider)
+		}
+		footerRow = 1 + len(rows)
 		rows = append(rows, muted.Render(i18n.T("controllers.hints")))
 	}
 	for i := range rows {
 		rows[i] = ansi.Truncate(rows[i], inner, "…")
 	}
-	popup := lipgloss.NewStyle().Width(inner).Border(theme.Frame()).BorderForeground(theme.Resolve(t.Primary)).
-		Render(strings.Join(rows, "\n"))
-	return dialog.New(popup, width, height).Clipped(), window
+	popup := dialog.Panel(i18n.T("controllers.title"), strings.Join(rows, "\n"), panelWidth, width, height)
+	return controllersLayout{popup: popup, window: window, listTop: listTop, footerRow: footerRow}
 }
 
 func label(text string) string { return strings.Join(strings.Fields(ansi.Strip(text)), " ") }

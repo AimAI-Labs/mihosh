@@ -42,10 +42,12 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 	if active {
 		border = palette.Success
 	}
-	title := strings.Join(strings.Fields(ansi.Strip(p.Name)), " ")
-	title = lipgloss.NewStyle().Foreground(theme.Resolve(titleColor)).Bold(true).Render(title)
+	badges := ""
+	if !updating {
+		badges = subscriptionStatusBadges(p, active)
+	}
 	if height < 3 {
-		line := lipgloss.NewStyle().Width(width).Render(ansi.Truncate(title, width, "…"))
+		line := lipgloss.NewStyle().Width(width).Render(formatSubscriptionTitle(p.Name, titleColor, badges, width))
 		return lipgloss.PlaceVertical(height, lipgloss.Top, line)
 	}
 
@@ -69,6 +71,12 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 		updated = i18n.Tf("sub.card.updated", relativeTime(p.UpdatedAt))
 		updated += " · " + time.Unix(p.UpdatedAt, 0).Local().Format("2006-01-02 15:04")
 	}
+	if !updating && p.Update.AttemptAt > 0 {
+		attemptSec := p.Update.AttemptAt / int64(time.Second)
+		if p.UpdatedAt == 0 || attemptSec != p.UpdatedAt || p.Update.Fetch != service.ProfileFetchReady || p.Update.Apply == service.ProfileApplyFailed {
+			updated += " · " + time.Unix(0, p.Update.AttemptAt).Local().Format("01-02 15:04")
+		}
+	}
 	if p.Source.Kind == service.SourceRemote && p.Source.UpdateInterval > 0 {
 		updated += " · ↻ " + service.FormatUpdateInterval(p.Source.UpdateInterval)
 	}
@@ -77,6 +85,11 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 	}
 
 	inner := max(1, width-4)
+	headingMax := inner
+	if action != "" {
+		headingMax = max(0, inner-lipgloss.Width(action)-1)
+	}
+	title := formatSubscriptionTitle(p.Name, titleColor, badges, headingMax)
 	traffic, expiry, transfer, progress := "", "", "", ""
 	if u := p.Usage; p.Source.Kind == service.SourceRemote && u != nil {
 		var details []string
@@ -108,27 +121,59 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 		}
 	}
 	lines := []string{common.CardHeading(inner, title, action)}
-	if status := subscriptionStatus(p, active); status != "" {
-		lines = append(lines, status)
-	}
 	lines = append(lines, kind, updated, traffic, expiry, transfer, progress, "")
 	return common.RenderCardWithBorder(width, frame, border, lines[:height-2])
 }
 
-func subscriptionStatus(p service.Profile, active bool) string {
-	var status []string
+func formatSubscriptionTitle(name string, titleColor lipgloss.Color, badges string, maxWidth int) string {
+	cleanName := strings.Join(strings.Fields(ansi.Strip(name)), " ")
+	titleStyle := lipgloss.NewStyle().Foreground(theme.Resolve(titleColor)).Bold(true)
+	if badges == "" || maxWidth <= 0 {
+		return titleStyle.Render(ansi.Truncate(cleanName, max(0, maxWidth), "…"))
+	}
+	badgeW := common.DisplayWidth(badges)
+	nameW := common.DisplayWidth(cleanName)
+	if nameW+1+badgeW <= maxWidth {
+		return titleStyle.Render(cleanName) + " " + badges
+	}
+	if availName := maxWidth - badgeW - 1; availName >= 4 {
+		return titleStyle.Render(ansi.Truncate(cleanName, availName, "…")) + " " + badges
+	}
+	minNameW := min(nameW, max(4, maxWidth/3))
+	availBadgeW := max(0, maxWidth-minNameW-1)
+	if availBadgeW == 0 {
+		return titleStyle.Render(ansi.Truncate(cleanName, maxWidth, "…"))
+	}
+	return titleStyle.Render(ansi.Truncate(cleanName, minNameW, "…")) + " " + ansi.Truncate(badges, availBadgeW, "…")
+}
+
+func subscriptionStatusBadges(p service.Profile, active bool) string {
+	palette := theme.Current()
+	renderBadge := func(label string, color lipgloss.Color) string {
+		// Foreground-only styling preserves the terminal default card background (no 48;2; fills).
+		return lipgloss.NewStyle().Foreground(theme.Resolve(color)).Bold(true).Render("[" + label + "]")
+	}
+	var badges []string
 	if p.Update.Fetch != "" && p.Update.Fetch != service.ProfileFetchReady {
-		status = append(status, i18n.T("sub.update."+p.Update.Fetch))
+		color := palette.Danger
+		if p.Update.Fetch == service.ProfileFetchPending {
+			color = palette.Warning
+		}
+		badges = append(badges, renderBadge(i18n.T("sub.update."+p.Update.Fetch), color))
 	}
 	apply := p.Update.Apply
 	if !active && apply == service.ProfileApplyApplied {
-		apply = "waiting"
+		apply = service.ProfileApplyWaiting
 	}
-	if apply != "" && (apply != "waiting" || p.Update.Fetch != service.ProfileFetchPending) {
-		status = append(status, i18n.T("sub.apply."+apply))
+	if apply != "" && (apply != service.ProfileApplyWaiting || p.Update.Fetch != service.ProfileFetchPending) {
+		color := palette.Danger
+		switch apply {
+		case service.ProfileApplyApplied:
+			color = palette.Success
+		case service.ProfileApplyWaiting:
+			color = palette.Info
+		}
+		badges = append(badges, renderBadge(i18n.T("sub.apply."+apply), color))
 	}
-	if p.Update.AttemptAt > 0 {
-		status = append(status, time.Unix(0, p.Update.AttemptAt).Local().Format("01-02 15:04"))
-	}
-	return strings.Join(status, " · ")
+	return strings.Join(badges, " ")
 }

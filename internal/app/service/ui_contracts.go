@@ -45,13 +45,17 @@ type (
 )
 
 const (
-	SnapshotRaw         = profile.SnapshotRaw
-	SnapshotMerge       = profile.SnapshotMerge
-	SourceLocal         = profile.SourceLocal
-	SourceRemote        = profile.SourceRemote
-	ProfileFetchPending = profile.FetchPending
-	ProfileFetchReady   = profile.FetchReady
-	ProfileApplyApplied = profile.ApplyApplied
+	SnapshotRaw                  = profile.SnapshotRaw
+	SnapshotMerge                = profile.SnapshotMerge
+	SourceLocal                  = profile.SourceLocal
+	SourceRemote                 = profile.SourceRemote
+	ProfileFetchPending          = profile.FetchPending
+	ProfileFetchReady            = profile.FetchReady
+	ProfileFetchDownloadFailed   = profile.FetchDownloadFailed
+	ProfileFetchValidationFailed = profile.FetchValidationFailed
+	ProfileApplyWaiting          = profile.ApplyWaiting
+	ProfileApplyApplied          = profile.ApplyApplied
+	ProfileApplyFailed           = profile.ApplyFailed
 
 	DiffIgnoreIndent           = profile.DiffIgnoreIndent
 	DiffIgnoreWhitespace       = profile.DiffIgnoreWhitespace

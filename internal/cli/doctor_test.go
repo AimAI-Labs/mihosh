@@ -11,6 +11,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -151,4 +152,29 @@ func TestEnglishCLIOutputHasNoUntranslatedChinese(t *testing.T) {
 		assert.NotContains(t, item.text, "cli.", item.name)
 		assert.False(t, strings.ContainsFunc(item.text, func(r rune) bool { return unicode.Is(unicode.Han, r) }), "%s contains untranslated text: %q", item.name, item.text)
 	}
+}
+
+func TestRenderDoctorTableAlignsCJKMessagesAndHints(t *testing.T) {
+	report := service.DoctorReport{
+		Checks: []service.DoctorCheck{
+			{Name: "mihosh_config", Status: service.DoctorStatusOK, Target: "/tmp/a", Message: "配置文件已找到", Hint: "无需操作"},
+			{Name: "proxy", Status: service.DoctorStatusWarn, Message: "代理端口未设置"},
+			{Name: "mihomo_api", Status: service.DoctorStatusFail, Target: "http://127.0.0.1:9090", Message: "API fail", Hint: "Check secret"},
+		},
+	}
+	var out bytes.Buffer
+	require.NoError(t, renderDoctorReport(&out, report, outputFormatTable))
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	require.Len(t, lines, 4)
+
+	colOffset := func(line, token string) int {
+		idx := strings.Index(line, token)
+		require.NotEqual(t, -1, idx, "missing %q in %q", token, line)
+		return ansi.StringWidth(line[:idx])
+	}
+	assert.Equal(t, colOffset(lines[0], "HINT"), colOffset(lines[1], "无需操作"))
+	assert.Equal(t, colOffset(lines[0], "HINT"), colOffset(lines[3], "Check secret"))
+	assert.Equal(t, colOffset(lines[0], "MESSAGE"), colOffset(lines[1], "配置文件已找到"))
+	assert.Equal(t, colOffset(lines[0], "MESSAGE"), colOffset(lines[2], "代理端口未设置"))
+	assert.Equal(t, colOffset(lines[0], "MESSAGE"), colOffset(lines[3], "API fail"))
 }

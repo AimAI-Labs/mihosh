@@ -96,6 +96,27 @@ func TestClippedDialogFitsSmallViewport(t *testing.T) {
 	}
 }
 
+func TestPanelEmbedsTitleAndClipsToNarrowViewport(t *testing.T) {
+	d := dialog.Panel("诊断面板", "row1\nrow2", dialog.PanelWidth(80, 70), 80, 20)
+	plain := ansi.Strip(d.View())
+	if !strings.Contains(plain, "╭─ 诊断面板 ") || !strings.Contains(plain, "─╮") {
+		t.Fatalf("expected top border embedded title, got:\n%s", plain)
+	}
+
+	narrow := dialog.Panel("Very Long Panel Title That Clips", "line1\nline2\nline3\nline4", dialog.PanelWidth(18, 60), 18, 6)
+	for _, view := range []string{narrow.View(), narrow.Overlay(strings.Repeat("base\n", 6), true)} {
+		lines := strings.Split(view, "\n")
+		if len(lines) > 6 {
+			t.Fatalf("expected clipped height <= 6, got %d", len(lines))
+		}
+		for _, line := range lines {
+			if lipgloss.Width(line) > 18 {
+				t.Fatalf("expected clipped width <= 18, got %d (%q)", lipgloss.Width(line), line)
+			}
+		}
+	}
+}
+
 func TestInvalidViewport(t *testing.T) {
 	for _, size := range [][2]int{{0, 10}, {10, 0}, {-1, 5}, {5, -1}} {
 		d := dialog.New("content", size[0], size[1])
