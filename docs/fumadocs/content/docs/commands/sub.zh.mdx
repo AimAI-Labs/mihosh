@@ -1,0 +1,19 @@
+---
+title: "sub"
+description: 在 SSH 和脚本中管理订阅
+---
+
+## 添加、更新和应用
+
+```bash
+printf '%s\n' "$SUBSCRIPTION_URL" | mihosh sub add Work --stdin
+mihosh sub update Work --output json
+mihosh sub activate Work --output json
+mihosh sub list --output table
+```
+
+本地配置可用 `mihosh sub add Work /path/to/profile.yaml` 添加。需要指定订阅时可使用名称或 UID。旧配置包含同名订阅时，请指定 UID。
+
+`mihosh sub update --all` 更新所有远程订阅，任何一项失败都会返回非零退出码。JSON 输出包含各订阅的 UID 和更新阶段。`pending` 表示待验证，可显式应用。列表中的上次成功时间和最近尝试时间均使用 Unix 秒。托管内核停止时，`activate` 返回的 `waiting` 表示配置已保存，等待内核启动。
+
+可以通过 `--stdin` 传入远程订阅 URL，避免将其写进命令参数。命令结果使用名称和 UID 标识订阅。

@@ -1,0 +1,19 @@
+---
+title: "sub"
+description: Manage subscriptions in scripts or over SSH
+---
+
+## Add, update and apply
+
+```bash
+printf '%s\n' "$SUBSCRIPTION_URL" | mihosh sub add Work --stdin
+mihosh sub update Work --output json
+mihosh sub activate Work --output json
+mihosh sub list --output table
+```
+
+For a local profile, use `mihosh sub add Work /path/to/profile.yaml`. Commands that take a subscription accept its name or UID. Use the UID when older profiles share a name.
+
+`mihosh sub update --all` refreshes remote subscriptions and returns a nonzero exit code if any update fails. JSON output includes each UID and stage. A `pending` update awaits validation and can be applied explicitly. The list includes the active selection and the last successful download and attempt times as Unix seconds. An activation stage of `waiting` means the configuration was saved for a stopped managed core.
+
+Use `--stdin` to keep a subscription URL out of command arguments. Command output uses subscription names and UIDs.

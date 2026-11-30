@@ -9,6 +9,7 @@
     "mode",
     "status",
     "dns",
+    "sub",
     "core",
     "config",
     "sync",

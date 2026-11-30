@@ -82,6 +82,7 @@ func init() {
 	rootCmd.AddCommand(newActivateCommand(), newProxyCommand())
 	rootCmd.AddCommand(newDNSCommand())
 	rootCmd.AddCommand(newSyncCommand())
+	rootCmd.AddCommand(newSubscriptionCommand())
 	rootCmd.AddCommand(newUninstallCommand())
 }
 
@@ -120,6 +121,17 @@ func loadClient(cfg *config.Config) *api.Client {
 }
 
 func localizeCommands() {
+	if sub, _, err := rootCmd.Find([]string{"sub"}); err == nil {
+		sub.Short = i18n.T("cli.sub.short")
+		for _, action := range sub.Commands() {
+			action.Short = i18n.T("cli.sub." + action.Name())
+			for _, flag := range []string{"stdin", "all"} {
+				if option := action.Flags().Lookup(flag); option != nil {
+					option.Usage = i18n.T("cli.sub.flag_" + flag)
+				}
+			}
+		}
+	}
 	if activate, _, err := rootCmd.Find([]string{"activate"}); err == nil {
 		activate.Short = i18n.T("cli.activate.short")
 	}

@@ -1,0 +1,268 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/spf13/cobra"
+)
+
+type subscriptionOutput struct {
+	UID          string `json:"uid"`
+	Name         string `json:"name"`
+	SourceKind   string `json:"source_kind"`
+	Active       bool   `json:"active"`
+	LastSuccess  int64  `json:"last_success,omitempty"`
+	LastAttempt  int64  `json:"last_attempt,omitempty"`
+	UpdateStatus string `json:"update_status,omitempty"`
+	ApplyStatus  string `json:"apply_status,omitempty"`
+}
+
+func newSubscriptionCommand() *cobra.Command {
+	var output string
+	sub := &cobra.Command{Use: "sub"}
+	sub.PersistentFlags().StringVarP(&output, "output", "o", string(outputFormatPlain), "plain|table|json")
+	sub.AddCommand(&cobra.Command{
+		Use:  "list",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := parseOutputFormat(output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			profiles, active, err := service.NewProfileService(nil).ListProfiles()
+			if err != nil {
+				return wrapConfigError(errors.New(i18n.T("cli.sub.err_load")))
+			}
+			records := make([]subscriptionOutput, 0, len(profiles))
+			rows := make([][]string, 0, len(profiles))
+			for _, p := range profiles {
+				apply := p.Update.Apply
+				if active != p.UID && apply == service.ProfileApplyApplied {
+					apply = "waiting"
+				}
+				record := subscriptionOutput{
+					UID: p.UID, Name: subscriptionLabel(p.Name), SourceKind: p.Source.Kind.String(),
+					Active: active == p.UID, LastSuccess: p.UpdatedAt, LastAttempt: p.Update.AttemptAt / 1_000_000_000,
+					UpdateStatus: p.Update.Fetch, ApplyStatus: apply,
+				}
+				records = append(records, record)
+				rows = append(rows, []string{record.UID, record.Name, record.SourceKind, strconv.FormatBool(record.Active),
+					formatSubscriptionTime(record.LastSuccess), formatSubscriptionTime(record.LastAttempt), record.UpdateStatus, record.ApplyStatus})
+			}
+			return writeSubscriptionOutput(cmd.OutOrStdout(), format, records,
+				[]string{"UID", "NAME", "SOURCE", "ACTIVE", "LAST_SUCCESS", "LAST_ATTEMPT", "UPDATE", "APPLY"}, rows)
+		},
+	})
+
+	var stdin bool
+	add := &cobra.Command{
+		Use:  "add <name> [source]",
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			if (stdin && len(args) != 1) || (!stdin && len(args) != 2) {
+				return wrapParameterError(errors.New(i18n.T("cli.sub.err_source_args")))
+			}
+			source, err := subscriptionSource(cmd.InOrStdin(), args[1:], stdin)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			name := strings.TrimSpace(args[0])
+			if name == "" {
+				return wrapParameterError(errors.New(i18n.T("cli.sub.err_name")))
+			}
+			p, err := service.NewProfileService(nil).AddProfile(name, source)
+			if errors.Is(err, service.ErrDuplicateProfileName) {
+				return wrapConfigError(errors.New(i18n.T("sub.err.duplicate_name")))
+			}
+			if err != nil {
+				return wrapConfigError(errors.New(i18n.T("cli.sub.err_add")))
+			}
+			return writeFieldResult(cmd.OutOrStdout(), format, p.UID+"\t"+subscriptionLabel(p.Name),
+				outputField{"uid", p.UID}, outputField{"name", subscriptionLabel(p.Name)}, outputField{"stage", "added"})
+		},
+	}
+	add.Flags().BoolVar(&stdin, "stdin", false, "")
+	sub.AddCommand(add)
+
+	var all bool
+	update := &cobra.Command{
+		Use:  "update [name-or-id]",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			if (all && len(args) != 0) || (!all && len(args) != 1) {
+				return wrapParameterError(errors.New(i18n.T("cli.sub.err_update_args")))
+			}
+			svc := service.NewProfileService(nil)
+			var batch service.BatchUpdateResult
+			if all {
+				batch, err = svc.UpdateAllRemoteProfiles(cmd.Context())
+				if err != nil {
+					return wrapConfigError(errors.New(i18n.T("cli.sub.err_load")))
+				}
+			} else {
+				uid, err := lookupSubscription(svc, args[0])
+				if err != nil {
+					return err
+				}
+				batch = svc.BatchUpdateRemoteProfiles(cmd.Context(), []string{uid})
+			}
+			rows := make([][]string, 0, len(batch.Items))
+			for _, item := range batch.Items {
+				rows = append(rows, []string{item.UID, subscriptionLabel(item.Name), item.Stage})
+			}
+			for i := range batch.Items {
+				batch.Items[i].Name = subscriptionLabel(batch.Items[i].Name)
+			}
+			if err := writeSubscriptionOutput(cmd.OutOrStdout(), format, batch,
+				[]string{"UID", "NAME", "STAGE"}, rows); err != nil {
+				return err
+			}
+			if batch.Failed > 0 {
+				return wrapNetworkError(errors.New(i18n.Tf("cli.sub.err_update", batch.Failed)))
+			}
+			return nil
+		},
+	}
+	update.Flags().BoolVar(&all, "all", false, "")
+	sub.AddCommand(update)
+
+	sub.AddCommand(&cobra.Command{
+		Use:  "activate <name-or-id>",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			cfg, err := loadConfigOrDefault()
+			if err != nil {
+				return wrapConfigError(errors.New(i18n.T("cli.sub.err_load")))
+			}
+			svc := service.NewProfileService(loadClient(cfg))
+			uid, err := lookupSubscription(svc, args[0])
+			if err != nil {
+				return err
+			}
+			result, applyErr := svc.Activate(uid)
+			stage := "waiting"
+			if applyErr != nil {
+				stage = "failed"
+			} else if result.CoreApplied {
+				stage = "applied"
+			}
+			if err := writeFieldResult(cmd.OutOrStdout(), format, uid+"\t"+stage,
+				outputField{"uid", uid}, outputField{"stage", stage}); err != nil {
+				return err
+			}
+			if applyErr != nil {
+				return wrapGeneralError(errors.New(i18n.T("cli.sub.err_activate")))
+			}
+			return nil
+		},
+	})
+	return sub
+}
+
+func lookupSubscription(svc *service.ProfileService, selector string) (string, error) {
+	profiles, _, err := svc.ListProfiles()
+	if err != nil {
+		return "", wrapConfigError(errors.New(i18n.T("cli.sub.err_load")))
+	}
+	selector = strings.TrimSpace(selector)
+	var namedUID string
+	var nameMatches int
+	for _, p := range profiles {
+		if p.UID == selector {
+			return p.UID, nil
+		}
+		if strings.EqualFold(strings.TrimSpace(p.Name), selector) {
+			namedUID = p.UID
+			nameMatches++
+		}
+	}
+	if nameMatches > 1 {
+		return "", wrapParameterError(errors.New(i18n.T("cli.sub.err_ambiguous")))
+	}
+	if namedUID == "" {
+		return "", wrapParameterError(errors.New(i18n.T("cli.sub.err_not_found")))
+	}
+	return namedUID, nil
+}
+
+func subscriptionSource(input io.Reader, args []string, stdin bool) (service.SubSource, error) {
+	const sourceLimit = 16 << 10
+	var text string
+	if stdin {
+		data, err := io.ReadAll(io.LimitReader(input, sourceLimit+1))
+		if err != nil || len(data) > sourceLimit {
+			return service.SubSource{}, errors.New(i18n.T("cli.sub.err_stdin"))
+		}
+		text = string(data)
+	} else {
+		text = args[0]
+	}
+	text = strings.TrimSpace(text)
+	kind := service.ParseSourceKind(text)
+	if text == "" || strings.ContainsAny(text, "\r\n\x00") || (stdin && kind != service.SourceRemote) ||
+		(kind == service.SourceLocal && strings.Contains(text, "://")) {
+		return service.SubSource{}, errors.New(i18n.T("cli.sub.err_source"))
+	}
+	if kind == service.SourceLocal {
+		return service.SubSource{Kind: kind, Path: text}, nil
+	}
+	parsed, err := url.ParseRequestURI(text)
+	if err != nil || parsed.Hostname() == "" {
+		return service.SubSource{}, errors.New(i18n.T("cli.sub.err_source"))
+	}
+	return service.SubSource{Kind: kind, URL: text}, nil
+}
+
+func subscriptionLabel(text string) string {
+	return strings.Join(strings.Fields(ansi.Strip(text)), " ")
+}
+
+func formatSubscriptionTime(value int64) string {
+	if value <= 0 {
+		return "-"
+	}
+	return strconv.FormatInt(value, 10)
+}
+
+func writeSubscriptionOutput(w io.Writer, format outputFormat, data any, columns []string, rows [][]string) error {
+	if format == outputFormatJSON {
+		return writeJSON(w, data)
+	}
+	var flush func() error
+	if format == outputFormatTable {
+		tw := newTabWriter(w)
+		w, flush = tw, tw.Flush
+		if _, err := fmt.Fprintln(w, strings.Join(columns, "\t")); err != nil {
+			return err
+		}
+	}
+	for _, row := range rows {
+		if _, err := fmt.Fprintln(w, strings.Join(row, "\t")); err != nil {
+			return err
+		}
+	}
+	if flush != nil {
+		return flush()
+	}
+	return nil
+}

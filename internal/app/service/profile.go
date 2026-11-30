@@ -41,6 +41,12 @@ var ErrSubNotFound = errors.New("订阅不存在")
 // ErrMihomoPathMissing 表示无法解析 mihomo 配置路径（激活所需）。
 var ErrMihomoPathMissing = errors.New("未找到 mihomo 配置文件路径")
 
+type duplicateProfileNameError struct{}
+
+func (duplicateProfileNameError) Error() string { return i18n.T("sub.err.duplicate_name") }
+
+var ErrDuplicateProfileName error = duplicateProfileNameError{}
+
 // ProfileService 订阅管理服务。
 type ProfileService struct {
 	core    *CoreService
@@ -300,11 +306,11 @@ func subscriptionProxyURL(endpoint config.MihomoEndpoint) string {
 
 // BatchUpdateResult summarizes a concurrent batch update of remote subscriptions.
 type BatchUpdateResult struct {
-	Total   int
-	Updated int
-	Pending int
-	Failed  int
-	Items   []ProfileUpdateResult
+	Total   int                   `json:"total"`
+	Updated int                   `json:"updated"`
+	Pending int                   `json:"pending"`
+	Failed  int                   `json:"failed"`
+	Items   []ProfileUpdateResult `json:"items"`
 }
 
 // BatchUpdateRemoteProfiles fetches the specified remote profiles reusing UpdateProfile
@@ -688,7 +694,7 @@ func (s *ProfileService) uidExists(uid string) (bool, error) {
 func validateUniqueProfileName(subs []profile.Profile, name string) error {
 	for _, p := range subs {
 		if strings.EqualFold(strings.TrimSpace(p.Name), name) {
-			return errors.New(i18n.T("sub.err.duplicate_name"))
+			return ErrDuplicateProfileName
 		}
 	}
 	return nil
