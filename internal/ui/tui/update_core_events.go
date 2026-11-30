@@ -14,6 +14,10 @@ import (
 
 func (m Model) applyCoreEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 	switch msg := msg.(type) {
+	case messages.CoreDoctorResultMsg, messages.CoreDoctorCopiedMsg:
+		var cmd tea.Cmd
+		m.coreState, cmd = m.coreState.Update(msg)
+		return m, cmd, true
 	case messages.CoreTargetResolvedMsg:
 		cmd := m.applyResolvedCoreTarget(msg)
 		return m, cmd, true

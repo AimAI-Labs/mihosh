@@ -49,7 +49,7 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m.handleStatusMenuMouse(msg)
 	}
 	page := m.mainPageLayout()
-	if msg.Y == page.noticeRow() {
+	if msg.Y == page.noticeRow() && !(m.currentPage == layout.PageCore && m.coreState.DoctorOpen()) {
 		if isMouseLeftPress(msg) {
 			if m.notice.Message.Text == "" && m.currentPage == layout.PageNodes && !m.nodesState.Testing &&
 				!m.pageInputCapture().Active && notice.HitText(m.visibleNotice().Text, msg.X, m.width) {

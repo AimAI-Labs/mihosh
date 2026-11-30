@@ -13,6 +13,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/rules"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/settings"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/sub"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -29,7 +30,9 @@ func (m *Model) mainPageLayout() mainPageLayout {
 	height := max(m.height-pageTop-notice.Height-common.StatusBarHeight, common.MinContentHeight)
 	firstWidth := width - 1
 	var hints []common.InlineHelpHint
-	if !m.coreUnavailable() {
+	if m.coreUnavailable() {
+		hints = []common.InlineHelpHint{{Key: "d", Desc: i18n.T("core.action.doctor")}}
+	} else {
 		switch m.currentPage {
 		case layout.PageNodes:
 			hints = m.nodesState.InlineHelpHints()

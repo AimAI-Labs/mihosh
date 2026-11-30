@@ -51,6 +51,11 @@ func (s State) actions() []actionItem {
 func (s State) advancedActions() (running, proxy, maintenance []actionItem) {
 	primary := s.primaryAction()
 	running = []actionItem{primary}
+	if s.connectionChecked && !s.connected {
+		running = append(running, actionItem{"d", "doctor"})
+	} else {
+		maintenance = append(maintenance, actionItem{"d", "doctor"})
+	}
 	run := actionItem{"s", "start"}
 	if s.Status.Running {
 		run = actionItem{"x", "stop"}
@@ -142,6 +147,8 @@ func (s State) toggleSwitch(action string) (State, tea.Cmd) {
 
 func (s State) choose(action string) (State, tea.Cmd) {
 	switch action {
+	case "doctor":
+		return s.openDoctor()
 	case "geo-update":
 		if s.selected < 0 || s.selected >= len(s.geoFiles) || !s.geoFiles[s.selected].Updatable {
 			return s, nil

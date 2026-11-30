@@ -4,59 +4,27 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"net"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"unicode"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
-	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestDoctorSummaryFailsWhenAnyCheckFails(t *testing.T) {
-	results := []doctorCheckResult{
-		{Name: "external_controller", Status: doctorStatusOK, Message: "valid"},
-		{Name: "mihomo", Status: doctorStatusFail, Message: "connection refused"},
-		{Name: "secret", Status: doctorStatusWarn, Message: "not configured"},
-	}
-
-	summary := buildDoctorSummary(results)
-
-	assert.Equal(t, doctorStatusFail, summary.Status)
-	assert.False(t, summary.Healthy)
-	assert.Equal(t, 1, summary.Failed)
-	assert.Equal(t, 1, summary.Warnings)
-}
-
-func TestDoctorSummaryWarnsWhenOnlyWarningsExist(t *testing.T) {
-	results := []doctorCheckResult{
-		{Name: "external_controller", Status: doctorStatusOK, Message: "valid"},
-		{Name: "secret", Status: doctorStatusWarn, Message: "not configured"},
-	}
-
-	summary := buildDoctorSummary(results)
-
-	assert.Equal(t, doctorStatusWarn, summary.Status)
-	assert.True(t, summary.Healthy)
-	assert.Equal(t, 0, summary.Failed)
-	assert.Equal(t, 1, summary.Warnings)
-}
-
 func TestRenderDoctorJSON(t *testing.T) {
-	report := doctorReport{
-		Status:   doctorStatusFail,
+	report := service.DoctorReport{
+		Status:   service.DoctorStatusFail,
 		Healthy:  false,
 		Failed:   1,
 		Warnings: 1,
-		Checks: []doctorCheckResult{
-			{Name: "external_controller", Status: doctorStatusOK, Message: "valid", Target: "http://127.0.0.1:9090"},
-			{Name: "secret", Status: doctorStatusWarn, Message: "not configured"},
-			{Name: "mihomo", Status: doctorStatusFail, Message: "API request failed"},
+		Checks: []service.DoctorCheck{
+			{Name: "external_controller", Status: service.DoctorStatusOK, Message: "valid", Target: "http://127.0.0.1:9090"},
+			{Name: "secret", Status: service.DoctorStatusWarn, Message: "not configured"},
+			{Name: "mihomo", Status: service.DoctorStatusFail, Message: "API request failed"},
 		},
 	}
 
@@ -75,14 +43,14 @@ func TestRenderDoctorJSON(t *testing.T) {
 }
 
 func TestRenderDoctorPlainAndTable(t *testing.T) {
-	report := doctorReport{
-		Status:   doctorStatusWarn,
+	report := service.DoctorReport{
+		Status:   service.DoctorStatusWarn,
 		Healthy:  true,
 		Failed:   0,
 		Warnings: 1,
-		Checks: []doctorCheckResult{
-			{Name: "external_controller", Status: doctorStatusOK, Message: "valid", Target: "http://127.0.0.1:9090"},
-			{Name: "secret", Status: doctorStatusWarn, Message: "not configured"},
+		Checks: []service.DoctorCheck{
+			{Name: "external_controller", Status: service.DoctorStatusOK, Message: "valid", Target: "http://127.0.0.1:9090"},
+			{Name: "secret", Status: service.DoctorStatusWarn, Message: "not configured"},
 		},
 	}
 
@@ -126,38 +94,13 @@ func TestRenderDoctorPlainAndTable(t *testing.T) {
 	}
 }
 
-func TestValidateDoctorHTTPURL(t *testing.T) {
-	tests := []struct {
-		name    string
-		raw     string
-		wantErr bool
-	}{
-		{name: "valid http", raw: "http://127.0.0.1:9090"},
-		{name: "valid https", raw: "https://example.com"},
-		{name: "missing scheme", raw: "127.0.0.1:9090", wantErr: true},
-		{name: "unsupported scheme", raw: "socks5://127.0.0.1:7890", wantErr: true},
-		{name: "missing host", raw: "http://", wantErr: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := validateDoctorHTTPURL(tt.raw)
-			if tt.wantErr {
-				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
-			}
-		})
-	}
-}
-
 func TestDoctorErrorForReportUsesNetworkKindForFailedChecks(t *testing.T) {
-	report := doctorReport{
-		Status:  doctorStatusFail,
+	report := service.DoctorReport{
+		Status:  service.DoctorStatusFail,
 		Failed:  1,
 		Healthy: false,
-		Checks: []doctorCheckResult{
-			{Name: "mihomo", Status: doctorStatusFail, Message: "connection refused"},
+		Checks: []service.DoctorCheck{
+			{Name: "mihomo", Status: service.DoctorStatusFail, Message: "connection refused"},
 		},
 	}
 
@@ -179,43 +122,9 @@ func TestRenderDoctorReportReturnsWriterError(t *testing.T) {
 	want := errors.New("output unavailable")
 	for _, format := range []outputFormat{outputFormatPlain, outputFormatTable, outputFormatJSON} {
 		t.Run(string(format), func(t *testing.T) {
-			err := renderDoctorReport(doctorFailingWriter{err: want}, doctorReport{}, format)
+			err := renderDoctorReport(doctorFailingWriter{err: want}, service.DoctorReport{}, format)
 			require.ErrorIs(t, err, want)
 		})
-	}
-}
-
-func TestDoctorWebSocketNormalizesWildcardAndUsesAuthorization(t *testing.T) {
-	const secret = "fixture"
-	upgrader := websocket.Upgrader{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.Host)
-		if err != nil || host != "127.0.0.1" {
-			t.Errorf("websocket controller host = %q, want 127.0.0.1", r.Host)
-		}
-		if r.URL.Path != "/traffic" || r.URL.RawQuery != "" {
-			t.Error("doctor must probe the traffic stream without query parameters")
-		}
-		if r.Header.Get("Authorization") != "Bearer "+secret {
-			t.Error("missing bearer authorization")
-		}
-		conn, err := upgrader.Upgrade(w, r, nil)
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		_ = conn.Close()
-	}))
-	defer server.Close()
-
-	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
-	require.NoError(t, err)
-	for _, host := range []string{"0.0.0.0", "::", ""} {
-		addr := net.JoinHostPort(host, port)
-		for _, raw := range []string{addr, "http://" + addr} {
-			result := checkWebSocketAvailable(config.MihomoEndpoint{ExternalController: raw, Secret: secret})
-			require.Equal(t, doctorStatusOK, result.Status, result.Message)
-		}
 	}
 }
 
@@ -223,11 +132,7 @@ func TestEnglishCLIOutputHasNoUntranslatedChinese(t *testing.T) {
 	i18n.Init()
 	i18n.SetLanguageOverride("en-US")
 
-	report := buildDoctorSummary([]doctorCheckResult{
-		checkSecret(""),
-		checkExternalController("ftp://127.0.0.1:9090"),
-		checkProxyAddress(""),
-	})
+	report := service.RunDoctorChecks(t.Context(), nil, config.MihomoEndpoint{ExternalController: "ftp://127.0.0.1:9090"})
 	_, formatErr := parseOutputFormat("bad-format")
 	require.Error(t, formatErr)
 	var doctor bytes.Buffer

@@ -4,9 +4,11 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
+	corepage "github.com/AimAI-Labs/mihosh/internal/ui/tui/features/core"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
@@ -41,8 +43,22 @@ func TestDisconnectedCoreRendersPlaceholderOnCoreDependentPages(t *testing.T) {
 		m := placeholderModel(page)
 		require.True(t, m.coreUnavailable(), "page %d should show the placeholder", page)
 		require.Contains(t, ansi.Strip(m.View()), i18n.T("placeholder.title"), "page %d", page)
-		require.Empty(t, m.mainPageLayout().help, "page %d should hide unusable shortcuts", page)
+		pageLayout := m.mainPageLayout()
+		require.Len(t, pageLayout.help, 1)
+		require.Len(t, pageLayout.help[0], 1)
+		require.Equal(t, "d", pageLayout.help[0][0].Key, "page %d should only offer diagnostics", page)
 	}
+}
+
+func TestDisconnectedPageCanOpenCoreDiagnostics(t *testing.T) {
+	m := placeholderModel(layout.PageNodes)
+	svc := service.NewCoreService()
+	t.Cleanup(svc.Close)
+	m.coreState = corepage.NewState(svc, nil, nil)
+	next, cmd := m.handleGlobalKeys(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	require.NotNil(t, cmd)
+	require.Equal(t, layout.PageCore, next.(Model).currentPage)
+	require.True(t, next.(Model).coreState.DoctorOpen())
 }
 
 func TestConnectedCoreRendersRealPages(t *testing.T) {

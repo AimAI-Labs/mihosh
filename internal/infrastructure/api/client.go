@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net"
@@ -108,7 +109,11 @@ func ControllerHTTPURL(baseURL string) string {
 
 // DoRequest 执行 HTTP 请求（导出供 endpoints 使用）
 func (c *Client) DoRequest(method, path string, body interface{}) ([]byte, error) {
-	resp, err := c.doRawRequest(method, path, body)
+	return c.doRequest(context.Background(), method, path, body)
+}
+
+func (c *Client) doRequest(ctx context.Context, method, path string, body interface{}) ([]byte, error) {
+	resp, err := c.doRawRequest(ctx, method, path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +122,7 @@ func (c *Client) DoRequest(method, path string, body interface{}) ([]byte, error
 	return io.ReadAll(resp.Body)
 }
 
-func (c *Client) doRawRequest(method, path string, body interface{}) (*http.Response, error) {
+func (c *Client) doRawRequest(ctx context.Context, method, path string, body interface{}) (*http.Response, error) {
 	// 快照当前 baseURL/secret：避免持锁执行 HTTP，且对单次请求保证地址一致。
 	c.mu.RLock()
 	baseURL := c.baseURL
@@ -135,7 +140,7 @@ func (c *Client) doRawRequest(method, path string, body interface{}) (*http.Resp
 		reqBody = bytes.NewBuffer(jsonData)
 	}
 
-	req, err := http.NewRequest(method, reqURL, reqBody)
+	req, err := http.NewRequestWithContext(ctx, method, reqURL, reqBody)
 	if err != nil {
 		return nil, err
 	}

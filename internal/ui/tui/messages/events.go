@@ -503,6 +503,18 @@ type CoreProcessLogsMsg struct {
 	Flush  bool
 }
 
+type OpenCoreDoctorMsg struct{}
+
+type CoreDoctorResultMsg struct {
+	Generation uint64
+	Report     service.DoctorReport
+}
+
+type CoreDoctorCopiedMsg struct {
+	Generation uint64
+	Success    bool
+}
+
 type CoreConnectionMsg struct {
 	Version  string
 	Epoch    uint64

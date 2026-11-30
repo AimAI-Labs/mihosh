@@ -18,6 +18,7 @@ import (
 
 type State struct {
 	serviceLog          messages.CoreServiceLogMsg
+	doctor              doctorState
 	serviceScroll       int
 	serviceFocus        bool
 	pendingServiceFocus bool
@@ -119,6 +120,9 @@ func (s State) PollExternalSystemStatus() (State, tea.Cmd) {
 	return s, preferences.FetchSysStatusCmd(s.sysStatusGeneration)
 }
 func (s *State) Close() {
+	if s.doctor.cancel != nil {
+		s.doctor.cancel()
+	}
 	if s.catalog.cleanup != nil {
 		s.catalog.cleanup.store.close()
 	} else {
@@ -292,6 +296,25 @@ func (s State) begin(action string) (State, tea.Cmd) {
 }
 func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	switch msg := msg.(type) {
+	case messages.OpenCoreDoctorMsg:
+		return s.openDoctor()
+	case messages.CoreDoctorResultMsg:
+		if s.doctor.open && s.doctor.generation == msg.Generation {
+			s.doctor.report, s.doctor.running = msg.Report, false
+			if s.doctor.cancel != nil {
+				s.doctor.cancel()
+				s.doctor.cancel = nil
+			}
+		}
+		return s, nil
+	case messages.CoreDoctorCopiedMsg:
+		if s.doctor.open && s.doctor.generation == msg.Generation {
+			s.doctor.copyMessage = "doctor.copy_failed"
+			if msg.Success {
+				s.doctor.copyMessage = "doctor.copied"
+			}
+		}
+		return s, nil
 	case messages.PageResizeMsg:
 		s.viewWidth, s.viewHeight = msg.Width, msg.Height
 		return s, nil
@@ -306,6 +329,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		return s, nil
 	case messages.CoreTargetChangedMsg:
 		if msg.Reset || msg.Invalidate {
+			s.doctor.close()
 			s.editor = s.editor.ClearActionStates()
 			s.externalSystemStatus = ""
 			s.sysStatusGeneration++
@@ -400,6 +424,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		}
 		return s, s.Refresh()
 	case messages.PageMouseClickMsg:
+		if s.doctor.open {
+			return s.clickDoctor(msg)
+		}
 		if s.Editing {
 			return s.clickForm(msg)
 		}
@@ -494,6 +521,13 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			}
 		}
 	case messages.PageMouseScrollMsg:
+		if s.doctor.open {
+			delta := 1
+			if msg.Up {
+				delta = -1
+			}
+			return s.scrollDoctor(delta), nil
+		}
 		s.releaseClicks = common.DoubleClickDetector[string]{}
 		if s.Editing {
 			return s.scrollForm(msg)
@@ -572,6 +606,12 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		s.followSelection = true
 		return s, nil
 	case tea.KeyMsg:
+		if s.doctor.open {
+			return s.doctorKey(msg.String())
+		}
+		if msg.String() == "d" && s.isAdvancedPage() && !s.Editing {
+			return s.openDoctor()
+		}
 		s.releaseClicks = common.DoubleClickDetector[string]{}
 		if msg.String() == "esc" && !s.Editing {
 			if task := s.activeDownload(); task.downloading() && task.cancel != nil {
@@ -719,6 +759,7 @@ func (s State) AcceptsOperation(id uint64) bool {
 }
 
 func (s State) Leave() State {
+	s.doctor.close()
 	if s.Editing {
 		s = s.closeForm()
 	}
@@ -732,8 +773,8 @@ func (s State) Leave() State {
 func (s State) InputCapture() common.InputCapture {
 	editing := s.tab == 4 && s.editor.IsEditing()
 	return common.InputCapture{
-		Active:    s.Editing || editing,
-		Help:      s.Editing || editing,
+		Active:    s.doctor.open || s.Editing || editing,
+		Help:      s.doctor.open || s.Editing || editing,
 		Interrupt: editing,
 		Tab:       s.IsMihomoPage() && s.hasServiceCard(),
 	}

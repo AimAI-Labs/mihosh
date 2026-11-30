@@ -24,6 +24,9 @@ func (s State) ReleaseHelpNotes() []string {
 }
 
 func (s State) inlineHelpHints() []common.InlineHelpHint {
+	if s.doctor.open {
+		return []common.InlineHelpHint{{Key: "↑↓", Desc: i18n.T("core.inline.scroll")}, {Key: "Esc", Desc: i18n.T("core.inline.cancel")}}
+	}
 	if s.tab == 4 && !s.Editing && !s.busy() && s.task == "" && s.Err == nil {
 		if s.serviceFocus && s.hasServiceCard() {
 			hints := []common.InlineHelpHint{

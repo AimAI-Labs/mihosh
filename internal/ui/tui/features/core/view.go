@@ -647,6 +647,12 @@ func (s State) render(width, height int, showHelp bool) string {
 	if width <= 0 || height <= 0 {
 		return ""
 	}
+	if s.doctor.open {
+		background := s
+		background.doctor.open = false
+		popup, _ := s.doctor.layout(width, height)
+		return popup.Overlay(background.render(width, height, false), true)
+	}
 	if s.Editing {
 		background := s
 		background.Editing, background.Err = false, nil

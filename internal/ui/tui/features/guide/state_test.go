@@ -32,13 +32,18 @@ func TestGuideStateActivateAndNavigation(t *testing.T) {
 	}
 
 	s = s.NextButton()
+	if s.FocusedButton != 3 {
+		t.Errorf("expected diagnostics button, got %d", s.FocusedButton)
+	}
+
+	s = s.NextButton()
 	if s.FocusedButton != 0 {
 		t.Errorf("expected wrap around to 0, got %d", s.FocusedButton)
 	}
 
 	s = s.PrevButton()
-	if s.FocusedButton != 2 {
-		t.Errorf("expected prev wrap around to 2, got %d", s.FocusedButton)
+	if s.FocusedButton != 3 {
+		t.Errorf("expected prev wrap around to 3, got %d", s.FocusedButton)
 	}
 
 	s = s.Dismiss()

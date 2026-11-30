@@ -152,8 +152,8 @@ func TestAdvancedDialogsCancelWithoutOperationsAndRestoreSelection(t *testing.T)
 			t.Fatal("duplicate mihomo action must not appear on the advanced tab")
 		}
 		s := NewState(svc, nil, nil).selectTab(2)
-		if _, isSwitch := s.switchValue(item.action); isSwitch || item.action == "setup" || item.action == "service" {
-			continue // Two-option settings toggle inline; service jumps to Mihomo service status card.
+		if _, isSwitch := s.switchValue(item.action); isSwitch || item.action == "setup" || item.action == "service" || item.action == "doctor" {
+			continue // The diagnostics modal has its own input and layout tests.
 		}
 		s.selected, s.scroll = i, 3
 		s, _ = s.choose(item.action)

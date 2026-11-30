@@ -33,6 +33,8 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.onPageChange()
 		case "r":
 			return m, checkInitialConnectionCmd(m.client)
+		case "d":
+			return m.openCoreDoctor()
 		case "esc", "q":
 			m.guideState = m.guideState.Dismiss()
 			return m, nil
@@ -47,6 +49,8 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			case 2:
 				m.guideState = m.guideState.Dismiss()
 				return m, nil
+			case 3:
+				return m.openCoreDoctor()
 			}
 		}
 		if key.Matches(msg, common.Keys.Quit) {
@@ -125,6 +129,9 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.statusMenu.kind != statusMenuClosed {
 		return m.handleStatusMenuKey(msg)
 	}
+	if m.coreUnavailable() && msg.String() == "d" {
+		return m.openCoreDoctor()
+	}
 
 	capture := m.pageInputCapture()
 	if msg.String() == "?" && !capture.Help {
@@ -176,6 +183,15 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// 分发到页面子状态
 	return m.dispatchToPage(msg)
+}
+
+func (m Model) openCoreDoctor() (tea.Model, tea.Cmd) {
+	m.guideState = m.guideState.Dismiss()
+	m.onPageLeave()
+	m.currentPage = layout.PageCore
+	var cmd tea.Cmd
+	m.coreState, cmd = m.coreState.Update(messages.OpenCoreDoctorMsg{})
+	return m, cmd
 }
 
 // dispatchToPage 将消息分发到当前页面子状态

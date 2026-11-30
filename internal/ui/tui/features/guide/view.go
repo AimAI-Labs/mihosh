@@ -68,48 +68,19 @@ func (s State) Render(width, height int) string {
 		Bold(true).
 		Foreground(t.Primary)
 
-	btn0Text := i18n.T("guide.btn_edit")
-	btn1Text := i18n.T("guide.btn_retry")
-	btn2Text := i18n.T("guide.btn_close")
-
-	if s.FocusedButton == 0 {
-		btn0Text = "▸ " + btn0Text
-	} else {
-		btn0Text = "  " + btn0Text
+	labels := []string{"guide.btn_edit", "guide.btn_retry", "guide.btn_close", "core.action.doctor"}
+	buttons := make([]string, len(labels))
+	for i, label := range labels {
+		text := i18n.T(label)
+		if i == s.FocusedButton {
+			buttons[i] = activeBtnStyle.Render("▸ " + text)
+		} else {
+			buttons[i] = normalBtnStyle.Render("  " + text)
+		}
 	}
-	if s.FocusedButton == 1 {
-		btn1Text = "▸ " + btn1Text
-	} else {
-		btn1Text = "  " + btn1Text
-	}
-	if s.FocusedButton == 2 {
-		btn2Text = "▸ " + btn2Text
-	} else {
-		btn2Text = "  " + btn2Text
-	}
-
-	btn0 := normalBtnStyle.Render(btn0Text)
-	if s.FocusedButton == 0 {
-		btn0 = activeBtnStyle.Render(btn0Text)
-	}
-
-	btn1 := normalBtnStyle.Render(btn1Text)
-	if s.FocusedButton == 1 {
-		btn1 = activeBtnStyle.Render(btn1Text)
-	}
-
-	btn2 := normalBtnStyle.Render(btn2Text)
-	if s.FocusedButton == 2 {
-		btn2 = activeBtnStyle.Render(btn2Text)
-	}
-
-	var btnBar string
-	if dialogWidth < 65 {
-		// 窄屏：垂直堆叠
-		btnBar = lipgloss.JoinVertical(lipgloss.Left, btn0, btn1, btn2)
-	} else {
-		// 宽屏：横向分排
-		btnBar = lipgloss.JoinHorizontal(lipgloss.Center, btn0, "   ", btn1, "   ", btn2)
+	btnBar := lipgloss.JoinVertical(lipgloss.Left, buttons...)
+	if dialogWidth >= 80 {
+		btnBar = lipgloss.JoinHorizontal(lipgloss.Center, buttons[0], "   ", buttons[1], "   ", buttons[2], "   ", buttons[3])
 	}
 
 	body := lipgloss.JoinVertical(

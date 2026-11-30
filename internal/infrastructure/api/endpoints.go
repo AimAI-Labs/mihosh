@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -123,7 +124,7 @@ func (c *Client) CloseAllConnections() error {
 
 // GetMemory 获取内存使用信息
 func (c *Client) GetMemory() (*model.MemoryResponse, error) {
-	httpResp, err := c.doRawRequest("GET", "/memory", nil)
+	httpResp, err := c.doRawRequest(context.Background(), "GET", "/memory", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +172,11 @@ func (c *Client) reloadConfig(body map[string]string) error {
 
 // GetConfigs 获取代理配置
 func (c *Client) GetConfigs() (*model.ConfigsResponse, error) {
-	data, err := c.DoRequest("GET", "/configs", nil)
+	return c.GetConfigsContext(context.Background())
+}
+
+func (c *Client) GetConfigsContext(ctx context.Context) (*model.ConfigsResponse, error) {
+	data, err := c.doRequest(ctx, "GET", "/configs", nil)
 	if err != nil {
 		return nil, err
 	}

@@ -6,7 +6,7 @@ type State struct {
 	Endpoint      string
 	SecretMasked  string
 	ErrMessage    string
-	FocusedButton int // 0: 前往配置, 1: 重试连接, 2: 暂不配置
+	FocusedButton int // 0: 前往配置, 1: 重试连接, 2: 暂不配置, 3: 诊断
 }
 
 // Activate 开启并初始化引导弹窗状态
@@ -27,12 +27,12 @@ func (s State) Dismiss() State {
 
 // NextButton 聚焦下一个操作按钮
 func (s State) NextButton() State {
-	s.FocusedButton = (s.FocusedButton + 1) % 3
+	s.FocusedButton = (s.FocusedButton + 1) % 4
 	return s
 }
 
 // PrevButton 聚焦上一个操作按钮
 func (s State) PrevButton() State {
-	s.FocusedButton = (s.FocusedButton + 2) % 3
+	s.FocusedButton = (s.FocusedButton + 3) % 4
 	return s
 }
