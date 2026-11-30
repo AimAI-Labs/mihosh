@@ -1,4 +1,4 @@
-package sub
+package common
 
 import (
 	"errors"
@@ -8,17 +8,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestLocalSubscriptionClipboardIsAvailable(t *testing.T) {
+func TestLocalClipboardIsAvailable(t *testing.T) {
 	switch runtime.GOOS {
 	case "linux", "darwin", "windows":
 	default:
 		t.Skip("clipboard is supported on Linux, macOS and Windows")
 	}
 	t.Setenv("SSH_CONNECTION", "")
-	require.True(t, sourceClipboardAvailable(), "local clipboard button should be enabled")
+	require.True(t, ClipboardAvailable(), "local clipboard button should be enabled")
 }
 
-func TestSubscriptionClipboardRoutes(t *testing.T) {
+func TestClipboardRoutes(t *testing.T) {
 	for _, tc := range []struct {
 		name, platform string
 		remote         bool
@@ -40,7 +40,7 @@ func TestSubscriptionClipboardRoutes(t *testing.T) {
 			var calls []string
 			probe := func(name string, fail bool) func(string) error {
 				return func(value string) error {
-					require.Equal(t, "https://example.test/sub", value)
+					require.Equal(t, "   Active: active (running)\n     Tasks: 42", value)
 					calls = append(calls, name)
 					if fail {
 						return errors.New("clipboard unavailable")
@@ -48,7 +48,7 @@ func TestSubscriptionClipboardRoutes(t *testing.T) {
 					return nil
 				}
 			}
-			success := copySourceClipboard(" https://example.test/sub ", tc.platform, tc.remote, probe("desktop", tc.failDesktop), probe("terminal", tc.failTerminal))
+			success := writeClipboard("   Active: active (running)\n     Tasks: 42", tc.platform, tc.remote, probe("desktop", tc.failDesktop), probe("terminal", tc.failTerminal))
 			require.Equal(t, tc.wantSuccess, success)
 			require.Equal(t, tc.wantCalls, calls)
 		})

@@ -2,7 +2,6 @@ package preferences
 
 import (
 	"context"
-	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"os"
 	"os/exec"
 	"regexp"
@@ -10,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -32,7 +32,7 @@ func FetchSysStatusCmd(generation uint64) tea.Cmd {
 				}
 			}
 		}
-		out, err := systemctlStatus(args...)
+		out, err := systemctlStatus("0", args...)
 		return messages.SysStatusResultMsg{
 			Generation: generation,
 			Output:     out,
@@ -55,16 +55,16 @@ func FetchManagedSysStatusCmd() tea.Cmd {
 			return nil
 		}
 		unit := service.ServiceName(root) + ".service"
-		out, err := systemctlStatus("--user", "status", unit, "--no-pager", "--full", "--lines=10")
+		out, err := systemctlStatus("1", "--user", "status", unit, "--no-pager", "--full", "--lines=10")
 		return messages.CoreServiceLogMsg{Unit: unit, Output: out, Err: err}
 	}
 }
 
-func systemctlStatus(args ...string) (string, error) {
+func systemctlStatus(colors string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "systemctl", args...)
-	cmd.Env = append(os.Environ(), "SYSTEMD_COLORS=0")
+	cmd.Env = append(os.Environ(), "SYSTEMD_COLORS="+colors, "SYSTEMD_URLIFY=0")
 	// Inactive units often return exit status 3 together with useful output.
 	out, err := cmd.CombinedOutput()
 	return string(out), err

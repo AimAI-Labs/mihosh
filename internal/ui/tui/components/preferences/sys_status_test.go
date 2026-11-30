@@ -51,7 +51,8 @@ func TestFetchManagedSysStatusKeepsLogsFromInactiveUnit(t *testing.T) {
 	require.NoError(t, config.Save(&cfg))
 	script := `#!/bin/sh
 printf '%s\n' "$@" > "$MIHOSH_CONFIG_DIR/systemctl-args"
-printf '%s\n' 'Active: inactive (dead)' 'Nov 20 10:12:00 node mihosh[42]: Stopped managed core'
+[ "$SYSTEMD_COLORS" = 1 ] && [ "$SYSTEMD_URLIFY" = 0 ] || exit 1
+printf 'Active: inactive (dead)\n\033[1;31mNov 20 10:12:00 node mihosh[42]: Stopped managed core\033[0m\n'
 exit 3
 `
 	require.NoError(t, os.WriteFile(filepath.Join(root, "systemctl"), []byte(script), 0700))
@@ -60,7 +61,7 @@ exit 3
 	require.True(t, ok)
 	require.Error(t, msg.Err)
 	require.Contains(t, msg.Output, "Active: inactive (dead)")
-	require.Contains(t, msg.Output, "Stopped managed core")
+	require.Contains(t, msg.Output, "\x1b[1;31mNov 20 10:12:00 node mihosh[42]: Stopped managed core\x1b[0m")
 	require.Equal(t, host.ServiceName(root)+".service", msg.Unit)
 	args, err := os.ReadFile(filepath.Join(root, "systemctl-args"))
 	require.NoError(t, err)

@@ -489,7 +489,7 @@ func (s State) systemdPanel(width, availHeight int) (string, []releaseControl, i
 	logHeight := max(3, availHeight-2-len(menuRows))
 	body := s.Status.ServiceUnit + "\n" + i18n.T("core.service.status_loading")
 	if s.serviceLog.Unit == s.Status.ServiceUnit {
-		body = strings.TrimRight(ansi.Strip(s.serviceLog.Output), "\r\n")
+		body = strings.TrimRight(s.serviceStatusOutput(), "\r\n")
 		if body == "" && s.serviceLog.Err != nil {
 			body = s.serviceLog.Err.Error()
 		}
@@ -498,10 +498,10 @@ func (s State) systemdPanel(width, availHeight int) (string, []releaseControl, i
 		}
 	}
 	logWidth := innerW
-	logLines := strings.Split(wrap(body, logWidth), "\n")
+	logLines := serviceStatusLines(body, logWidth)
 	if len(logLines) > logHeight && innerW >= 22 {
 		logWidth = innerW - 2
-		logLines = strings.Split(wrap(body, logWidth), "\n")
+		logLines = serviceStatusLines(body, logWidth)
 	}
 	maxScroll := max(0, len(logLines)-logHeight)
 	start := max(0, min(s.serviceScroll, maxScroll))

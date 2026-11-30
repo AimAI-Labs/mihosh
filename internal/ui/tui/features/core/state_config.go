@@ -1,8 +1,12 @@
 package core
 
 import (
+	"strings"
+
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func isCoreTabKey(key string) bool {
@@ -24,18 +28,22 @@ func (s State) hasServiceCard() bool {
 }
 
 func (s State) serviceQuickGroups() []serviceQuickGroup {
-	if !s.Status.ServiceInstalled {
-		return []serviceQuickGroup{{actions: []string{"install"}}}
+	groups := []serviceQuickGroup{{actions: []string{"install"}}}
+	if s.Status.ServiceInstalled {
+		lifecycle := []string{"start"}
+		if s.Status.ServiceRunning {
+			lifecycle = []string{"stop", "restart"}
+		}
+		groups = []serviceQuickGroup{
+			{actions: lifecycle},
+			{actions: []string{"enable", "boot", "disable"}},
+			{actions: []string{"uninstall"}},
+		}
 	}
-	lifecycle := []string{"start"}
-	if s.Status.ServiceRunning {
-		lifecycle = []string{"stop", "restart"}
+	if common.ClipboardAvailable() && strings.TrimSpace(ansi.Strip(s.serviceStatusOutput())) != "" {
+		groups = append(groups, serviceQuickGroup{actions: []string{"copy"}})
 	}
-	return []serviceQuickGroup{
-		{actions: lifecycle},
-		{actions: []string{"enable", "boot", "disable"}},
-		{actions: []string{"uninstall"}},
-	}
+	return groups
 }
 
 func (s State) serviceQuickActions() []string {
@@ -134,10 +142,17 @@ func (s State) updateServiceCardKey(msg tea.KeyMsg) (State, tea.Cmd) {
 			return s, nil
 		}
 		s.editor = s.editor.CancelEdit()
-		s.args = []string{actions[s.serviceActionIdx]}
-		return s.begin("service")
+		return s.runServiceCardAction(actions[s.serviceActionIdx])
 	}
 	return s, nil
+}
+
+func (s State) runServiceCardAction(action string) (State, tea.Cmd) {
+	if action == "copy" {
+		return s, s.copyServiceStatus()
+	}
+	s.args = []string{action}
+	return s.begin("service")
 }
 
 func (s State) updateEditorMouse(msg tea.Msg, top int) (State, tea.Cmd) {

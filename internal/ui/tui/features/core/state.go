@@ -341,6 +341,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		}
 		return s, nil
 	case messages.CoreServiceLogMsg:
+		msg.Output = cleanServiceStatus(msg.Output)
 		s.serviceLog = msg
 		return s, nil
 	case messages.CoreGeoDataMsg:
@@ -456,8 +457,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 						s.pendingServiceFocus = false
 						s.serviceActionIdx = hit.index
 						s = s.clampServiceSelection()
-						s.args = []string{action}
-						return s.begin("service")
+						return s.runServiceCardAction(action)
 					}
 				}
 			}

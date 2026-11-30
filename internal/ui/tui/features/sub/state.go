@@ -426,7 +426,7 @@ func (s State) openEditForm() (State, tea.Cmd) {
 	form.uaField.SetValue(p.Source.UserAgent)
 	form.skipTLS = p.Source.InsecureSkipVerify
 	form.updateInterval = p.Source.UpdateInterval
-	form.copySource = sourceClipboardAvailable()
+	form.copySource = common.ClipboardAvailable()
 	form.resize(s.pageWidth, s.pageHeight)
 	// 焦点重新落到名称字段（SetValue 后 textinput 仍处于 Focus 状态）
 	form.focusCurrent()

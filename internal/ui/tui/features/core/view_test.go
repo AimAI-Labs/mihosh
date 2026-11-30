@@ -7,6 +7,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	coreinfra "github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
@@ -409,11 +410,30 @@ func TestCoreMihomoPageShowsManagedStatusLogsBelowOverrides(t *testing.T) {
 	}}
 	s, _ = s.Update(messages.CoreServiceLogMsg{
 		Unit:   s.Status.ServiceUnit,
-		Output: "● mihosh-example.service\n   Active: active (running)\n\nNov 20 10:12:00 node mihosh[42]: Started managed core",
+		Output: "● mihosh-example.service\n   Active: \x1b[1;32mactive (running)\x1b[0m\n\nNov 20 10:12:00 node mihosh[42]: Started managed core\x1b]0;unsafe\x07",
 	})
 	layout40 := s.layout(100, 40)
 	if lipgloss.Height(layout40.content) != 40 {
 		t.Fatalf("expected systemctl card to fill remaining view height (40), got %d", lipgloss.Height(layout40.content))
+	}
+	if !strings.Contains(layout40.content, "\x1b[1;32mactive (running)\x1b[0m") || strings.Contains(layout40.content, "unsafe") {
+		t.Fatal("service card must preserve systemctl colors and filter other terminal controls")
+	}
+	if common.ClipboardAvailable() {
+		for _, button := range layout40.controls {
+			if button.action != "service:copy" {
+				continue
+			}
+			clicked, clickCmd := s.Update(messages.PageMouseClickMsg{X: button.x, Y: button.y, Width: 100, Height: 40 + footerHeight})
+			keyed, keyCmd := clicked.Update(coreKey("enter"))
+			if clicked.Busy || keyed.Busy || clickCmd == nil || keyCmd == nil {
+				t.Fatal("copy must be available by mouse and keyboard without running a service action")
+			}
+			break
+		}
+		if !strings.Contains(ansi.Strip(layout40.content), i18n.T("core.service.quick.copy")) {
+			t.Fatal("service card is missing copy control")
+		}
 	}
 	page := ansi.Strip(layout40.content)
 	firstLine, _, _ := strings.Cut(page, "\n")
