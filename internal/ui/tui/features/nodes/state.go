@@ -608,6 +608,16 @@ func (s *State) applyGroupSelection(groupIdx int) {
 	s.SelectedProxy, s.ProxyScrollTop = 0, 0
 }
 
+func (s State) FocusConnectionGroup(name string) (State, bool) {
+	index := slices.Index(s.GroupNames, name)
+	if index < 0 {
+		return s, false
+	}
+	s.MouseFocus = nodesMouseFocusGroup
+	s.applyGroupSelection(index)
+	return s, true
+}
+
 // HandleMouseScroll 处理鼠标滚轮（弹窗打开时控制弹窗滚动，否则切换选中的策略组或节点，
 // 卡片流与节点网格会根据选中项自动滚动到可见位置）
 func (s State) HandleMouseScroll(up bool, pageX, pageY, pageWidth, pageHeight int) State {

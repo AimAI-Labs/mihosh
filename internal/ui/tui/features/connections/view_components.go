@@ -697,6 +697,8 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 		return []common.InlineHelpHint{
 			{Key: "↑/↓", Desc: i18n.T("help.conns_detail.scroll")},
 			{Key: "←/→", Desc: i18n.T("help.conns_detail.switch_panel")},
+			{Key: "r", Desc: i18n.T("connections.route.rule")},
+			{Key: "g", Desc: i18n.T("connections.route.group")},
 			{Key: "Esc/q", Desc: i18n.T("help.conns_detail.close")},
 		}
 	}

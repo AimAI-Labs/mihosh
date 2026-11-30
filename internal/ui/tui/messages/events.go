@@ -25,6 +25,18 @@ type ProviderResultMsg struct {
 	ActionErr error
 }
 
+type ConnectionRouteMsg struct {
+	ID         uint64
+	Group      bool
+	Reason     string
+	Rules      []model.Rule
+	RuleIndex  int
+	Provider   string
+	Groups     map[string]model.Group
+	GroupOrder []string
+	GroupName  string
+}
+
 type GroupsMsg struct {
 	Groups       map[string]model.Group
 	OrderedNames []string

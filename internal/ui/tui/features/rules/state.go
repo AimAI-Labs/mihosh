@@ -1,6 +1,8 @@
 package rules
 
 import (
+	"slices"
+
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
@@ -260,6 +262,21 @@ func (s State) ApplyRules(rules []model.Rule) State {
 		if s.ruleScrollTop > s.selectedRule {
 			s.ruleScrollTop = s.selectedRule
 		}
+	}
+	return s
+}
+
+func (s State) FocusConnectionRule(current []model.Rule, index int) State {
+	s = s.ApplyRules(current)
+	position := slices.Index(s.filteredRuleIndices, index)
+	if position < 0 {
+		s.ruleFilter, s.selectedTypes = "", nil
+		s.updateFilteredRules()
+		position = slices.Index(s.filteredRuleIndices, index)
+	}
+	if position >= 0 {
+		s.selectedRule = position
+		s.ruleScrollTop = max(0, position-1)
 	}
 	return s
 }

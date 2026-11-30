@@ -50,6 +50,8 @@ type State struct {
 	filterList              common.FilterList
 	connDetailMode          bool
 	connDetailSnapshot      *model.Connection
+	routeRequest            uint64
+	routePending            bool
 	connIPInfo              *model.IPInfo
 	connIPRequestID         uint64
 	connDetailLeftPanel     common.ScrollablePanel
@@ -333,6 +335,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return next, nil
 		}
 		if msg.Invalidate || msg.ProxyURL != s.proxyAddr {
+			s.routePending = false
 			s.CancelTest()
 			s.currentIP.invalidate()
 			for i := range s.unlock.items {
@@ -371,6 +374,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		// 继续处理 KeyMsg
 		if s.connDetailMode {
 			switch {
+			case msg.String() == "r":
+				return s.locateRoute(false)
+			case msg.String() == "g":
+				return s.locateRoute(true)
 			case key.Matches(msg, common.Keys.Escape), key.Matches(msg, common.Keys.Enter), msg.String() == "q":
 				s.closeConnectionDetail()
 				return s, nil

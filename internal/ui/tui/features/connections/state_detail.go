@@ -39,6 +39,7 @@ func (s State) openConnectionDetail(conn *model.Connection) (State, tea.Cmd) {
 
 func (s *State) closeConnectionDetail() {
 	s.connDetailMode = false
+	s.routePending = false
 	s.connDetailSnapshot = nil
 	s.connIPInfo = nil
 	s.connDetailLeftPanel.Reset()

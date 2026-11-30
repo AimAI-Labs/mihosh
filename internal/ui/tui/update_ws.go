@@ -86,6 +86,9 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
+	case messages.ConnectionRouteMsg:
+		return m.applyConnectionRoute(msg)
+
 	case messages.ProviderResultMsg:
 		if msg.Kind == model.ProxyProvider {
 			m.nodesState, _ = m.nodesState.Update(msg)
