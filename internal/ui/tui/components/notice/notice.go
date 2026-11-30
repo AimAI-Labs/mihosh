@@ -1,9 +1,12 @@
 package notice
 
 import (
+	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	tea "github.com/charmbracelet/bubbletea"
@@ -12,19 +15,28 @@ import (
 )
 
 const Height = 1
-const historyLimit = 32
+const historyTextBytes = 1024
 
-type HistoryEntry struct {
-	Time    time.Time
-	Message messages.NoticeMsg
-}
+var historyURL = regexp.MustCompile(`[[:alpha:]][[:alnum:]+.-]*://[^\s"'<>]+`)
+var historyCredential = regexp.MustCompile(`(?i)(\b(?:authorization|password|passwd|secret|token|api[_-]?key)\s*[:=]\s*)(?:bearer\s+)?("[^"]*"|'[^']*'|[^\s,;]+)`)
 
 // State owns the global notice and the lifetime of its details dialog.
 type State struct {
 	Message     messages.NoticeMsg
 	ID          uint64
 	DetailsOpen bool
-	history     []HistoryEntry
+	history     []service.NoticeHistoryEntry
+	store       *service.NoticeHistory
+}
+
+func (s *State) OpenHistory() (func() error, error) {
+	store, history, err := service.OpenNoticeHistory()
+	if err != nil {
+		return nil, err
+	}
+	s.store = store
+	s.history = history
+	return store.Close, nil
 }
 
 func (s *State) Publish(msg messages.NoticeMsg) {
@@ -42,22 +54,35 @@ func (s *State) Publish(msg messages.NoticeMsg) {
 
 // Record saves a display summary, including notices suppressed by priority.
 func (s *State) Record(msg messages.NoticeMsg) {
-	msg.Text = line(msg.Text, 513)
-	msg.Detail = ""
-	if msg.Text == "" || (len(s.history) != 0 && s.history[len(s.history)-1].Message == msg) {
+	text := strings.Join(strings.Fields(ansi.Strip(msg.Text)), " ")
+	text = historyURL.ReplaceAllString(text, "[URL]")
+	text = historyCredential.ReplaceAllString(text, "${1}[redacted]")
+	text = ansi.Truncate(text, 512, "…")
+	if len(text) > historyTextBytes {
+		end := historyTextBytes - len("…")
+		for !utf8.RuneStart(text[end]) {
+			end--
+		}
+		text = text[:end] + "…"
+	}
+	if text == "" {
 		return
 	}
-	start := max(0, len(s.history)-historyLimit+1)
-	next := make([]HistoryEntry, len(s.history)-start+1)
+	start := max(0, len(s.history)-service.NoticeHistoryLimit+1)
+	next := make([]service.NoticeHistoryEntry, len(s.history)-start+1)
 	copy(next, s.history[start:])
-	next[len(next)-1] = HistoryEntry{Time: time.Now(), Message: msg}
+	entry := service.NoticeHistoryEntry{Time: time.Now(), Text: text, Level: uint8(msg.Level)}
+	next[len(next)-1] = entry
 	s.history = next
+	if s.store != nil {
+		s.store.Append(entry)
+	}
 }
 
 func (s State) HistoryLen() int { return len(s.history) }
 
 // HistoryAt returns entries in reverse chronological order.
-func (s State) HistoryAt(index int) HistoryEntry {
+func (s State) HistoryAt(index int) service.NoticeHistoryEntry {
 	return s.history[len(s.history)-1-index]
 }
 

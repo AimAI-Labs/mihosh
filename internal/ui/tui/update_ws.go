@@ -149,7 +149,11 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		testing := m.nodesState.Testing
 		m.nodesState, cmd = m.nodesState.CompleteTest(msg)
 		if testing && !m.nodesState.Testing {
-			m.notice.Record(messages.NoticeMsg{Text: i18n.T("statusbar.test_completed"), Level: messages.NoticeInfo})
+			result := m.nodesState.TestResultsNotice()
+			if result.Text == "" {
+				result.Text = i18n.T("statusbar.test_completed")
+			}
+			m.notice.Record(result)
 		}
 		return m, cmd
 

@@ -111,6 +111,9 @@ func (m Model) ExitNotice() string { return m.exitNotice }
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	if updated, ok := next.(Model); ok {
+		if updated.nodesState.Testing && (!m.nodesState.Testing || updated.nodesState.TestingTarget != m.nodesState.TestingTarget) {
+			updated.notice.Record(updated.nodeTestingNotice())
+		}
 		tick := updated.ensureUITick()
 		return updated, tea.Batch(cmd, tick)
 	}

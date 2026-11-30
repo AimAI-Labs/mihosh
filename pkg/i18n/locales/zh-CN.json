@@ -1403,6 +1403,7 @@
   "statusbar.metric_help": "S 应用 · ←/→ 排序 · Esc",
   "statusbar.saving": "正在保存…",
   "statusbar.history_help": "↑/↓ 滚动 · Esc",
+  "statusbar.history_unavailable": "无法读取或保存消息历史",
   "statusbar.history_empty": "暂无消息",
   "statusbar.connecting": "连接中",
   "statusbar.disconnected": "已断开",

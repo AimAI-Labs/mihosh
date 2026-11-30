@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -72,7 +74,7 @@ func TestStatusBarModeMenuAndNodeLocation(t *testing.T) {
 		t.Fatal("mock Mihomo did not receive a mode change")
 	}
 	require.Equal(t, "global", m.nodesState.Mode)
-	require.Contains(t, m.notice.HistoryAt(0).Message.Text, layout.StatusModeLabel("global"))
+	require.Contains(t, m.notice.HistoryAt(0).Text, layout.StatusModeLabel("global"))
 
 	m.nodesState = m.nodesState.ApplyConfigMode("rule")
 	bar = m.statusBar()
@@ -179,22 +181,60 @@ func TestStatusBarHistoryRetainsRecentNoticesAndCapturesInput(t *testing.T) {
 	i18n.Init()
 	m := Model{width: 60, height: 13, currentPage: layout.PageNodes}
 	m.notice.Publish(messages.NoticeMsg{Text: "highest priority", Level: messages.NoticeError, Detail: "private detail"})
-	for i := range 40 {
+	for i := range service.NoticeHistoryLimit + 8 {
 		m.notice.Publish(messages.NoticeMsg{Text: fmt.Sprintf("notice-%02d", i)})
 	}
-	m.notice.Publish(messages.NoticeMsg{Text: "notice-39"})
 	require.Equal(t, "highest priority", m.notice.Message.Text)
-	require.Equal(t, 32, m.notice.HistoryLen())
-	require.Equal(t, "notice-39", m.notice.HistoryAt(0).Message.Text)
-	require.Equal(t, "notice-08", m.notice.HistoryAt(31).Message.Text)
+	require.Equal(t, service.NoticeHistoryLimit, m.notice.HistoryLen())
+	latest := fmt.Sprintf("notice-%02d", service.NoticeHistoryLimit+7)
+	require.Equal(t, latest, m.notice.HistoryAt(0).Text)
+	require.Equal(t, "notice-08", m.notice.HistoryAt(service.NoticeHistoryLimit-1).Text)
 	bar := m.statusBar()
 	m, _ = clickStatusMenu(m, bar.History.Start, m.mainPageLayout().statusRow()+1)
 	require.Equal(t, statusMenuHistory, m.statusMenu.kind)
-	require.Contains(t, ansi.Strip(m.View()), "notice-39")
-	m.moveStatusMenu(31)
+	require.Contains(t, ansi.Strip(m.View()), latest)
+	m.moveStatusMenu(service.NoticeHistoryLimit - 1)
 	require.Contains(t, ansi.Strip(m.View()), "notice-08")
 	require.NotContains(t, ansi.Strip(m.View()), "private detail")
 	m, _ = clickStatusMenu(m, 1, m.mainPageLayout().statusRow()+1)
 	require.Equal(t, statusMenuClosed, m.statusMenu.kind)
 	require.Equal(t, layout.PageNodes, m.currentPage)
+}
+
+func TestStatusBarHistoryRestoresNoticeSummariesAfterRestart(t *testing.T) {
+	i18n.Init()
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+	m := Model{width: 72, height: 15, currentPage: layout.PageNodes}
+	closeHistory, err := m.OpenNoticeHistory()
+	require.NoError(t, err)
+	next, _ := m.Update(messages.NoticeMsg{
+		Text:   "Fetch https://user:password@example.test/sub?token=private-token failed",
+		Detail: "private details",
+		Level:  messages.NoticeError,
+	})
+	m = next.(Model)
+	for range 2 {
+		next, _ = m.Update(messages.NoticeMsg{Text: "suppressed warning", Level: messages.NoticeWarning})
+		m = next.(Model)
+	}
+	require.NoError(t, closeHistory())
+
+	path := filepath.Join(root, "runtime", "notice-history.json")
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.NotContains(t, string(data), "private-token")
+	require.NotContains(t, string(data), "private details")
+
+	reopened := Model{width: m.width, height: m.height, currentPage: m.currentPage}
+	closeReopened, err := reopened.OpenNoticeHistory()
+	require.NoError(t, err)
+	defer func() { require.NoError(t, closeReopened()) }()
+	require.Empty(t, reopened.notice.Message.Text)
+	require.Equal(t, 3, reopened.notice.HistoryLen())
+	require.Equal(t, "suppressed warning", reopened.notice.HistoryAt(0).Text)
+	require.Equal(t, "suppressed warning", reopened.notice.HistoryAt(1).Text)
+	require.Equal(t, "Fetch [URL] failed", reopened.notice.HistoryAt(2).Text)
+	reopened, _ = clickStatusMenu(reopened, reopened.statusBar().History.Start, reopened.mainPageLayout().statusRow()+1)
+	require.Contains(t, ansi.Strip(reopened.View()), "Fetch [URL] failed")
 }

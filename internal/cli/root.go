@@ -35,6 +35,15 @@ var rootCmd = &cobra.Command{
 		}
 
 		m := tui.NewModel(app)
+		closeHistory, historyErr := m.OpenNoticeHistory()
+		defer func() {
+			if historyErr == nil {
+				historyErr = closeHistory()
+			}
+			if historyErr != nil {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), i18n.T("statusbar.history_unavailable"))
+			}
+		}()
 
 		p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
 		finalModel, err := p.Run()

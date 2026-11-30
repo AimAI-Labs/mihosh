@@ -1403,6 +1403,7 @@
   "statusbar.metric_help": "S Apply · ←/→ Reorder · Esc",
   "statusbar.saving": "Saving…",
   "statusbar.history_help": "↑/↓ Scroll · Esc",
+  "statusbar.history_unavailable": "Could not load or save message history",
   "statusbar.history_empty": "No messages yet",
   "statusbar.connecting": "Connecting",
   "statusbar.disconnected": "Disconnected",

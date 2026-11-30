@@ -8,6 +8,10 @@ import (
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 )
 
+func (m *Model) OpenNoticeHistory() (func() error, error) {
+	return m.notice.OpenHistory()
+}
+
 func (m *Model) publishNotice(text string, level messages.NoticeLevel) {
 	m.notice.Publish(messages.NoticeMsg{Text: text, Level: level})
 }
@@ -45,6 +49,10 @@ func (m Model) visibleNotice() messages.NoticeMsg {
 		}
 		return messages.NoticeMsg{}
 	}
+	return m.nodeTestingNotice()
+}
+
+func (m Model) nodeTestingNotice() messages.NoticeMsg {
 	text := i18n.T("status.testing")
 	if target := strings.TrimSpace(m.nodesState.TestingTarget); target != "" {
 		text += ": " + target

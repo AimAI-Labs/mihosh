@@ -151,18 +151,14 @@ func (m Model) statusMenuLayout() statusMenuView {
 			}
 			rows = append(rows, label)
 		}
-	case statusMenuHistory:
-		if m.notice.HistoryLen() == 0 {
-			rows = append(rows, i18n.T("statusbar.history_empty"))
-		}
-		for i := 0; i < m.notice.HistoryLen(); i++ {
-			entry := m.notice.HistoryAt(i)
-			rows = append(rows, entry.Time.Format("15:04:05")+notice.Render(entry.Message, max(1, inner-8)))
-		}
+	}
+	count := len(rows)
+	if s.kind == statusMenuHistory {
+		count = max(1, m.notice.HistoryLen())
 	}
 	barTop := max(0, min(m.height-common.StatusBarHeight, m.mainPageLayout().statusRow()))
-	visible := min(len(rows), max(1, barTop-4))
-	first := max(0, min(s.offset, len(rows)-visible))
+	visible := min(count, max(1, barTop-4))
+	first := max(0, min(s.offset, count-visible))
 	if s.kind != statusMenuHistory {
 		first = max(0, min(first, s.focus))
 		first = max(first, s.focus-visible+1)
@@ -172,11 +168,20 @@ func (m Model) statusMenuLayout() statusMenuView {
 	muted := lipgloss.NewStyle().Foreground(theme.Resolve(styles.Gray()))
 	lines := []string{focusStyle.Render(title)}
 	for i := first; i < first+visible; i++ {
-		row := rows[i]
-		if s.kind != statusMenuHistory && i == s.focus {
-			row = focusStyle.Render(row)
+		if s.kind == statusMenuHistory {
+			if m.notice.HistoryLen() == 0 {
+				lines = append(lines, i18n.T("statusbar.history_empty"))
+			} else {
+				entry := m.notice.HistoryAt(i)
+				stamp := entry.Time.Local().Format("01-02 15:04:05")
+				msg := messages.NoticeMsg{Text: entry.Text, Level: messages.NoticeLevel(entry.Level)}
+				lines = append(lines, stamp+notice.Render(msg, max(1, inner-len(stamp))))
+			}
+		} else if i == s.focus {
+			lines = append(lines, focusStyle.Render(rows[i]))
+		} else {
+			lines = append(lines, rows[i])
 		}
-		lines = append(lines, row)
 	}
 	lines = append(lines, muted.Render(footer))
 	for i := range lines {
@@ -185,7 +190,7 @@ func (m Model) statusMenuLayout() statusMenuView {
 	content := lipgloss.NewStyle().Border(theme.Frame()).BorderForeground(theme.Resolve(palette.Border)).
 		Render(strings.Join(lines, "\n"))
 	popup := dialog.New(content, m.width, m.height).AtColumn(s.anchor).Below(barTop - lipgloss.Height(content)).Clipped()
-	return statusMenuView{popup: popup, first: first, visible: visible, count: len(rows)}
+	return statusMenuView{popup: popup, first: first, visible: visible, count: count}
 }
 
 func (m Model) handleStatusMenuKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
