@@ -350,6 +350,9 @@ type SubBatchFetchDoneMsg struct {
 // SubAutoUpdateTickMsg 触发一次远程订阅定时过期检查。
 type SubAutoUpdateTickMsg time.Time
 
+// SubUpdateAnimTickMsg 推进订阅更新中的加载动画与卡片边框顺时针流动帧。
+type SubUpdateAnimTickMsg struct{}
+
 // SubHistoryLoadedMsg 订阅或覆写历史快照列表加载完成。
 type SubHistoryLoadedMsg struct {
 	Request   uint64

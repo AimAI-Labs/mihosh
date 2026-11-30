@@ -247,6 +247,69 @@ func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
 	assert.Contains(t, heading, "↻")
 }
 
+func TestSubscriptionUpdatingCardAndListAnimateClockwise(t *testing.T) {
+	i18n.Init()
+	colorProfile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() {
+		lipgloss.SetColorProfile(colorProfile)
+		i18n.SetLanguageOverride("")
+	})
+
+	remote := profile.Profile{
+		UID:    "r1",
+		Name:   "RemoteSub",
+		Source: profile.SubSource{Kind: profile.SourceRemote, URL: "https://example.com/sub"},
+	}
+	local := profile.Profile{
+		UID:    "l1",
+		Name:   "LocalSub",
+		Source: profile.SubSource{Kind: profile.SourceLocal, Path: "/tmp/local.yaml"},
+	}
+
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		t.Run(lang, func(t *testing.T) {
+			i18n.SetLanguageOverride(lang)
+			raw1 := renderSubCardFrame(remote, true, true, false, 64, subCardHeight, 1)
+			raw4 := renderSubCardFrame(remote, true, true, false, 64, subCardHeight, 4)
+			require.NotEqual(t, raw1, raw4)
+			require.NotContains(t, raw1, "48;2;")
+			require.NotContains(t, raw4, "48;2;")
+
+			lines1 := strings.Split(ansi.Strip(raw1), "\n")
+			lines4 := strings.Split(ansi.Strip(raw4), "\n")
+			require.Len(t, lines1, subCardHeight)
+			for _, line := range lines1 {
+				require.Equal(t, 64, common.DisplayWidth(line))
+			}
+
+			spin1 := subUpdateSpinner(1)
+			spin4 := subUpdateSpinner(4)
+			require.NotEqual(t, spin1, spin4)
+			badge1 := "[" + spin1 + " " + i18n.T("sub.updating") + "]"
+			badge4 := "[" + spin4 + " " + i18n.T("sub.updating") + "]"
+			assert.Contains(t, lines1[1], "RemoteSub "+badge1)
+			assert.Contains(t, lines4[1], "RemoteSub "+badge4)
+			assert.Contains(t, lines1[1], spin1)
+			assert.Contains(t, lines1[3], spin1+" "+i18n.T("sub.updating"))
+
+			row1 := ansi.Strip(renderSubRowFrame(remote, 1, true, true, false, 100, 1))
+			assert.Contains(t, row1, "RemoteSub "+badge1)
+			assert.Contains(t, row1, spin1+" "+i18n.T("sub.updating"))
+		})
+	}
+
+	// Batch updating animates remote cards while keeping local profiles static.
+	state := State{}.ApplySubs([]profile.Profile{remote, local}, "r1")
+	state = state.SetBatchUpdating()
+	state.updateAnimFrame = 3
+	ps := state.ToPageState(110, 24)
+	grid := layoutSubList(ps)
+	batchOut := ansi.Strip(renderList(ps, grid))
+	assert.Contains(t, batchOut, "RemoteSub ["+subUpdateSpinner(3)+" "+i18n.T("sub.updating")+"]")
+	assert.NotContains(t, batchOut, "LocalSub ["+subUpdateSpinner(3))
+}
+
 func TestSubscriptionActiveBorderSurvivesSelection(t *testing.T) {
 	colorProfile := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)

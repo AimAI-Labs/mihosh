@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/preferences"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/sub"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
@@ -22,10 +23,14 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		// 新增成功：刷新列表 + 提示，并自动触发首次更新
 		m.publishNotice(i18n.T("sub.added_toast"), messages.NoticeSuccess)
 		m.subState = m.subState.SetUpdating(msg.UID)
-		return m, tea.Sequence(
+		cmds := []tea.Cmd{tea.Sequence(
 			sub.FetchSubs(m.profileSvc),
 			sub.UpdateSubCmd(m.profileSvc, msg.UID),
-		), true
+		)}
+		if m.currentPage == layout.PageSub && !m.usingSavedController() {
+			cmds = append(cmds, m.subState.StartUpdateAnim())
+		}
+		return m, tea.Batch(cmds...), true
 
 	case messages.SubAddErrorMsg:
 		m.publishError(msg.Err)
@@ -58,7 +63,16 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 			return m, subAutoUpdateTick(), true
 		}
 		m.subState = m.subState.SetBatchUpdating()
-		return m, tea.Batch(subAutoUpdateTick(), sub.AutoUpdateDueSubsCmd(m.profileSvc)), true
+		cmds := []tea.Cmd{subAutoUpdateTick(), sub.AutoUpdateDueSubsCmd(m.profileSvc)}
+		if m.currentPage == layout.PageSub && !m.usingSavedController() {
+			cmds = append(cmds, m.subState.StartUpdateAnim())
+		}
+		return m, tea.Batch(cmds...), true
+
+	case messages.SubUpdateAnimTickMsg:
+		var cmd tea.Cmd
+		m.subState, cmd = m.subState.AdvanceUpdateAnim(m.currentPage == layout.PageSub && !m.usingSavedController())
+		return m, cmd, true
 
 	case messages.SubBatchFetchDoneMsg:
 		m.subState = m.subState.ClearBatchUpdating()

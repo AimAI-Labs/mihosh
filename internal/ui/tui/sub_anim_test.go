@@ -1,0 +1,66 @@
+package tui
+
+import (
+	"testing"
+
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/require"
+)
+
+func TestSubUpdateAnimLifecycleOnPageSub(t *testing.T) {
+	i18n.Init()
+	m := newTestModel(nil, "", 1000)
+	t.Cleanup(m.Close)
+	m.width, m.height = 100, 28
+	m.currentPage = layout.PageSub
+	m.connectionChecked, m.connectionReady = true, true
+	m.subState = m.subState.ApplySubs([]profile.Profile{
+		{
+			UID:    "r1",
+			Name:   "RemoteAlpha",
+			Source: profile.SubSource{Kind: profile.SourceRemote, URL: "https://example.com/sub"},
+		},
+	}, "r1")
+
+	before := ansi.Strip(m.renderPage(100, 24))
+
+	// Pressing 'u' starts both update command and a single animation tick.
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
+	m = next.(Model)
+	require.NotNil(t, cmd)
+	require.Nil(t, m.subState.StartUpdateAnim(), "a single tick is already pending")
+	started := ansi.Strip(m.renderPage(100, 24))
+	require.NotEqual(t, before, started)
+
+	// SubUpdateAnimTickMsg advances the animation frame and reschedules while on PageSub.
+	next, cmd = m.Update(messages.SubUpdateAnimTickMsg{})
+	m = next.(Model)
+	require.NotNil(t, cmd)
+	frame1 := ansi.Strip(m.renderPage(100, 24))
+	require.NotEqual(t, started, frame1)
+
+	// Leaving PageSub pauses tick rescheduling cleanly.
+	m.currentPage = layout.PageCore
+	next, cmd = m.Update(messages.SubUpdateAnimTickMsg{})
+	m = next.(Model)
+	require.Nil(t, cmd)
+
+	// Returning to PageSub resumes the animation tick without duplicating timers.
+	m.currentPage = layout.PageSub
+	require.NotNil(t, m.onPageChange())
+	require.Nil(t, m.subState.StartUpdateAnim())
+
+	// Completion stops animation ticks and clears the updating frame state.
+	next, _ = m.Update(messages.SubFetchDoneMsg{Result: service.ProfileUpdateResult{UID: "r1", Name: "RemoteAlpha"}})
+	m = next.(Model)
+	require.Nil(t, m.subState.StartUpdateAnim())
+	next, cmd = m.Update(messages.SubUpdateAnimTickMsg{})
+	m = next.(Model)
+	require.Nil(t, cmd)
+}

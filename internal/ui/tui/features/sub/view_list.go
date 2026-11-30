@@ -56,6 +56,10 @@ func subLayoutHit(x, y, width int) (listMode, hit bool) {
 }
 
 func renderSubRow(p service.Profile, position int, active, updating, selected bool, width int) string {
+	return renderSubRowFrame(p, position, active, updating, selected, width, 0)
+}
+
+func renderSubRowFrame(p service.Profile, position int, active, updating, selected bool, width, animFrame int) string {
 	palette := theme.Current()
 	cell := func(text string, span int, color lipgloss.Color) string {
 		text = strings.Join(strings.Fields(ansi.Strip(text)), " ")
@@ -70,16 +74,15 @@ func renderSubRow(p service.Profile, position int, active, updating, selected bo
 	}
 	prefix := cursor + mark + " " + cell(fmt.Sprintf("%d.", position), 5, palette.Success) + " "
 	updated, updateColor := relativeTime(p.UpdatedAt), palette.Muted
+	badges := subscriptionStatusBadges(p, active)
 	if updating {
-		updated, updateColor = i18n.T("sub.updating"), palette.Info
+		updated = subUpdateSpinner(animFrame) + " " + i18n.T("sub.updating")
+		updateColor = palette.Info
+		badges = subscriptionUpdatingBadge(animFrame)
 	}
 
 	const uidWidth, kindWidth, timeWidth = 8, 6, 14
 	available := width - lipgloss.Width(prefix)
-	badges := ""
-	if !updating {
-		badges = subscriptionStatusBadges(p, active)
-	}
 	flex := available - uidWidth - kindWidth - timeWidth - 4
 	var row string
 	if flex >= 16 {

@@ -171,6 +171,9 @@ func (m *Model) onPageChange() tea.Cmd {
 	case layout.PageSub:
 		width, height := m.getPageSize()
 		m.subState, _ = m.subState.Update(messages.PageResizeMsg{Width: width, Height: height})
+		if !m.usingSavedController() {
+			cmd = tea.Batch(cmd, m.subState.StartUpdateAnim())
+		}
 	}
 	return tea.Batch(cmd, m.placeholderTickCmd())
 }

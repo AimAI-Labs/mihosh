@@ -15,17 +15,26 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+var subUpdateSpinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+func subUpdateSpinner(frame int) string {
+	n := len(subUpdateSpinnerFrames)
+	return subUpdateSpinnerFrames[((frame%n)+n)%n]
+}
+
 func renderList(state PageState, grid common.CardGrid) string {
 	if len(state.FilteredIdx) == 0 {
 		return common.MutedStyle().Render(i18n.T("sub.empty"))
 	}
 	list := grid.Render(func(i, width, height int) string {
 		p := state.Subs[state.FilteredIdx[i]]
-		active, updating, selected := p.UID == state.ActiveUID, p.UID == state.UpdatingUID, i == grid.Window.Selected
+		active := p.UID == state.ActiveUID
+		updating := p.UID == state.UpdatingUID || (state.BatchUpdating && p.Source.Kind == service.SourceRemote)
+		selected := i == grid.Window.Selected
 		if state.ListMode {
-			return renderSubRow(p, i+1, active, updating, selected, width)
+			return renderSubRowFrame(p, i+1, active, updating, selected, width, state.UpdateAnimFrame)
 		}
-		return renderSubCard(p, active, updating, selected, width, height)
+		return renderSubCardFrame(p, active, updating, selected, width, height, state.UpdateAnimFrame)
 	})
 	list = lipgloss.PlaceHorizontal(state.Width-subScrollWidth, lipgloss.Left, list)
 	bar := common.BuildVerticalScrollbar((grid.Rows.End-grid.Rows.Start)*grid.CardHeight,
@@ -34,6 +43,10 @@ func renderList(state PageState, grid common.CardGrid) string {
 }
 
 func renderSubCard(p service.Profile, active, updating, selected bool, width, height int) string {
+	return renderSubCardFrame(p, active, updating, selected, width, height, 0)
+}
+
+func renderSubCardFrame(p service.Profile, active, updating, selected bool, width, height, animFrame int) string {
 	palette := theme.Current()
 	frame, border, titleColor := theme.Frame(), palette.Border, palette.Bright
 	if selected {
@@ -42,9 +55,9 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 	if active {
 		border = palette.Success
 	}
-	badges := ""
-	if !updating {
-		badges = subscriptionStatusBadges(p, active)
+	badges := subscriptionStatusBadges(p, active)
+	if updating {
+		badges = subscriptionUpdatingBadge(animFrame)
 	}
 	if height < 3 {
 		line := lipgloss.NewStyle().Width(width).Render(formatSubscriptionTitle(p.Name, titleColor, badges, width))
@@ -60,7 +73,7 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 		}
 		action = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary)).Render("↻")
 		if updating {
-			action = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Render("⟳")
+			action = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Bold(true).Render(subUpdateSpinner(animFrame))
 		}
 	}
 	if source != "" {
@@ -81,7 +94,7 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 		updated += " · ↻ " + service.FormatUpdateInterval(p.Source.UpdateInterval)
 	}
 	if updating {
-		updated = i18n.T("sub.updating")
+		updated = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Render(subUpdateSpinner(animFrame) + " " + i18n.T("sub.updating"))
 	}
 
 	inner := max(1, width-4)
@@ -122,7 +135,17 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 	}
 	lines := []string{common.CardHeading(inner, title, action)}
 	lines = append(lines, kind, updated, traffic, expiry, transfer, progress, "")
+	if updating {
+		return common.RenderCardWithFlowingBorder(width, frame, border, lines[:height-2], animFrame)
+	}
 	return common.RenderCardWithBorder(width, frame, border, lines[:height-2])
+}
+
+func subscriptionUpdatingBadge(frame int) string {
+	palette := theme.Current()
+	// Foreground-only styling keeps cards free of 48;2; background fills.
+	return lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Bold(true).
+		Render("[" + subUpdateSpinner(frame) + " " + i18n.T("sub.updating") + "]")
 }
 
 func formatSubscriptionTitle(name string, titleColor lipgloss.Color, badges string, maxWidth int) string {

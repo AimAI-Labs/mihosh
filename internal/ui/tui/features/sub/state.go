@@ -52,11 +52,15 @@ type State struct {
 	// 鼠标双击
 	doubleClickDetector common.DoubleClickDetector[struct{}]
 
-	updatingUID   string // 当前正在更新的订阅 UID
-	batchUpdating bool   // 当前是否正在批量更新远程订阅
+	updatingUID       string // 当前正在更新的订阅 UID
+	batchUpdating     bool   // 当前是否正在批量更新远程订阅
+	updateAnimFrame   int    // 更新加载动画与边框流动帧序号
+	updateAnimPending bool   // 防止重复调度动画定时器
 
 	svc *service.ProfileService
 }
+
+const subUpdateAnimInterval = 80 * time.Millisecond
 
 // NewState 初始化订阅配置状态
 func NewState(svc *service.ProfileService) State {
@@ -84,26 +88,28 @@ func (s State) ToPageState(width, height int) PageState {
 		editFormVal = *s.editForm
 	}
 	return PageState{
-		Subs:           s.subs,
-		FilteredIdx:    s.filteredIdx,
-		ActiveUID:      s.activeUID,
-		FilterText:     s.filter,
-		FilterMode:     s.filterMode,
-		FilterEngine:   s.filterEngine,
-		Selected:       s.selected,
-		ScrollTop:      s.scrollTop,
-		ListMode:       s.listMode,
-		Width:          width,
-		Height:         height,
-		ShowAddForm:    s.showAddForm,
-		AddForm:        addFormVal,
-		ShowEditForm:   s.showEditForm,
-		EditForm:       editFormVal,
-		ShowDeleteConf: s.showDeleteConf,
-		DeleteUID:      s.deleteUID,
-		UpdatingUID:    s.updatingUID,
-		File:           s.file,
-		History:        s.history,
+		Subs:            s.subs,
+		FilteredIdx:     s.filteredIdx,
+		ActiveUID:       s.activeUID,
+		FilterText:      s.filter,
+		FilterMode:      s.filterMode,
+		FilterEngine:    s.filterEngine,
+		Selected:        s.selected,
+		ScrollTop:       s.scrollTop,
+		ListMode:        s.listMode,
+		Width:           width,
+		Height:          height,
+		ShowAddForm:     s.showAddForm,
+		AddForm:         addFormVal,
+		ShowEditForm:    s.showEditForm,
+		EditForm:        editFormVal,
+		ShowDeleteConf:  s.showDeleteConf,
+		DeleteUID:       s.deleteUID,
+		UpdatingUID:     s.updatingUID,
+		BatchUpdating:   s.batchUpdating,
+		UpdateAnimFrame: s.updateAnimFrame,
+		File:            s.file,
+		History:         s.history,
 	}
 }
 
@@ -397,6 +403,9 @@ func (s State) SetBatchUpdating() State {
 // ClearBatchUpdating 清除批量更新标记。
 func (s State) ClearBatchUpdating() State {
 	s.batchUpdating = false
+	if !s.isUpdating() {
+		s.updateAnimFrame = 0
+	}
 	return s
 }
 
@@ -409,7 +418,33 @@ func (s State) SetUpdating(uid string) State {
 // ClearUpdating 清除正在更新的订阅标记。
 func (s State) ClearUpdating() State {
 	s.updatingUID = ""
+	if !s.isUpdating() {
+		s.updateAnimFrame = 0
+	}
 	return s
+}
+
+func (s State) isUpdating() bool { return s.updatingUID != "" || s.batchUpdating }
+
+// StartUpdateAnim schedules a single animation tick while any subscription update is active.
+func (s *State) StartUpdateAnim() tea.Cmd {
+	if !s.isUpdating() || s.updateAnimPending {
+		return nil
+	}
+	s.updateAnimPending = true
+	return tea.Tick(subUpdateAnimInterval, func(time.Time) tea.Msg {
+		return messages.SubUpdateAnimTickMsg{}
+	})
+}
+
+// AdvanceUpdateAnim advances the spinner and border flow frame when visible on the Subscriptions page.
+func (s State) AdvanceUpdateAnim(visible bool) (State, tea.Cmd) {
+	s.updateAnimPending = false
+	if !s.isUpdating() || !visible {
+		return s, nil
+	}
+	s.updateAnimFrame++
+	return s, s.StartUpdateAnim()
 }
 
 // openEditForm 打开当前选中订阅的编辑表单（预填名称 + 来源）。

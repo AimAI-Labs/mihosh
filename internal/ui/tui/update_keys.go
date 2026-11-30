@@ -240,6 +240,9 @@ func (m Model) dispatchToPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		pw, ph := m.getPageSize()
 		m.subState, _ = m.subState.Update(messages.PageResizeMsg{Width: pw, Height: ph})
 		m.subState, cmd = m.subState.Update(msg)
+		if animCmd := m.subState.StartUpdateAnim(); animCmd != nil {
+			cmd = tea.Batch(cmd, animCmd)
+		}
 
 	case layout.PageSettings:
 		oldLanguage := ""

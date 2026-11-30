@@ -102,15 +102,121 @@ func RenderCard(width int, border lipgloss.Color, rows []string) string {
 // RenderCardWithBorder renders a bordered card using a custom border frame.
 func RenderCardWithBorder(width int, frame lipgloss.Border, border lipgloss.Color, rows []string) string {
 	inner := max(1, width-4)
+	bodyStyle, prepared := prepareCardRows(inner, rows)
+	return bodyStyle.Border(frame).
+		BorderForeground(theme.Resolve(border)).
+		Padding(0, 1).Width(width - 2).Render(strings.Join(prepared, "\n"))
+}
+
+// RenderCardWithFlowingBorder renders a card whose border carries a clockwise flowing highlight.
+func RenderCardWithFlowingBorder(width int, frame lipgloss.Border, border lipgloss.Color, rows []string, animFrame int) string {
+	if width < 4 || len(rows) == 0 {
+		return RenderCardWithBorder(width, frame, border, rows)
+	}
+	palette := theme.Current()
+	inner := width - 4
+	height := len(rows) + 2
+	perimeter := 2*(width-1) + 2*(height-1)
+	step := 2
+	if perimeter < 24 {
+		step = 1
+	}
+	head := ((animFrame*step)%perimeter + perimeter) % perimeter
+	tailLen := max(6, min(18, perimeter/5))
+
+	// Foreground-only styles keep subscription cards compatible with terminal default backgrounds.
+	tierStyles := [4]lipgloss.Style{
+		lipgloss.NewStyle().Foreground(theme.Resolve(border)),
+		lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary)),
+		lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Bold(true),
+		lipgloss.NewStyle().Foreground(theme.Resolve(palette.Bright)).Bold(true),
+	}
+	tierFor := func(idx int) int {
+		dist := (head - idx + perimeter) % perimeter
+		switch {
+		case dist < 3:
+			return 3
+		case dist < max(4, tailLen/2):
+			return 2
+		case dist < tailLen:
+			return 1
+		default:
+			return 0
+		}
+	}
+	glyphFor := func(glyph string, tier int) string {
+		if tier >= 2 {
+			switch glyph {
+			case "─":
+				return "━"
+			case "│":
+				return "┃"
+			}
+		}
+		return glyph
+	}
+	renderHorizontal := func(leftCorner, fill, rightCorner string, idxAt func(x int) int) string {
+		var out strings.Builder
+		runTier := -1
+		var run strings.Builder
+		flush := func() {
+			if run.Len() > 0 && runTier >= 0 {
+				out.WriteString(tierStyles[runTier].Render(run.String()))
+				run.Reset()
+			}
+		}
+		for x := 0; x < width; x++ {
+			ch := fill
+			switch x {
+			case 0:
+				ch = leftCorner
+			case width - 1:
+				ch = rightCorner
+			}
+			tier := tierFor(idxAt(x))
+			if tier != runTier {
+				flush()
+				runTier = tier
+			}
+			run.WriteString(glyphFor(ch, tier))
+		}
+		flush()
+		return out.String()
+	}
+
+	topLine := renderHorizontal(frame.TopLeft, frame.Top, frame.TopRight, func(x int) int { return x })
+	bottomBase := (width - 1) + (height - 1)
+	bottomLine := renderHorizontal(frame.BottomLeft, frame.Bottom, frame.BottomRight, func(x int) int {
+		return bottomBase + (width - 1 - x)
+	})
+
+	bodyStyle, prepared := prepareCardRows(inner, rows)
+	out := make([]string, 0, height)
+	out = append(out, topLine)
+	leftBase := 2*(width-1) + (height - 1)
+	for rowIdx, content := range prepared {
+		y := rowIdx + 1
+		leftTier := tierFor(leftBase + (height - 1 - y))
+		rightTier := tierFor((width - 1) + y)
+		leftEdge := tierStyles[leftTier].Render(glyphFor(frame.Left, leftTier))
+		rightEdge := tierStyles[rightTier].Render(glyphFor(frame.Right, rightTier))
+		pad := max(0, inner-lipgloss.Width(content))
+		mid := bodyStyle.Render(" " + content + strings.Repeat(" ", pad+1))
+		out = append(out, leftEdge+mid+rightEdge)
+	}
+	out = append(out, bottomLine)
+	return strings.Join(out, "\n")
+}
+
+func prepareCardRows(inner int, rows []string) (lipgloss.Style, []string) {
 	bodyStyle := lipgloss.NewStyle().Foreground(theme.Resolve(theme.Current().Foreground))
 	reset := ansi.SGR(0)
 	base := strings.TrimSuffix(bodyStyle.Inline(true).Render(""), reset)
 	// Restore the themed foreground after an inline label resets its color.
 	restore := strings.NewReplacer(reset, reset+base, ansi.ResetStyle, ansi.ResetStyle+base)
+	prepared := make([]string, len(rows))
 	for i, row := range rows {
-		rows[i] = restore.Replace(ansi.Truncate(row, inner, "…"))
+		prepared[i] = restore.Replace(ansi.Truncate(row, inner, "…"))
 	}
-	return bodyStyle.Border(frame).
-		BorderForeground(theme.Resolve(border)).
-		Padding(0, 1).Width(width - 2).Render(strings.Join(rows, "\n"))
+	return bodyStyle, prepared
 }

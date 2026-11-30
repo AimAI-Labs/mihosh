@@ -39,15 +39,17 @@ type PageState struct {
 	Width     int
 	Height    int
 
-	ShowAddForm    bool
-	AddForm        addForm
-	ShowEditForm   bool
-	EditForm       addForm
-	ShowDeleteConf bool
-	DeleteUID      string
-	UpdatingUID    string
-	File           fileView
-	History        historyView
+	ShowAddForm     bool
+	AddForm         addForm
+	ShowEditForm    bool
+	EditForm        addForm
+	ShowDeleteConf  bool
+	DeleteUID       string
+	UpdatingUID     string
+	BatchUpdating   bool
+	UpdateAnimFrame int
+	File            fileView
+	History         historyView
 }
 
 // RenderSubPage 渲染订阅页。
