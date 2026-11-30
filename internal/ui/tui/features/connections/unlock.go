@@ -19,9 +19,10 @@ type unlockItem struct {
 }
 
 type unlockView struct {
-	open   bool
-	cursor int
-	items  []unlockItem
+	open      bool
+	cursor    int
+	items     []unlockItem
+	quickView unlockQuickView
 }
 
 type unlockState struct {
@@ -31,6 +32,7 @@ type unlockState struct {
 	indices []int
 	ctx     context.Context
 	cancel  context.CancelFunc
+	quick   unlockQuickState
 }
 
 func (s *State) openUnlock() {
@@ -58,10 +60,15 @@ func (u *unlockState) cancelChecks() {
 
 func (s *State) closeUnlock() {
 	s.unlock.cancelChecks()
+	s.unlock.quick.stop()
+	s.unlock.quick = unlockQuickState{}
 	s.unlock.open = false
 }
 
 func (s State) handleUnlockKey(msg tea.KeyMsg) (State, tea.Cmd) {
+	if s.unlock.quick.pane != unlockQuickClosed {
+		return s.handleQuickKey(msg)
+	}
 	columns := unlockColumns(s.unlock.width)
 	switch {
 	case key.Matches(msg, common.Keys.Escape), msg.String() == "q":
@@ -82,6 +89,8 @@ func (s State) handleUnlockKey(msg tea.KeyMsg) (State, tea.Cmd) {
 		return s.startUnlock([]int{s.unlock.cursor})
 	case msg.String() == "S":
 		return s.startAllUnlockChecks()
+	case msg.String() == "b", msg.String() == "B":
+		return s.openQuickUnlock()
 	}
 	return s, nil
 }
@@ -92,6 +101,9 @@ func (u *unlockState) move(delta int) {
 
 func (s State) clickUnlock(x, y, width, height int) (State, tea.Cmd) {
 	s.unlock.width = width
+	if s.unlock.quick.pane != unlockQuickClosed {
+		return s.clickQuickUnlock(x, y, width, height)
+	}
 	popup, layout := s.unlock.popup(width, height)
 	left, top, right, bottom := popup.Bounds()
 	if x < left || x >= right || y < top || y >= bottom {
@@ -99,6 +111,9 @@ func (s State) clickUnlock(x, y, width, height int) (State, tea.Cmd) {
 		return s, nil
 	}
 	x, y = x-left, y-top
+	if y == 1 && x >= layout.quickButtonX && x < layout.quickButtonX+layout.quickButtonW {
+		return s.openQuickUnlock()
+	}
 	if y == 1 && x >= layout.allButtonX && x < layout.allButtonX+layout.allButtonW {
 		return s.startAllUnlockChecks()
 	}

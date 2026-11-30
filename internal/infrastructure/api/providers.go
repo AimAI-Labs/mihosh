@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,35 +16,22 @@ import (
 
 var ErrProvidersUnsupported = errors.New("provider API unavailable on this core")
 
+type providerResponse struct {
+	Vehicle   string    `json:"vehicleType"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Proxies   []struct {
+		Name string `json:"name"`
+	} `json:"proxies"`
+	RuleCount int `json:"ruleCount"`
+}
+
 func (c *Client) GetProviders(kind model.ProviderKind) ([]model.Provider, error) {
-	path, err := providersPath(kind)
+	providers, err := c.getProviders(context.Background(), kind)
 	if err != nil {
 		return nil, err
 	}
-	data, err := c.DoRequest(http.MethodGet, path, nil)
-	if err != nil {
-		var status *APIError
-		if errors.As(err, &status) && (status.StatusCode == http.StatusNotFound || status.StatusCode == http.StatusNotImplemented) {
-			return nil, ErrProvidersUnsupported
-		}
-		return nil, err
-	}
-	var payload struct {
-		Providers *map[string]struct {
-			Vehicle   string     `json:"vehicleType"`
-			UpdatedAt time.Time  `json:"updatedAt"`
-			Proxies   []struct{} `json:"proxies"`
-			RuleCount int        `json:"ruleCount"`
-		} `json:"providers"`
-	}
-	if err := json.Unmarshal(data, &payload); err != nil {
-		return nil, err
-	}
-	if payload.Providers == nil {
-		return nil, errors.New("missing provider list")
-	}
-	items := make([]model.Provider, 0, len(*payload.Providers))
-	for name, p := range *payload.Providers {
+	items := make([]model.Provider, 0, len(providers))
+	for name, p := range providers {
 		count := p.RuleCount
 		if kind == model.ProxyProvider {
 			count = len(p.Proxies)
@@ -52,6 +40,48 @@ func (c *Client) GetProviders(kind model.ProviderKind) ([]model.Provider, error)
 	}
 	slices.SortFunc(items, func(a, b model.Provider) int { return strings.Compare(a.Name, b.Name) })
 	return items, nil
+}
+
+func (c *Client) GetProxyProviderNodes(ctx context.Context) (map[string][]string, error) {
+	providers, err := c.getProviders(ctx, model.ProxyProvider)
+	if err != nil {
+		return nil, err
+	}
+	nodes := make(map[string][]string, len(providers))
+	for name, p := range providers {
+		if strings.EqualFold(p.Vehicle, "Compatible") {
+			continue
+		}
+		for _, proxy := range p.Proxies {
+			nodes[name] = append(nodes[name], proxy.Name)
+		}
+	}
+	return nodes, nil
+}
+
+func (c *Client) getProviders(ctx context.Context, kind model.ProviderKind) (map[string]providerResponse, error) {
+	path, err := providersPath(kind)
+	if err != nil {
+		return nil, err
+	}
+	data, err := c.doRequest(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		var status *APIError
+		if errors.As(err, &status) && (status.StatusCode == http.StatusNotFound || status.StatusCode == http.StatusNotImplemented) {
+			return nil, ErrProvidersUnsupported
+		}
+		return nil, err
+	}
+	var payload struct {
+		Providers *map[string]providerResponse `json:"providers"`
+	}
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return nil, err
+	}
+	if payload.Providers == nil {
+		return nil, errors.New("missing provider list")
+	}
+	return *payload.Providers, nil
 }
 
 func (c *Client) RefreshProvider(kind model.ProviderKind, name string) error {

@@ -13,7 +13,11 @@ import (
 
 // GetProxies 获取所有代理信息
 func (c *Client) GetProxies() (map[string]model.Proxy, error) {
-	data, err := c.DoRequest("GET", "/proxies", nil)
+	return c.GetProxiesContext(context.Background())
+}
+
+func (c *Client) GetProxiesContext(ctx context.Context) (map[string]model.Proxy, error) {
+	data, err := c.doRequest(ctx, "GET", "/proxies", nil)
 	if err != nil {
 		return nil, err
 	}

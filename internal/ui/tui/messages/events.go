@@ -1,6 +1,7 @@
 package messages
 
 import (
+	"context"
 	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -179,6 +180,18 @@ type UnlockTestMsg struct {
 	BatchID uint64
 	TaskID  int
 	Result  model.UnlockResult
+}
+
+type UnlockBatchNodesMsg struct {
+	Context context.Context
+	Nodes   []model.UnlockNode
+	Err     error
+}
+
+type UnlockBatchReadyMsg struct {
+	Context context.Context
+	Proxies []string
+	Err     error
 }
 
 // ========= Rules Messages =========

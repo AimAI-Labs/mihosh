@@ -2,6 +2,10 @@ package model
 
 import "time"
 
+type UnlockNode struct {
+	Name, Provider string
+}
+
 type UnlockStatus string
 
 const (

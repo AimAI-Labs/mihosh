@@ -4,10 +4,14 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
+	"github.com/stretchr/testify/require"
 )
 
 type unlockFixture func(*http.Request) (*http.Response, error)
@@ -81,4 +85,25 @@ func TestUnlockWithoutProxyFails(t *testing.T) {
 	if result.Status != model.UnlockFailed || result.CheckedAt.IsZero() {
 		t.Fatalf("got %+v", result)
 	}
+}
+
+func TestUnlockBatchListsConcreteNodesAndProviderMembers(t *testing.T) {
+	controller := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("unexpected method %s", r.Method)
+		}
+		switch r.URL.Path {
+		case "/proxies":
+			_, _ = io.WriteString(w, `{"proxies":{"GLOBAL":{"all":["alpha"]},"DIRECT":{},"alpha":{},"bravo":{"provider-name":"source"}}}`)
+		case "/providers/proxies":
+			_, _ = io.WriteString(w, `{"providers":{"default":{"vehicleType":"Compatible","proxies":[{"name":"alpha"}]},"source":{"vehicleType":"HTTP","proxies":[{"name":"bravo"},{"name":"alpha"}]}}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer controller.Close()
+	client := api.NewClient(config.MihomoEndpoint{ExternalController: controller.URL}, 1000)
+	nodes, err := UnlockBatchNodes(t.Context(), client)
+	require.NoError(t, err)
+	require.Equal(t, []model.UnlockNode{{Name: "alpha"}, {Name: "alpha", Provider: "source"}, {Name: "bravo", Provider: "source"}}, nodes)
 }

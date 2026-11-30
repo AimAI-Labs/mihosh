@@ -2,12 +2,13 @@ package model
 
 // Proxy 代理信息
 type Proxy struct {
-	Name    string   `json:"name"`
-	Type    string   `json:"type"`
-	UDP     bool     `json:"udp"`
-	History []Delay  `json:"history"`
-	All     []string `json:"all,omitempty"`
-	Now     string   `json:"now,omitempty"`
+	Name     string   `json:"name"`
+	Type     string   `json:"type"`
+	UDP      bool     `json:"udp"`
+	History  []Delay  `json:"history"`
+	All      []string `json:"all,omitempty"`
+	Now      string   `json:"now,omitempty"`
+	Provider string   `json:"provider-name,omitempty"`
 }
 
 // Delay 延迟信息

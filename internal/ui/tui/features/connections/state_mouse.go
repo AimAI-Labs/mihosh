@@ -225,7 +225,11 @@ func (s State) HandleMouseScroll(up bool, mainX, mainY, mainWidth, mainHeight in
 		if up {
 			delta = -delta
 		}
-		s.unlock.move(delta)
+		if s.unlock.quick.pane != unlockQuickClosed {
+			s.unlock.quick.move(delta)
+		} else {
+			s.unlock.move(delta)
+		}
 		return s, nil
 	}
 	if s.currentIP.modalOpen {

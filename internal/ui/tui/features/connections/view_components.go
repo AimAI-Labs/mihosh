@@ -681,6 +681,9 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 		}
 	}
 	if s.unlock.open {
+		if quick := s.unlock.quick; quick.pane != unlockQuickClosed {
+			return quick.helpHints()
+		}
 		arrows := "↑↓"
 		if unlockColumns(width) > 1 {
 			arrows = "↑↓←→"
@@ -688,6 +691,7 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 		return []common.InlineHelpHint{
 			{Key: arrows, Desc: i18n.T("help.conns.hint_select")},
 			{Key: "↵", Desc: i18n.T("conns.unlock.run_one")},
+			{Key: "B", Desc: quickUnlockStatus("title")},
 			{Key: "Esc", Desc: i18n.T("conns.unlock.close")},
 		}
 	}

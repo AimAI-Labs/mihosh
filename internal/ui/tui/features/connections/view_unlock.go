@@ -19,9 +19,9 @@ const (
 )
 
 type unlockCardLayout struct {
-	grid       common.CardGrid
-	allButtonX int
-	allButtonW int
+	grid                       common.CardGrid
+	allButtonX, allButtonW     int
+	quickButtonX, quickButtonW int
 }
 
 func unlockPanelWidth(width int) int { return max(12, min(116, width-2)) }
@@ -32,6 +32,10 @@ func unlockColumns(width int) int {
 }
 
 func (u unlockView) popup(width, height int) (dialog.Dialog, unlockCardLayout) {
+	if u.quickView.pane != unlockQuickClosed {
+		popup, _ := u.quickView.popup(width, height)
+		return popup, unlockCardLayout{}
+	}
 	panelWidth := unlockPanelWidth(width)
 	bodyWidth := panelWidth - 2*unlockGridInset
 	viewportHeight := max(1, height-1)
@@ -45,12 +49,16 @@ func (u unlockView) popup(width, height int) (dialog.Dialog, unlockCardLayout) {
 	}
 	title := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Bright)).Bold(true).Render(i18n.T("conns.unlock.title"))
 	button := "S " + i18n.T("conns.unlock.run_all")
-	if bodyWidth < lipgloss.Width(button)+4 {
+	quick := "B " + quickUnlockStatus("title")
+	if bodyWidth < lipgloss.Width(quick+button)+8 {
 		button = "S"
+		quick = "B"
 	}
 	buttonWidth := lipgloss.Width(button)
+	quickWidth := lipgloss.Width(quick)
 	button = lipgloss.NewStyle().Foreground(theme.Resolve(buttonColor)).Bold(true).Render(button)
-	body := []string{common.CardHeading(bodyWidth, title, button)}
+	quick = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary)).Bold(true).Render(quick)
+	body := []string{common.CardHeading(bodyWidth, title, quick+"  "+button)}
 	var grid common.CardGrid
 	if available := viewportHeight - unlockGridTop - 1; available > 0 && len(u.items) > 0 {
 		columns := unlockColumns(width)
@@ -70,8 +78,11 @@ func (u unlockView) popup(width, height int) (dialog.Dialog, unlockCardLayout) {
 		body = append(body, strings.Split(lipgloss.JoinHorizontal(lipgloss.Top, cards, bar), "\n")...)
 	}
 	panel := common.RenderCard(panelWidth, palette.Primary, body)
-	return dialog.New(panel, width, viewportHeight).Clipped(),
-		unlockCardLayout{grid: grid, allButtonX: panelWidth - unlockGridInset - buttonWidth, allButtonW: buttonWidth}
+	allX := panelWidth - unlockGridInset - buttonWidth
+	return dialog.New(panel, width, viewportHeight).Clipped(), unlockCardLayout{
+		grid: grid, allButtonX: allX, allButtonW: buttonWidth,
+		quickButtonX: allX - 2 - quickWidth, quickButtonW: quickWidth,
+	}
 }
 
 func renderUnlockCard(item unlockItem, selected bool, width, height int) string {

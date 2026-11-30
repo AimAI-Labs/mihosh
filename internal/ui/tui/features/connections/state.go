@@ -252,6 +252,7 @@ func (s *State) appendClosed(conn model.Connection) {
 // CancelTest 取消当前正在进行的测试
 func (s *State) CancelTest() {
 	s.unlock.cancelChecks()
+	s.unlock.quick.stop()
 	s.currentIP.cancelFetch()
 	if s.testCancel != nil {
 		s.testCancel()
@@ -316,7 +317,7 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		Query:                s.currentQuery(),
 		queryCache:           s.queryCache,
 		connGen:              s.connGen,
-		Unlock:               s.unlock.unlockView,
+		Unlock:               s.unlock.view(),
 		DNS:                  s.dns,
 		CurrentIP:            s.currentIPBarState(),
 		CurrentIPModalOpen:   s.currentIP.modalOpen,
@@ -350,6 +351,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if msg.Invalidate || msg.ProxyURL != s.proxyAddr || msg.ReadOnly {
 			s.routePending = false
 			s.CancelTest()
+			s.unlock.quick = unlockQuickState{}
 			s.currentIP.invalidate()
 			for i := range s.unlock.items {
 				s.unlock.items[i].result = model.UnlockResult{}
@@ -358,7 +360,14 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		return s.UpdateProxyAddr(msg.ProxyURL), nil
 
 	case messages.UnlockTestMsg:
+		if s.unlock.quick.batch.Active() {
+			return s.completeQuickCheck(msg)
+		}
 		return s.completeUnlock(msg)
+	case messages.UnlockBatchNodesMsg:
+		return s.applyQuickNodes(msg), nil
+	case messages.UnlockBatchReadyMsg:
+		return s.applyQuickProxies(msg)
 	case messages.DNSQueryResultMsg:
 		return s.applyDNSQueryResult(msg)
 	case messages.CurrentIPInfoMsg:
