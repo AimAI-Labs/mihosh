@@ -19,7 +19,7 @@ func OverlayLogDetailPopup(
 	width, height, scroll int,
 ) string {
 	popup := renderLogDetailPopup(log, parsed, resolved, sourcePrivate, width, height, scroll)
-	return dialog.New(popup, width, height).Clipped().Overlay(base, true)
+	return popup.Overlay(base, true)
 }
 
 // renderLogDetailPopup 渲染日志详情模态弹窗（单列布局）
@@ -29,7 +29,7 @@ func renderLogDetailPopup(
 	resolved *model.ResolvedIP,
 	sourcePrivate bool,
 	width, height, scroll int,
-) string {
+) dialog.Dialog {
 	popupWidth := width * 80 / 100
 	if popupWidth < 60 {
 		popupWidth = 60
@@ -89,5 +89,5 @@ func renderLogDetailPopup(
 	}
 
 	body := strings.Join(output, "\n")
-	return common.RenderTokyoPanel(i18n.T("logs.detail.title"), body, popupWidth)
+	return dialog.Panel(i18n.T("logs.detail.title"), body, popupWidth, width, height)
 }

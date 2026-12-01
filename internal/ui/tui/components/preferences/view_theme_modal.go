@@ -165,8 +165,7 @@ func buildThemeModal(state PageState, width, height int) themeDialog {
 		sections = append(sections, common.FormatInlineHintRow(row))
 	}
 
-	content := common.RenderBorderedPanel(title, strings.Join(sections, "\n"), modalWidth, common.TokyoBlue(), common.TokyoForeground())
-	d.Dialog = dialog.New(content, width, height).Clipped()
+	d.Dialog = dialog.Panel(title, strings.Join(sections, "\n"), modalWidth, width, height)
 	return d
 }
 

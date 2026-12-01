@@ -47,7 +47,6 @@ func (u unlockView) popup(width, height int) (dialog.Dialog, unlockCardLayout) {
 			break
 		}
 	}
-	title := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Bright)).Bold(true).Render(i18n.T("conns.unlock.title"))
 	button := "S " + i18n.T("conns.unlock.run_all")
 	quick := "B " + quickUnlockStatus("title")
 	if bodyWidth < lipgloss.Width(quick+button)+8 {
@@ -58,7 +57,7 @@ func (u unlockView) popup(width, height int) (dialog.Dialog, unlockCardLayout) {
 	quickWidth := lipgloss.Width(quick)
 	button = lipgloss.NewStyle().Foreground(theme.Resolve(buttonColor)).Bold(true).Render(button)
 	quick = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary)).Bold(true).Render(quick)
-	body := []string{common.CardHeading(bodyWidth, title, quick+"  "+button)}
+	body := []string{common.CardHeading(bodyWidth, "", quick+"  "+button)}
 	var grid common.CardGrid
 	if available := viewportHeight - unlockGridTop - 1; available > 0 && len(u.items) > 0 {
 		columns := unlockColumns(width)
@@ -77,9 +76,8 @@ func (u unlockView) popup(width, height int) (dialog.Dialog, unlockCardLayout) {
 		body = append(body, "")
 		body = append(body, strings.Split(lipgloss.JoinHorizontal(lipgloss.Top, cards, bar), "\n")...)
 	}
-	panel := common.RenderCard(panelWidth, palette.Primary, body)
 	allX := panelWidth - unlockGridInset - buttonWidth
-	return dialog.New(panel, width, viewportHeight).Clipped(), unlockCardLayout{
+	return dialog.Panel(i18n.T("conns.unlock.title"), strings.Join(body, "\n"), panelWidth, width, viewportHeight), unlockCardLayout{
 		grid: grid, allButtonX: allX, allButtonW: buttonWidth,
 		quickButtonX: allX - 2 - quickWidth, quickButtonW: quickWidth,
 	}

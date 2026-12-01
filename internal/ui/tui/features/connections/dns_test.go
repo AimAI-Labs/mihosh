@@ -9,12 +9,42 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/require"
 )
+
+func TestDNSDialogKeepsCompactSelectorAndResultScrollable(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("zh-CN")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	const width, height = 18, 8
+	s := State{dns: dnsQueryView{open: true, width: width, height: height, input: newDNSInput(), resp: &model.DNSQueryResponse{
+		Answer: []model.DNSAnswer{{Name: "example.test.", Type: 1, TTL: 30, Data: "203.0.113.42"}},
+	}}}
+	popup, layout := s.dns.popup(width, height)
+	left, top, right, bottom := popup.Bounds()
+	lines := strings.Split(ansi.Strip(popup.View()), "\n")
+	require.Contains(t, lines[top], i18n.T("conns.dns.title"))
+	require.Equal(t, theme.Frame().BottomRight, ansi.Cut(lines[bottom-1], right-1, right))
+	require.Len(t, layout.typeHits, 2)
+	next := layout.typeHits[1]
+	s, cmd := s.clickDNS(left+next.x, top+next.y, width, height)
+	require.Nil(t, cmd)
+	require.Equal(t, "AAAA", s.dns.currentRecordType())
+
+	require.Positive(t, layout.maxScroll)
+	for range layout.maxScroll + 2 {
+		s, _ = s.Update(tea.KeyMsg{Type: tea.KeyDown})
+	}
+	require.Equal(t, layout.maxScroll, s.dns.scroll)
+	s, _ = s.HandleMouseScroll(true, left, top, width, height)
+	require.Equal(t, layout.maxScroll-1, s.dns.scroll)
+}
 
 func TestDNSQueryModalPrefillsSelectedHostQueriesAndDetectsFakeIP(t *testing.T) {
 	i18n.Init()

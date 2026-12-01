@@ -15,7 +15,6 @@ import (
 
 const (
 	currentIPModalMaxWidth   = 76
-	currentIPModalMinWidth   = 24
 	currentIPModalTwoColMinW = 56
 	currentIPModalColGap     = 2
 	currentIPModalCardInset  = 2 // 1 border + 1 horizontal padding
@@ -47,17 +46,10 @@ func LayoutCurrentIPModal(state CurrentIPBarState, width, height, scroll int) Cu
 	}
 
 	viewportHeight := max(1, height-1)
-	panelWidth := min(currentIPModalMaxWidth, width-4)
-	if panelWidth < currentIPModalMinWidth {
-		panelWidth = max(12, width-2)
-	}
-	if panelWidth > width {
-		panelWidth = width
-	}
+	panelWidth := dialog.PanelWidth(width, currentIPModalMaxWidth)
 	innerWidth := max(1, panelWidth-2*currentIPModalCardInset)
 
 	palette := theme.Current()
-	titleStyle := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Bright)).Bold(true)
 	countryCodeStyle := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary)).Bold(true)
 	countryStyle := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Bright)).Bold(true)
 	labelStyle := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Muted))
@@ -69,27 +61,23 @@ func LayoutCurrentIPModal(state CurrentIPBarState, width, height, scroll int) Cu
 	dangerStyle := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Danger))
 	refreshStyle := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary)).Bold(true)
 
-	// Header row (body[0] -> localY = 1)
-	title := titleStyle.Render(i18n.T("conns.ip.modal_title"))
-	var actionRendered string
+	var action, refreshStatus string
 	if state.Loading {
-		actionRendered = warnStyle.Render("⟳")
+		action = warnStyle.Render("⟳")
+		refreshStatus = warnStyle.Render(i18n.T("conns.ip.refreshing"))
 	} else {
-		actionText := "↻"
-		actionRendered = refreshStyle.Render(actionText)
-		actionW := lipgloss.Width(actionText)
-		if innerWidth >= actionW+2 {
-			res.RefreshWidth = actionW
-			res.RefreshX = panelWidth - currentIPModalCardInset - actionW
+		action = refreshStyle.Render("↻")
+		if state.Countdown > 0 {
+			refreshStatus = mutedStyle.Render(i18n.Tf("conns.ip.auto_refresh", state.Countdown))
+		}
+		if viewportHeight >= 3 {
+			res.RefreshWidth = lipgloss.Width(action)
+			res.RefreshX = panelWidth - currentIPModalCardInset - res.RefreshWidth
 			res.RefreshY = 1
 		}
 	}
 
-	divider := mutedStyle.Render(strings.Repeat("─", innerWidth))
-	headerLines := []string{
-		common.CardHeading(innerWidth, title, actionRendered),
-		divider,
-	}
+	header := common.CardHeading(innerWidth, refreshStatus, action)
 
 	// Build scrollable content lines and track the IP mask toggle span within contentLines.
 	var contentLines []string
@@ -115,12 +103,10 @@ func LayoutCurrentIPModal(state CurrentIPBarState, width, height, scroll int) Cu
 		contentLines = wrapStyledLines("— "+i18n.T("conns.ip.unavailable"), innerWidth, mutedStyle)
 	}
 
-	// Footer lines: auto-refresh countdown on left, country code & coordinates on right.
-	footerLines := buildCurrentIPModalFooter(state, innerWidth, mutedStyle, warnStyle)
-
-	// Fit scrollable body between fixed header and footer.
-	fixedRows := 2 + len(headerLines) + 1 + len(footerLines) // top/bottom border + header + footer divider + footer
-	maxContentLines := max(1, viewportHeight-fixedRows)
+	if coords := currentIPModalCoordinates(state.Info); coords != "" {
+		contentLines = append(contentLines, wrapStyledLines(coords, innerWidth, mutedStyle)...)
+	}
+	maxContentLines := max(0, viewportHeight-3)
 	maxScroll := max(0, len(contentLines)-maxContentLines)
 	res.MaxScroll = maxScroll
 	if scroll > maxScroll {
@@ -133,19 +119,13 @@ func LayoutCurrentIPModal(state CurrentIPBarState, width, height, scroll int) Cu
 	visibleContent := contentLines[scroll:end]
 
 	if maskLineIdx >= scroll && maskLineIdx < end && maskColStart >= 0 && maskColWidth > 0 {
-		res.MaskY = 1 + len(headerLines) + (maskLineIdx - scroll)
+		res.MaskY = 2 + maskLineIdx - scroll
 		res.MaskX = currentIPModalCardInset + maskColStart
 		res.MaskWidth = maskColWidth
 	}
 
-	body := make([]string, 0, len(headerLines)+len(visibleContent)+1+len(footerLines))
-	body = append(body, headerLines...)
-	body = append(body, visibleContent...)
-	body = append(body, divider)
-	body = append(body, footerLines...)
-
-	panel := common.RenderCard(panelWidth, palette.Primary, body)
-	res.Dialog = dialog.New(panel, width, viewportHeight).Clipped()
+	body := append([]string{header}, visibleContent...)
+	res.Dialog = dialog.Panel(i18n.T("conns.ip.modal_title"), strings.Join(body, "\n"), panelWidth, width, viewportHeight)
 	return res
 }
 
@@ -252,49 +232,19 @@ func buildCurrentIPModalBody(
 	return rows, maskRowIdx, maskColStart, maskColWidth
 }
 
-func buildCurrentIPModalFooter(
-	state CurrentIPBarState,
-	innerWidth int,
-	mutedStyle lipgloss.Style,
-	warnStyle lipgloss.Style,
-) []string {
-	var leftRendered string
-	switch {
-	case state.Loading:
-		leftRendered = warnStyle.Render("⟳ " + i18n.T("conns.ip.refreshing"))
-	case state.Countdown > 0:
-		leftRendered = mutedStyle.Render(i18n.Tf("conns.ip.auto_refresh", state.Countdown))
-	default:
-		leftRendered = mutedStyle.Render("—")
+func currentIPModalCoordinates(info *model.IPInfo) string {
+	if info == nil {
+		return ""
 	}
-
-	var rightPlain string
-	if state.Info != nil {
-		countryCode := strings.ToUpper(strings.TrimSpace(firstNonEmpty(state.Info.CountryCode, state.Info.CountryCodeApi)))
-		lat, lon, hasCoord := coordinates(state.Info)
-		switch {
-		case countryCode != "" && hasCoord:
-			rightPlain = fmt.Sprintf("%s, %.2f, %.2f", countryCode, lat, lon)
-		case hasCoord:
-			rightPlain = fmt.Sprintf("%.2f, %.2f", lat, lon)
-		case countryCode != "":
-			rightPlain = countryCode
-		}
+	code := strings.ToUpper(strings.TrimSpace(firstNonEmpty(info.CountryCode, info.CountryCodeApi)))
+	lat, lon, ok := coordinates(info)
+	if !ok {
+		return code
 	}
-
-	if rightPlain == "" {
-		return []string{leftRendered}
+	if code != "" {
+		return fmt.Sprintf("%s, %.2f, %.2f", code, lat, lon)
 	}
-
-	rightRendered := mutedStyle.Render(rightPlain)
-	leftW := lipgloss.Width(leftRendered)
-	rightW := lipgloss.Width(rightRendered)
-	if leftW+2+rightW <= innerWidth {
-		return []string{leftRendered + strings.Repeat(" ", innerWidth-leftW-rightW) + rightRendered}
-	}
-	lines := []string{leftRendered}
-	lines = append(lines, wrapStyledLines(rightPlain, innerWidth, mutedStyle)...)
-	return lines
+	return fmt.Sprintf("%.2f, %.2f", lat, lon)
 }
 
 func renderCountryHeader(

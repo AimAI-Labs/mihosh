@@ -376,6 +376,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		return s.tickCurrentIP()
 	case messages.PageResizeMsg:
 		s.unlock.width = msg.Width
+		s.dns.width, s.dns.height = msg.Width, msg.Height
 		s.currentIP.width = msg.Width
 		s.currentIP.height = msg.Height
 		return s, nil

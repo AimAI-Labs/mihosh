@@ -159,10 +159,7 @@ func overlayErrorPopup(base string, width, height int, errText string) string {
 	body := strings.Join(errLines, "\n")
 
 	title := i18n.T("status.err.detail")
-	popup := common.RenderBorderedPanel(title, body, popupWidth, common.TokyoRed(), common.TokyoRed())
-
-	// ── 3. 弹窗居中合并 ──
-	return dialog.New(popup, width, height).Clipped().Overlay(base, true)
+	return dialog.PanelWithColors(title, body, popupWidth, width, height, common.TokyoRed(), common.TokyoRed()).Overlay(base, true)
 }
 
 // overlayUpdateDialog 将更新弹窗完整弹窗居中叠加在 base 页面之上
@@ -228,8 +225,5 @@ func overlayUpdateDialog(base string, width, height int, info *model.UpdateInfo,
 	if err != nil {
 		borderColor = common.TokyoRed()
 	}
-	popup := common.RenderBorderedPanel(title, finalBody, popupWidth, borderColor, borderColor)
-
-	// ── 3. 弹窗居中合并 ──
-	return dialog.New(popup, width, height).Clipped().Overlay(base, true)
+	return dialog.PanelWithColors(title, finalBody, popupWidth, width, height, borderColor, borderColor).Overlay(base, true)
 }

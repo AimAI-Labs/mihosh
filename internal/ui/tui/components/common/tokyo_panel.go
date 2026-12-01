@@ -128,30 +128,29 @@ func RenderTokyoPanel(title, body string, width int) string {
 // RenderBorderedPanel 渲染自定义边框颜色的圆角面板（支持标题嵌入）
 // 标题嵌入顶部边框：╭─ title ───╮
 func RenderBorderedPanel(title, body string, width int, borderColor lipgloss.Color, titleColor lipgloss.Color) string {
-	if width < 24 {
-		width = 24
-	}
+	width = max(5, width)
 	innerWidth := width - 2
 
-	titleLen := DisplayWidth(title)
-	maxTitleLen := innerWidth - 6
-	if maxTitleLen > 0 && titleLen > maxTitleLen {
+	if maxTitleLen := innerWidth - 6; maxTitleLen > 0 {
 		title = TruncateDisplay(title, maxTitleLen)
+	} else {
+		title = ""
 	}
 
 	borderStyle := lipgloss.NewStyle().Foreground(resolve(borderColor))
 	titleStyle := lipgloss.NewStyle().Foreground(resolve(titleColor)).Bold(true)
 
-	topBorderStart := theme.Frame().TopLeft + "─ "
-	topBorderEnd := " "
-	dashCount := innerWidth + 1 - DisplayWidth(topBorderStart) - DisplayWidth(title) - DisplayWidth(topBorderEnd)
-	if dashCount < 0 {
-		dashCount = 0
+	frame := theme.Frame()
+	topBorderStart, topBorderEnd := frame.TopLeft, frame.TopRight
+	if title != "" {
+		topBorderStart += frame.Top + " "
+		title = titleStyle.Render(title) + borderStyle.Render(" ")
 	}
-	topBorderEnd += strings.Repeat("─", dashCount) + theme.Frame().TopRight
+	dashCount := width - DisplayWidth(topBorderStart) - DisplayWidth(title) - DisplayWidth(topBorderEnd)
+	topBorderEnd = strings.Repeat(frame.Top, dashCount) + topBorderEnd
 
-	topLine := borderStyle.Render(topBorderStart) + titleStyle.Render(title) + borderStyle.Render(topBorderEnd)
-	bottomLine := borderStyle.Render(theme.Frame().BottomLeft + strings.Repeat("─", innerWidth) + theme.Frame().BottomRight)
+	topLine := borderStyle.Render(topBorderStart) + title + borderStyle.Render(topBorderEnd)
+	bottomLine := borderStyle.Render(frame.BottomLeft + strings.Repeat(frame.Bottom, innerWidth) + frame.BottomRight)
 
 	bodyLines := strings.Split(body, "\n")
 	var middleLines []string
@@ -164,10 +163,10 @@ func RenderBorderedPanel(title, body string, width int, borderColor lipgloss.Col
 			line = TruncateDisplay(line, contentWidth)
 			pad = max(0, contentWidth-lipgloss.Width(line))
 		}
-		middleLine := borderStyle.Render("│ ") +
+		middleLine := borderStyle.Render(frame.Left+" ") +
 			line +
 			strings.Repeat(" ", pad) +
-			borderStyle.Render(" │")
+			borderStyle.Render(" "+frame.Right)
 		middleLines = append(middleLines, middleLine)
 	}
 

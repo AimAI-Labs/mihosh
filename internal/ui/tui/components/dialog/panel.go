@@ -7,7 +7,7 @@ import (
 
 // PanelWidth computes a standard bounded dialog width with horizontal viewport margin.
 func PanelWidth(viewportWidth, maxWidth int) int {
-	return max(24, min(maxWidth, viewportWidth-4))
+	return min(max(5, viewportWidth), max(24, min(maxWidth, viewportWidth-4)))
 }
 
 // Panel renders a themed global bordered panel with an embedded top-border title and viewport clipping.

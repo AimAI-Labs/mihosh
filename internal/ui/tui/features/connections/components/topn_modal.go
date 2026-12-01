@@ -15,17 +15,15 @@ func ResolveTopNModalBounds(items []TopNItem, width, height, scroll int) (left, 
 	if width <= 0 || height <= 0 {
 		return 0, 0, 0, 0
 	}
-	modal := buildTopNModal(items, width, height, scroll)
-	return dialog.New(modal, width, height).Bounds()
+	return buildTopNModal(items, width, height, scroll).Bounds()
 }
 
 // RenderTopNModal 渲染吞吐量全量排行弹窗。
 func RenderTopNModal(items []TopNItem, width, height, scroll int) string {
-	modal := buildTopNModal(items, width, height, scroll)
-	return dialog.New(modal, width, height).View()
+	return buildTopNModal(items, width, height, scroll).View()
 }
 
-func buildTopNModal(items []TopNItem, width, height, scroll int) string {
+func buildTopNModal(items []TopNItem, width, height, scroll int) dialog.Dialog {
 	rankStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
 	nameStyle := lipgloss.NewStyle().Foreground(common.TokyoForeground())
 	bytesStyle := lipgloss.NewStyle().Foreground(common.TokyoBlue())
@@ -178,5 +176,5 @@ func buildTopNModal(items []TopNItem, width, height, scroll int) string {
 	// 加上下空行使其有类似 Padding(1, 0) 的效果
 	body := "\n" + strings.Join(content, "\n") + "\n"
 	panelWidth := innerW + 4 // 对应 contentWidth = innerW
-	return common.RenderTokyoPanel(i18n.T("conns.topn_modal_title"), body, panelWidth)
+	return dialog.Panel(i18n.T("conns.topn_modal_title"), body, panelWidth, width, height)
 }

@@ -119,6 +119,5 @@ func typePickerDialog(state PageState) (dialog.Dialog, []ruleTypeChoice) {
 	if len(visible) == 0 {
 		rows = append(rows, common.MutedStyle().Render(i18n.T("rules.picker_empty")))
 	}
-	content := common.RenderTokyoPanel(i18n.T("rules.add_field_type"), strings.Join(rows, "\n"), width)
-	return dialog.New(content, state.Width, state.Height).Below(rulesHeaderHeight + 1).Clipped(), visible
+	return dialog.Panel(i18n.T("rules.add_field_type"), strings.Join(rows, "\n"), width, state.Width, state.Height).Below(rulesHeaderHeight + 1), visible
 }

@@ -209,13 +209,11 @@ func (s State) HandleMouseLeft(
 // HandleMouseScroll 鼠标滚轮处理
 func (s State) HandleMouseScroll(up bool, mainX, mainY, mainWidth, mainHeight int) (State, tea.Cmd) {
 	if s.dns.open {
+		delta := 1
 		if up {
-			if s.dns.scroll > 0 {
-				s.dns.scroll--
-			}
-		} else {
-			s.dns.scroll++
+			delta = -1
 		}
+		s.dns.scrollBy(delta, mainWidth, mainHeight)
 		return s, nil
 	}
 	if s.unlock.open {

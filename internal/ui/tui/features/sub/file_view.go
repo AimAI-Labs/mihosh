@@ -245,8 +245,7 @@ func (f fileView) dialog(width, height int) dialog.Dialog {
 		hint = diffOptionHint() + " · " + hint
 	}
 	body += "\n" + common.MutedStyle().Render(hint)
-	content := common.RenderBorderedPanel(title, body, w, common.Primary(), common.Bright())
-	return dialog.New(content, width, height).Clipped()
+	return dialog.PanelWithColors(title, body, w, width, height, common.Primary(), common.Bright())
 }
 
 func (f fileView) renderFile(inner, pageWidth, height int) string {

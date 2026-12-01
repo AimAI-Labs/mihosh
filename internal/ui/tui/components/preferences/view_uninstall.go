@@ -197,7 +197,6 @@ func buildUninstallModal(state PageState, width, height int) uninstallDialog {
 		}
 	}
 
-	content := common.RenderBorderedPanel(title, strings.Join(lines, "\n"), modalWidth, common.Danger(), common.Danger())
-	d.Dialog = dialog.New(content, width, height).Clipped()
+	d.Dialog = dialog.PanelWithColors(title, strings.Join(lines, "\n"), modalWidth, width, height, common.Danger(), common.Danger())
 	return d
 }

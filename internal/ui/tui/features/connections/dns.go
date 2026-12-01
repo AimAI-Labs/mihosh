@@ -1,9 +1,9 @@
 package connections
 
 import (
-	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
@@ -14,15 +14,16 @@ import (
 )
 
 type dnsQueryView struct {
-	open       bool
-	input      textinput.Model
-	typeIdx    int
-	loading    bool
-	lastDomain string
-	lastType   string
-	resp       *model.DNSQueryResponse
-	err        error
-	scroll     int
+	open          bool
+	width, height int
+	input         textinput.Model
+	typeIdx       int
+	loading       bool
+	lastDomain    string
+	lastType      string
+	resp          *model.DNSQueryResponse
+	err           error
+	scroll        int
 }
 
 func newDNSInput() textinput.Model {
@@ -111,12 +112,10 @@ func (s State) handleDNSKey(msg tea.KeyMsg) (State, tea.Cmd) {
 		s.dns.typeIdx = (s.dns.typeIdx - 1 + len(model.DNSRecordTypes)) % len(model.DNSRecordTypes)
 		return s, nil
 	case msg.String() == "up":
-		if s.dns.scroll > 0 {
-			s.dns.scroll--
-		}
+		s.dns.scrollBy(-1, s.dns.width, s.dns.height)
 		return s, nil
 	case msg.String() == "down":
-		s.dns.scroll++
+		s.dns.scrollBy(1, s.dns.width, s.dns.height)
 		return s, nil
 	case key.Matches(msg, common.Keys.Enter):
 		return s.submitDNSQuery()
@@ -124,4 +123,9 @@ func (s State) handleDNSKey(msg tea.KeyMsg) (State, tea.Cmd) {
 	var cmd tea.Cmd
 	s.dns.input, cmd = s.dns.input.Update(msg)
 	return s, cmd
+}
+
+func (d *dnsQueryView) scrollBy(delta, width, height int) {
+	_, layout := d.popup(width, height)
+	d.scroll = min(max(0, min(d.scroll, layout.maxScroll)+delta), layout.maxScroll)
 }

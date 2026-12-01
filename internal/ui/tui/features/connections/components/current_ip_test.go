@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -133,6 +134,8 @@ func TestLayoutCurrentIPModal_WideShowsAllFieldsAndHitBoxes(t *testing.T) {
 	require.Greater(t, bottom, top)
 
 	lines := strings.Split(view, "\n")
+	require.Contains(t, ansi.Cut(lines[top], left, right), "IP 信息")
+	require.Equal(t, theme.Frame().TopRight, ansi.Cut(lines[top], right-1, right))
 	require.GreaterOrEqual(t, modal.RefreshX, 0)
 	require.Equal(t, "↻", ansi.Cut(lines[top+modal.RefreshY], left+modal.RefreshX, left+modal.RefreshX+modal.RefreshWidth))
 	require.GreaterOrEqual(t, modal.MaskX, 0)

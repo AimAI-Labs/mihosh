@@ -20,16 +20,16 @@ type dnsTypeHit struct {
 }
 
 type dnsPopupLayout struct {
-	typeHits []dnsTypeHit
+	typeHits  []dnsTypeHit
+	maxScroll int
 }
 
 func (d dnsQueryView) popup(width, height int) (dialog.Dialog, dnsPopupLayout) {
-	panelWidth := max(24, min(96, width-4))
+	panelWidth := dialog.PanelWidth(width, 96)
 	innerWidth := panelWidth - 4
 	viewportHeight := max(1, height-1)
 
 	t := theme.Current()
-	titleStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Bright)).Bold(true)
 	labelStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Muted))
 	primaryStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Primary)).Bold(true)
 	activePill := lipgloss.NewStyle().Background(theme.Resolve(t.Primary)).Foreground(theme.Resolve(t.Background)).Bold(true)
@@ -39,14 +39,14 @@ func (d dnsQueryView) popup(width, height int) (dialog.Dialog, dnsPopupLayout) {
 	okStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Success)).Bold(true)
 	dimStyle := common.DimStyle()
 
-	var body []string
-	body = append(body, titleStyle.Render(i18n.T("conns.dns.title")))
-	body = append(body, dimStyle.Render(strings.Repeat("─", innerWidth)))
-
 	// Domain input row
 	in := d.input
-	in.Width = max(12, innerWidth-lipgloss.Width(i18n.T("conns.dns.domain_label"))-4)
-	body = append(body, labelStyle.Render(i18n.T("conns.dns.domain_label")+": ")+in.View())
+	domainLabel := i18n.T("conns.dns.domain_label") + ": "
+	if innerWidth < lipgloss.Width(domainLabel)+8 {
+		domainLabel = ""
+	}
+	in.Width = max(1, innerWidth-lipgloss.Width(domainLabel)-lipgloss.Width(in.Prompt))
+	body := []string{labelStyle.Render(domainLabel) + in.View()}
 
 	// Record type selector pills (wrapped if narrow, sharing coordinates with mouse clicks)
 	var typeHits []dnsTypeHit
@@ -77,7 +77,19 @@ func (d dnsQueryView) popup(width, height int) (dialog.Dialog, dnsPopupLayout) {
 		x += pillW
 	}
 	body = append(body, line)
-	body = append(body, dimStyle.Render(strings.Repeat("─", innerWidth)))
+	if viewportHeight < len(body)+4 || innerWidth < 8 {
+		// Keep the selector and answers visible when the full set of pills wraps.
+		prev := (d.typeIdx + len(model.DNSRecordTypes) - 1) % len(model.DNSRecordTypes)
+		next := (d.typeIdx + 1) % len(model.DNSRecordTypes)
+		active := ansi.Truncate(d.currentRecordType(), max(1, innerWidth-2), "…")
+		typeRow := "‹" + active + "›"
+		body = append(body[:1], inactivePill.Render("‹")+activePill.Render(active)+inactivePill.Render("›"))
+		typeHits = []dnsTypeHit{{x: 2, y: 2, width: 1, index: prev}, {x: 1 + lipgloss.Width(typeRow), y: 2, width: 1, index: next}}
+	}
+	if viewportHeight >= len(body)+4 {
+		body = append(body, dimStyle.Render(strings.Repeat("─", innerWidth)))
+	}
+	body = body[:min(len(body), max(1, viewportHeight-2))]
 
 	// Result area
 	var resultLines []string
@@ -85,7 +97,7 @@ func (d dnsQueryView) popup(width, height int) (dialog.Dialog, dnsPopupLayout) {
 	case d.loading:
 		resultLines = append(resultLines, primaryStyle.Render(i18n.Tf("conns.dns.querying", d.lastDomain, d.lastType)))
 	case d.err != nil:
-		resultLines = append(resultLines, errStyle.Render(d.err.Error()))
+		resultLines = append(resultLines, strings.Split(ansi.Wrap(errStyle.Render(d.err.Error()), innerWidth, ""), "\n")...)
 	case d.resp != nil:
 		statusName := model.DNSStatusName(d.resp.Status)
 		statusRendered := okStyle.Render(statusName)
@@ -108,20 +120,14 @@ func (d dnsQueryView) popup(width, height int) (dialog.Dialog, dnsPopupLayout) {
 		resultLines = append(resultLines, dimStyle.Render(i18n.T("conns.dns.empty_hint")))
 	}
 
-	maxResultLines := max(1, viewportHeight-len(body)-2)
-	scroll := d.scroll
+	maxResultLines := max(0, viewportHeight-len(body)-2)
 	maxScroll := max(0, len(resultLines)-maxResultLines)
-	if scroll > maxScroll {
-		scroll = maxScroll
-	}
-	if scroll < 0 {
-		scroll = 0
-	}
+	scroll := min(max(0, d.scroll), maxScroll)
 	end := min(len(resultLines), scroll+maxResultLines)
 	body = append(body, resultLines[scroll:end]...)
 
-	panel := common.RenderCard(panelWidth, t.Primary, body)
-	return dialog.New(panel, width, viewportHeight).Clipped(), dnsPopupLayout{typeHits: typeHits}
+	return dialog.Panel(i18n.T("conns.dns.title"), strings.Join(body, "\n"), panelWidth, width, viewportHeight),
+		dnsPopupLayout{typeHits: typeHits, maxScroll: maxScroll}
 }
 
 func dnsAnswerRows(answers []model.DNSAnswer, width int, headerStyle, fakeIPStyle, tagStyle lipgloss.Style) []string {
@@ -162,7 +168,7 @@ func dnsAnswerRows(answers []model.DNSAnswer, width int, headerStyle, fakeIPStyl
 			left = "  "
 		}
 		indent := lipgloss.Width(left)
-		for _, value := range strings.Split(ansi.Wrap(data, width-indent, ""), "\n") {
+		for _, value := range strings.Split(ansi.Wrap(data, max(1, width-indent), ""), "\n") {
 			rows = append(rows, left+value)
 			left = strings.Repeat(" ", indent)
 		}
@@ -179,7 +185,7 @@ func (s State) clickDNS(pageX, pageY, pageWidth, pageHeight int) (State, tea.Cmd
 	}
 	localX, localY := pageX-left, pageY-top
 	for _, hit := range layout.typeHits {
-		if localY == hit.y && localX >= hit.x && localX < hit.x+hit.width {
+		if localY == hit.y && pageY < bottom-1 && pageX < right-1 && localX >= hit.x && localX < hit.x+hit.width {
 			s.dns.typeIdx = hit.index
 			if strings.TrimSpace(s.dns.input.Value()) != "" {
 				return s.submitDNSQuery()

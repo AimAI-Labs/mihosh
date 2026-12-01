@@ -365,7 +365,6 @@ func (h historyView) dialog(width, height int) historyDialog {
 	for _, row := range d.hints {
 		body = append(body, ansi.Truncate(common.FormatInlineHintRow(row), innerWidth, ""))
 	}
-	panel := common.RenderBorderedPanel(title, strings.Join(body, "\n"), panelWidth, common.TokyoBlue(), common.TokyoForeground())
-	d.Dialog = dialog.New(panel, width, max(1, height-1)).Below(subHeaderHeight + 1).Clipped()
+	d.Dialog = dialog.Panel(title, strings.Join(body, "\n"), panelWidth, width, max(1, height-1)).Below(subHeaderHeight + 1)
 	return d
 }
