@@ -17,8 +17,9 @@ type detailJSONRow struct {
 }
 
 type detailJSONViewport struct {
-	rows  []detailJSONRow
-	width int
+	rows      []detailJSONRow
+	width     int
+	maxScroll int
 }
 
 func (v detailJSONViewport) cellAt(x, y int) (start, end int, ok bool) {
@@ -51,7 +52,7 @@ func RenderDetailModalRight(conn *model.Connection, width, height, scrollTop int
 }
 
 func layoutDetailJSON(text string, width, height, scrollTop int, isFocused bool, selection [2]int) (string, detailJSONViewport) {
-	maxHeight := max(5, height-2)
+	maxHeight := max(1, height-2)
 	jsonLines := strings.Split(text, "\n")
 	totalLines := len(jsonLines)
 	needScrollbar := totalLines > maxHeight
@@ -59,12 +60,13 @@ func layoutDetailJSON(text string, width, height, scrollTop int, isFocused bool,
 	if needScrollbar {
 		contentWidth--
 	}
-	scrollTop = min(max(0, scrollTop), max(0, totalLines-maxHeight))
+	maxScroll := max(0, totalLines-maxHeight)
+	scrollTop = min(max(0, scrollTop), maxScroll)
 	endIdx := min(totalLines, scrollTop+maxHeight)
 	jsonStyle := lipgloss.NewStyle().Foreground(common.TokyoGreen())
 	selectedStyle := jsonStyle.Reverse(true)
 
-	viewport := detailJSONViewport{width: contentWidth}
+	viewport := detailJSONViewport{width: contentWidth, maxScroll: maxScroll}
 	contentLines := make([]string, maxHeight)
 	offset := 0
 	for _, line := range jsonLines[:scrollTop] {

@@ -38,7 +38,7 @@ func RenderDetailModalLeft(conn *model.Connection, ipInfo *model.IPInfo, width, 
 }
 
 func layoutDetailOverview(conn *model.Connection, geo ConnectionGeoDetail, width, height, scrollTop int, isFocused bool) (string, detailOverviewViewport) {
-	viewHeight := max(5, height) - 2
+	viewHeight := max(1, height-2)
 	contentWidth := max(5, width) - 4
 	lines, toggleRow := renderOverviewLines(conn, geo, contentWidth)
 	if len(lines) > viewHeight && contentWidth > 1 {

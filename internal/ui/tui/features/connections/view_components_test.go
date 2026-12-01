@@ -11,6 +11,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -74,32 +75,82 @@ func TestConnectionListRenderedRowsAndInlineBounds(t *testing.T) {
 }
 
 func TestDetailWheelUsesRenderedPanel(t *testing.T) {
+	i18n.Init()
 	for _, width := range []int{99, 100} {
 		for _, height := range []int{20, 36} {
 			for _, focus := range []int{0, 1} {
 				t.Run(fmt.Sprintf("%d/%d/focus=%d", width, height, focus), func(t *testing.T) {
-					state := NewState("", nil, nil, 0, nil)
-					state.connDetailMode = true
-					state.connDetailSnapshot = &model.Connection{ID: "detail"}
+					conn := &model.Connection{ID: "detail"}
+					for range 40 {
+						conn.Chains = append(conn.Chains, "example-node")
+					}
+					state, _ := (State{}).openConnectionDetail(conn)
 					state.connDetailFocusPanel = focus
 					state.connDetailLeftPanel.ScrollTop = 2
 					state.connDetailRightPanel.ScrollTop = 2
+					wantPanel, title := 1, i18n.T("conns.detail.title_json")
+					if width < components.ConnectionDetailWideWidth && focus == 0 {
+						wantPanel, title = 0, i18n.T("conns.detail.title_overview")
+					}
 					lines := strings.Split(RenderConnectionsPage(state.ToPageState(nil, width, height)), "\n")
 					for y, raw := range lines {
 						line := ansi.Strip(raw)
-						if offset := strings.Index(line, i18n.T("conns.detail.title_json")); offset >= 0 {
+						if offset := strings.Index(line, title); offset >= 0 {
 							x := ansi.StringWidth(line[:offset])
 							got, _ := state.HandleMouseScroll(true, x, y, width, height)
-							if got.connDetailRightPanel.ScrollTop != 1 || got.connDetailLeftPanel.ScrollTop != 2 || got.connDetailFocusPanel != 1 {
-								t.Fatalf("wheel at JSON title (%d,%d) scrolled wrong panel: left=%d right=%d focus=%d", x, y, got.connDetailLeftPanel.ScrollTop, got.connDetailRightPanel.ScrollTop, got.connDetailFocusPanel)
+							if got.detailScrollPanel(wantPanel).ScrollTop != 1 || got.detailScrollPanel(1-wantPanel).ScrollTop != 2 || got.connDetailFocusPanel != wantPanel {
+								t.Fatalf("wheel at %q (%d,%d) scrolled wrong panel: left=%d right=%d focus=%d", title, x, y, got.connDetailLeftPanel.ScrollTop, got.connDetailRightPanel.ScrollTop, got.connDetailFocusPanel)
 							}
 							return
 						}
 					}
-					t.Fatal("JSON panel title not rendered")
+					t.Fatalf("panel title %q not rendered", title)
 				})
 			}
 		}
+	}
+}
+
+func TestNarrowConnectionDetailTabsUseAvailableHeight(t *testing.T) {
+	i18n.Init()
+	for _, size := range [][2]int{{20, 5}, {42, 18}, {99, 30}} {
+		width, height := size[0], size[1]
+		t.Run(fmt.Sprintf("%dx%d", width, height), func(t *testing.T) {
+			state, _ := (State{}).openConnectionDetail(&model.Connection{ID: "example"})
+			state, _ = state.Update(messages.PageResizeMsg{Width: width, Height: height})
+			state, _ = state.Update(tea.KeyMsg{Type: tea.KeyDown})
+			overviewScroll := state.connDetailLeftPanel.ScrollTop
+			current := func() connectionDetailLayout {
+				return layoutConnectionDetail(state.ToPageState(nil, width, height))
+			}
+			layout := current()
+			if lipgloss.Height(layout.content) != height || layout.detail.PanelAt(0, height-layout.detailY-2) != 0 {
+				t.Fatal("overview did not fill the available detail area")
+			}
+			if _, _, ok := layout.detail.JSONCellAt(2, 1); ok {
+				t.Fatal("hidden JSON reported a selectable cell")
+			}
+
+			row := strings.Split(ansi.Strip(layout.content), "\n")[layout.detailY-1]
+			jsonLabel := strings.Index(row, "JSON")
+			if jsonLabel < 0 || !strings.Contains(row, i18n.T("conns.detail.tab_overview")) {
+				t.Fatalf("both tabs should fit: %q", row)
+			}
+			state, _ = state.HandleMouseLeft(ansi.StringWidth(row[:jsonLabel]), layout.detailY-1, width, height)
+			layout = current()
+			if !state.DetailMode() || state.connDetailFocusPanel != 1 ||
+				lipgloss.Height(layout.content) != height || layout.detail.PanelAt(0, height-layout.detailY-2) != 1 {
+				t.Fatal("clicking the JSON tab did not give it the available detail area")
+			}
+			if _, _, ok := layout.detail.JSONCellAt(2, 1); !ok {
+				t.Fatal("JSON text was not selectable on the active tab")
+			}
+			state, _ = state.Update(tea.KeyMsg{Type: tea.KeyDown})
+			state, _ = state.Update(tea.KeyMsg{Type: tea.KeyTab})
+			if state.connDetailFocusPanel != 0 || state.connDetailLeftPanel.ScrollTop != overviewScroll || state.connDetailRightPanel.ScrollTop != 1 {
+				t.Fatal("keyboard tab switch did not preserve each panel's scroll position")
+			}
+		})
 	}
 }
 
@@ -163,6 +214,9 @@ func TestDetailJSONSelectionUsesSourceText(t *testing.T) {
 			const height = 32
 			id := "汉👩‍💻" + strings.Repeat("字", 60)
 			state, _ := (State{}).openConnectionDetail(&model.Connection{ID: id})
+			if width < components.ConnectionDetailWideWidth {
+				state, _ = state.Update(tea.KeyMsg{Type: tea.KeyTab})
+			}
 			// Exercise hit testing after scrolling, with the first JSON line offscreen.
 			state.connDetailRightPanel.ScrollTop = 1
 			var x, y, tailX int

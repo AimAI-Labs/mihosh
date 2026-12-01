@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,10 +21,19 @@ import (
 
 func TestConnectionDetailMouseDragReleasesOutsidePanel(t *testing.T) {
 	i18n.Init()
+	for _, width := range []int{46, 120} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			testConnectionDetailMouseDragReleasesOutsidePanel(t, width)
+		})
+	}
+}
+
+func testConnectionDetailMouseDragReleasesOutsidePanel(t *testing.T, width int) {
+	t.Helper()
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
 	m := newTestModel(nil, "", 1000)
 	t.Cleanup(m.Close)
-	m.width, m.height, m.currentPage = 120, 32, layout.PageConnections
+	m.width, m.height, m.currentPage = width, 32, layout.PageConnections
 	var data service.ConnectionsData
 	require.NoError(t, json.Unmarshal([]byte(`{"connections":[{"id":"sample-connection"}]}`), &data))
 	m.connsState = m.connsState.ApplyWSConnections(data)
@@ -31,6 +41,20 @@ func TestConnectionDetailMouseDragReleasesOutsidePanel(t *testing.T) {
 	next, _ = next.(Model).handleGlobalKeys(tea.KeyMsg{Type: tea.KeyEnter})
 	m = next.(Model)
 	require.True(t, m.connsState.DetailMode())
+	if width < 100 {
+		var tabX, tabY int
+		for row, rendered := range strings.Split(m.View(), "\n") {
+			line := ansi.Strip(rendered)
+			label := strings.Index(line, "JSON")
+			if label >= 0 && strings.Contains(line, i18n.T("conns.detail.tab_overview")) {
+				tabX, tabY = ansi.StringWidth(line[:label]), row
+				break
+			}
+		}
+		require.Positive(t, tabX)
+		next, _ = m.handleGlobalMouse(tea.MouseMsg{X: tabX, Y: tabY, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m = next.(Model)
+	}
 
 	var x, y int
 	const field = `"id": "sample-connection"`

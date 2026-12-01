@@ -8,6 +8,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections/components"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -36,14 +37,11 @@ func (s State) openConnectionDetail(conn *model.Connection) (State, tea.Cmd) {
 	s.connDetailMode = true
 	s.connDetailGeo = components.ConnectionGeoDetail{}
 	s.connIPRequestID++
-	s.connDetailLeftPanel.Reset()
-	s.connDetailRightPanel.Reset()
+	s.connDetailLeftPanel = common.ScrollablePanel{}
+	s.connDetailRightPanel = common.ScrollablePanel{}
 	s.connDetailFocusPanel = 0
 	s.connDetailJSON = components.ConnectionJSONText(&snapshot)
-	s.connDetailJSONLineCount = strings.Count(s.connDetailJSON, "\n") + 1
 	s.connDetailSelection = detailJSONSelection{}
-	s.connDetailRightPanel.SetMaxScroll(max(0, s.connDetailJSONLineCount-5))
-	s.connDetailLeftPanel.SetMaxScroll(0)
 	return s, fetchIPInfoWithID(s.connIPRequestID, strings.TrimSpace(snapshot.Metadata.DestinationIP))
 }
 
@@ -55,15 +53,57 @@ func (s *State) closeConnectionDetail() {
 	s.connDetailLeftPanel.Reset()
 	s.connDetailRightPanel.Reset()
 	s.connDetailFocusPanel = 0
-	s.connDetailJSONLineCount = 0
 	s.connDetailJSON = ""
 	s.connDetailSelection = detailJSONSelection{}
+}
+
+func (s State) handleDetailKey(msg tea.KeyMsg) (State, tea.Cmd) {
+	switch {
+	case msg.String() == "r":
+		return s.locateRoute(false)
+	case msg.String() == "g":
+		return s.locateRoute(true)
+	case msg.String() == "e":
+		s.toggleDetailGeo()
+	case key.Matches(msg, common.Keys.Escape, common.Keys.Enter), msg.String() == "q":
+		s.closeConnectionDetail()
+	case key.Matches(msg, common.Keys.Left), msg.String() == "h":
+		s.setDetailPanel(0)
+	case key.Matches(msg, common.Keys.Right), msg.String() == "l":
+		s.setDetailPanel(1)
+	case msg.Type == tea.KeyTab, msg.Type == tea.KeyShiftTab:
+		s.setDetailPanel(1 - s.connDetailFocusPanel)
+	case key.Matches(msg, common.Keys.Up, common.Keys.Down), msg.String() == "j", msg.String() == "k":
+		panel := s.detailScrollPanel(s.connDetailFocusPanel)
+		if s.connDetailWidth > 0 && s.connDetailHeight > 0 {
+			layout := layoutConnectionDetail(s.ToPageState(s.chartData, s.connDetailWidth, s.connDetailHeight))
+			panel.SetMaxScroll(layout.detail.MaxScroll(s.connDetailFocusPanel))
+		}
+		panel.Update(msg)
+	}
+	return s, nil
+}
+
+func (s *State) setDetailPanel(panel int) {
+	if panel != s.connDetailFocusPanel {
+		if s.connDetailSelection.dragging {
+			s.connDetailSelection = detailJSONSelection{}
+		}
+		s.connDetailFocusPanel = panel
+	}
+}
+
+func (s *State) detailScrollPanel(panel int) *common.ScrollablePanel {
+	if panel == 0 {
+		return &s.connDetailLeftPanel
+	}
+	return &s.connDetailRightPanel
 }
 
 func (s *State) toggleDetailGeo() {
 	if s.connDetailGeo.CanExpand() {
 		s.connDetailGeo.Expanded = !s.connDetailGeo.Expanded
-		s.connDetailFocusPanel = 0
+		s.setDetailPanel(0)
 	}
 }
 
@@ -97,13 +137,4 @@ func (s State) dragDetailJSON(msg messages.PageMouseDragMsg) (State, tea.Cmd) {
 		}
 		return messages.NoticeMsg{Text: i18n.T("conns.detail.copy_failed"), Level: messages.NoticeWarning}
 	}
-}
-
-// clampRightScroll 约束右侧(JSON)滚动偏移上限
-func (s *State) clampRightScroll() {
-	maxScroll := s.connDetailJSONLineCount - 5
-	if maxScroll < 0 {
-		maxScroll = 0
-	}
-	s.connDetailRightPanel.SetMaxScroll(maxScroll)
 }

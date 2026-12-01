@@ -29,7 +29,6 @@ func (s State) HandleMouseLeft(
 			return s, nil
 		}
 
-		s.connDetailSelection = detailJSONSelection{}
 		page := s.ToPageState(chartData, pageWidth, pageHeight)
 		hit := ResolveMouseHit(page, pageX, pageY)
 		if hit.Target == MouseTargetViewTraffic || hit.Target == MouseTargetViewActive || hit.Target == MouseTargetViewHistory {
@@ -37,12 +36,21 @@ func (s State) HandleMouseLeft(
 			// 落下到下方的 switch hit.Target 中处理模式切换
 		} else {
 			layout := layoutConnectionDetail(page)
+			if tab := layout.tabAt(pageX, pageY); tab >= 0 {
+				s.setDetailPanel(tab)
+				return s, nil
+			}
+			if pageWidth < components.ConnectionDetailWideWidth && pageY == layout.detailY-1 {
+				return s, nil
+			}
+			s.connDetailSelection = detailJSONSelection{}
 			if layout.detail.GeoToggleAt(pageX, pageY-layout.detailY) {
 				s.toggleDetailGeo()
 				return s, nil
 			}
 			start, end, ok := layout.detail.JSONCellAt(pageX, pageY-layout.detailY)
 			if ok && s.connDetailJSON != "" {
+				s.setDetailPanel(1)
 				s.connDetailSelection = detailJSONSelection{anchor: [2]int{start, end}, dragging: true}
 				return s, nil
 			}
@@ -248,19 +256,13 @@ func (s State) HandleMouseScroll(up bool, mainX, mainY, mainWidth, mainHeight in
 	if s.connDetailMode {
 		layout := layoutConnectionDetail(s.ToPageState(s.chartData, mainWidth, mainHeight))
 		panel := layout.detail.PanelAt(mainX, mainY-layout.detailY)
-		switch panel {
-		case 0:
-			s.connDetailLeftPanel.SetMaxScroll(layout.detail.OverviewMaxScroll)
-			s.connDetailLeftPanel.HandleMouseScroll(up)
-		case 1:
-			s.connDetailRightPanel.HandleMouseScroll(up)
-			if !up {
-				s.clampRightScroll()
-			}
-		default:
+		if panel < 0 {
 			return s, nil
 		}
-		s.connDetailFocusPanel = panel
+		scroll := s.detailScrollPanel(panel)
+		scroll.SetMaxScroll(layout.detail.MaxScroll(panel))
+		scroll.HandleMouseScroll(up)
+		s.setDetailPanel(panel)
 
 		return s, nil
 	}

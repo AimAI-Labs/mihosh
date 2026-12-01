@@ -47,25 +47,24 @@ type State struct {
 	filterField ConnFilterField
 	protoFilter string
 
-	filterList              common.FilterList
-	connDetailMode          bool
-	connDetailSnapshot      *model.Connection
-	routeRequest            uint64
-	routePending            bool
-	connDetailGeo           components.ConnectionGeoDetail
-	connIPRequestID         uint64
-	connDetailLeftPanel     common.ScrollablePanel
-	connDetailRightPanel    common.ScrollablePanel
-	connDetailFocusPanel    int // 0=左侧(基础+地理), 1=右侧(JSON)
-	connDetailWidth         int
-	connDetailHeight        int
-	connDetailJSONLineCount int // JSON行数缓存，用于滚动上限约束
-	connDetailJSON          string
-	connDetailSelection     detailJSONSelection
-	connViewMode            int  // 0=流量监控, 1=活跃, 2=历史
-	inlineDetailMode        bool // 新增：内联详情模式
-	inlineDetailFocused     bool
-	inlineDetailPanel       common.ScrollablePanel
+	filterList           common.FilterList
+	connDetailMode       bool
+	connDetailSnapshot   *model.Connection
+	routeRequest         uint64
+	routePending         bool
+	connDetailGeo        components.ConnectionGeoDetail
+	connIPRequestID      uint64
+	connDetailLeftPanel  common.ScrollablePanel
+	connDetailRightPanel common.ScrollablePanel
+	connDetailFocusPanel int // 0=左侧(基础+地理), 1=右侧(JSON)
+	connDetailWidth      int
+	connDetailHeight     int
+	connDetailJSON       string
+	connDetailSelection  detailJSONSelection
+	connViewMode         int  // 0=流量监控, 1=活跃, 2=历史
+	inlineDetailMode     bool // 新增：内联详情模式
+	inlineDetailFocused  bool
+	inlineDetailPanel    common.ScrollablePanel
 
 	siteTests        []model.SiteTest
 	selectedSiteTest int
@@ -403,42 +402,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if s.currentIP.modalOpen {
 			return s.handleCurrentIPModalKey(msg)
 		}
-		// 继续处理 KeyMsg
 		if s.connDetailMode {
-			switch {
-			case msg.String() == "r":
-				return s.locateRoute(false)
-			case msg.String() == "g":
-				return s.locateRoute(true)
-			case msg.String() == "e":
-				s.toggleDetailGeo()
-				return s, nil
-			case key.Matches(msg, common.Keys.Escape), key.Matches(msg, common.Keys.Enter), msg.String() == "q":
-				s.closeConnectionDetail()
-				return s, nil
-			case key.Matches(msg, common.Keys.Left), msg.String() == "h":
-				if s.connDetailFocusPanel > 0 {
-					s.connDetailFocusPanel--
-				}
-				return s, nil
-			case key.Matches(msg, common.Keys.Right), msg.String() == "l":
-				if s.connDetailFocusPanel < 1 {
-					s.connDetailFocusPanel++
-				}
-				return s, nil
-			}
-
-			if s.connDetailFocusPanel == 0 {
-				if s.connDetailWidth > 0 && s.connDetailHeight > 0 && (key.Matches(msg, common.Keys.Up, common.Keys.Down) || msg.String() == "j" || msg.String() == "k") {
-					layout := layoutConnectionDetail(s.ToPageState(s.chartData, s.connDetailWidth, s.connDetailHeight))
-					s.connDetailLeftPanel.SetMaxScroll(layout.detail.OverviewMaxScroll)
-				}
-				s.connDetailLeftPanel.Update(msg)
-			} else {
-				s.connDetailRightPanel.Update(msg)
-				s.clampRightScroll() // apply specific json limit if needed
-			}
-			return s, nil
+			return s.handleDetailKey(msg)
 		}
 
 		if s.topNModalMode {

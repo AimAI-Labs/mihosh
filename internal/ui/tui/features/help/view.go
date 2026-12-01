@@ -248,7 +248,7 @@ func buildConnectionsSections(ctx HelpContext) []section {
 			title: i18n.T("help.section.conns_detail"),
 			bindings: []keybinding{
 				{"↑/↓  k/j", i18n.T("help.conns_detail.scroll")},
-				{"←/→  h/l", i18n.T("help.conns_detail.switch_panel")},
+				{"Tab  ←/→  h/l", i18n.T("help.conns_detail.switch_panel")},
 				{"e", i18n.T("help.conns_detail.geo_details")},
 				{i18n.T("help.conns_detail.mouse"), i18n.T("help.conns_detail.drag_copy")},
 				{"Esc / q", i18n.T("help.conns_detail.close")},

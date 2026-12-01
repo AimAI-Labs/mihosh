@@ -483,8 +483,7 @@ func TestConnsDetailInputTakesPriorityOverTopNModal(t *testing.T) {
 			},
 			Chains: []string{"a", "b", "c", "d", "e", "f", "g", "h"},
 		},
-		connDetailFocusPanel:    1,
-		connDetailJSONLineCount: 40,
+		connDetailFocusPanel: 1,
 	}
 	state.connDetailRightPanel.MaxScroll = 40
 

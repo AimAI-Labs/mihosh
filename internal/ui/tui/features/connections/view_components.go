@@ -60,8 +60,10 @@ func ResolveMouseHit(state PageState, pageX, pageY int) MouseHit {
 
 	// 详情模式优先级最高：只有模式切换栏和详情区域
 	if state.DetailMode && state.SelectedConnection != nil {
-		if hit, ok := resolveViewModeHit(state, pageX, pageY); ok {
-			return hit
+		if detailShowsModeSwitch(state.Height) {
+			if hit, ok := resolveViewModeHit(state, pageX, pageY); ok {
+				return hit
+			}
 		}
 		return MouseHit{Target: ConnectionsMouseTargetNone, Index: -1}
 	}
@@ -702,11 +704,14 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 			{Key: "Esc/q", Desc: i18n.T("help.conns_detail.close")},
 		}
 	}
-	// 详情模式：左右面板切换 + 滚动 + 关闭
 	if s.connDetailMode {
+		panelKey := "←/→"
+		if width < components.ConnectionDetailWideWidth {
+			panelKey = "Tab"
+		}
 		return []common.InlineHelpHint{
 			{Key: "↑/↓", Desc: i18n.T("help.conns_detail.scroll")},
-			{Key: "←/→", Desc: i18n.T("help.conns_detail.switch_panel")},
+			{Key: panelKey, Desc: i18n.T("help.conns_detail.switch_panel")},
 			{Key: i18n.T("help.conns_detail.mouse"), Desc: i18n.T("help.conns_detail.drag_copy")},
 			{Key: "r", Desc: i18n.T("connections.route.rule")},
 			{Key: "g", Desc: i18n.T("connections.route.group")},
