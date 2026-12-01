@@ -43,7 +43,7 @@ func (s State) openConnectionDetail(conn *model.Connection) (State, tea.Cmd) {
 	s.connDetailJSONLineCount = strings.Count(s.connDetailJSON, "\n") + 1
 	s.connDetailSelection = detailJSONSelection{}
 	s.connDetailRightPanel.SetMaxScroll(max(0, s.connDetailJSONLineCount-5))
-	s.connDetailLeftPanel.SetMaxScroll(50)
+	s.connDetailLeftPanel.SetMaxScroll(0)
 	return s, fetchIPInfoWithID(s.connIPRequestID, snapshot.Metadata.DestinationIP)
 }
 
@@ -99,9 +99,4 @@ func (s *State) clampRightScroll() {
 		maxScroll = 0
 	}
 	s.connDetailRightPanel.SetMaxScroll(maxScroll)
-}
-
-// clampLeftScroll 约束左侧滚动偏移上限（左侧内容行数有限，使用静态上限）
-func (s *State) clampLeftScroll() {
-	s.connDetailLeftPanel.SetMaxScroll(50)
 }

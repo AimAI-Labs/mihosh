@@ -1021,6 +1021,7 @@
   "settings.sync.status_empty": "云端尚无 Key=%s 的快照，可执行推送创建",
 
   "conns.detail.title": "连接信息",
+  "conns.detail.title_overview": "连接概览",
   "conns.detail.title_geo": "目标 IP 地理信息",
   "conns.detail.title_json": "JSON 详情",
   "conns.detail.copied": "已复制选中的 JSON 文本",

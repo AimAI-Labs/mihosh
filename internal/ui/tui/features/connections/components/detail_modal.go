@@ -12,9 +12,10 @@ type detailPanelBounds struct {
 
 // ConnectionDetailLayout keeps the rendered panels and their actual bounds together.
 type ConnectionDetailLayout struct {
-	Content string
-	panels  [2]detailPanelBounds
-	json    detailJSONViewport
+	Content           string
+	OverviewMaxScroll int
+	panels            [2]detailPanelBounds
+	json              detailJSONViewport
 }
 
 // JSONCellAt returns the byte range in the JSON snapshot under a rendered body cell.
@@ -69,7 +70,8 @@ func LayoutConnectionDetailImmersive(
 		leftW := width / 3
 		rightW := width - leftW - 2 // 减去列间距
 
-		leftPanel := RenderDetailModalLeft(conn, ipInfo, leftW, innerH, leftScroll, focusPanel == 0)
+		leftPanel, maxScroll := layoutDetailOverview(conn, ipInfo, leftW, innerH, leftScroll, focusPanel == 0)
+		layout.OverviewMaxScroll = maxScroll
 		rightPanel, viewport := layoutDetailJSON(jsonText, rightW, innerH, rightScroll, focusPanel == 1, selection)
 		layout.json = viewport
 
@@ -88,7 +90,8 @@ func LayoutConnectionDetailImmersive(
 			topH = innerH - bottomH - 1
 		}
 
-		leftPanel := RenderDetailModalLeft(conn, ipInfo, width, topH, leftScroll, focusPanel == 0)
+		leftPanel, maxScroll := layoutDetailOverview(conn, ipInfo, width, topH, leftScroll, focusPanel == 0)
+		layout.OverviewMaxScroll = maxScroll
 		rightPanel, viewport := layoutDetailJSON(jsonText, width, bottomH, rightScroll, focusPanel == 1, selection)
 		layout.json = viewport
 

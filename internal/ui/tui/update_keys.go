@@ -228,6 +228,10 @@ func (m Model) dispatchToPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.nodesState, cmd = m.nodesState.Update(msg)
 
 	case layout.PageConnections:
+		if _, isKey := msg.(tea.KeyMsg); isKey && m.connsState.DetailMode() {
+			width, height := m.getPageSize()
+			m.connsState, _ = m.connsState.Update(messages.PageResizeMsg{Width: width, Height: height})
+		}
 		m.connsState, cmd = m.connsState.Update(msg)
 
 	case layout.PageLogs:

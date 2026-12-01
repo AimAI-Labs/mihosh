@@ -1021,6 +1021,7 @@
   "settings.sync.status_empty": "No remote snapshot for key=%s yet; push to create one",
 
   "conns.detail.title": "Connection Info",
+  "conns.detail.title_overview": "Connection Overview",
   "conns.detail.title_geo": "Target IP Geographic Info",
   "conns.detail.title_json": "JSON Details",
   "conns.detail.copied": "Copied selected JSON text",

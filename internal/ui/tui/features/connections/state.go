@@ -57,6 +57,8 @@ type State struct {
 	connDetailLeftPanel     common.ScrollablePanel
 	connDetailRightPanel    common.ScrollablePanel
 	connDetailFocusPanel    int // 0=左侧(基础+地理), 1=右侧(JSON)
+	connDetailWidth         int
+	connDetailHeight        int
 	connDetailJSONLineCount int // JSON行数缓存，用于滚动上限约束
 	connDetailJSON          string
 	connDetailSelection     detailJSONSelection
@@ -383,6 +385,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		s.dns.width, s.dns.height = msg.Width, msg.Height
 		s.currentIP.width = msg.Width
 		s.currentIP.height = msg.Height
+		s.connDetailWidth, s.connDetailHeight = msg.Width, msg.Height
 		return s, nil
 	case messages.PageMouseScrollMsg:
 		return s.HandleMouseScroll(msg.Up, msg.X, msg.Y, msg.Width, msg.Height)
@@ -423,8 +426,11 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			}
 
 			if s.connDetailFocusPanel == 0 {
+				if s.connDetailWidth > 0 && s.connDetailHeight > 0 && (key.Matches(msg, common.Keys.Up, common.Keys.Down) || msg.String() == "j" || msg.String() == "k") {
+					layout := layoutConnectionDetail(s.ToPageState(s.chartData, s.connDetailWidth, s.connDetailHeight))
+					s.connDetailLeftPanel.SetMaxScroll(layout.detail.OverviewMaxScroll)
+				}
 				s.connDetailLeftPanel.Update(msg)
-				s.clampLeftScroll() // apply specific static limits if needed
 			} else {
 				s.connDetailRightPanel.Update(msg)
 				s.clampRightScroll() // apply specific json limit if needed

@@ -246,10 +246,8 @@ func (s State) HandleMouseScroll(up bool, mainX, mainY, mainWidth, mainHeight in
 		panel := layout.detail.PanelAt(mainX, mainY-layout.detailY)
 		switch panel {
 		case 0:
+			s.connDetailLeftPanel.SetMaxScroll(layout.detail.OverviewMaxScroll)
 			s.connDetailLeftPanel.HandleMouseScroll(up)
-			if !up {
-				s.clampLeftScroll()
-			}
 		case 1:
 			s.connDetailRightPanel.HandleMouseScroll(up)
 			if !up {

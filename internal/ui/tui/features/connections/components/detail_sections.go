@@ -2,6 +2,7 @@ package components
 
 import (
 	"fmt"
+	"net"
 	"strings"
 )
 
@@ -25,5 +26,5 @@ func formatEndpoint(ip, port string) string {
 	if port == "" {
 		return ip
 	}
-	return ip + ":" + port
+	return net.JoinHostPort(ip, port)
 }
