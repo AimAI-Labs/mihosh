@@ -7,6 +7,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections/components"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -97,6 +98,63 @@ func TestDetailWheelUsesRenderedPanel(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestDetailJSONSelectionUsesSourceText(t *testing.T) {
+	for _, width := range []int{42, 120} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			const height = 32
+			id := "汉👩‍💻" + strings.Repeat("字", 60)
+			state, _ := (State{}).openConnectionDetail(&model.Connection{ID: id})
+			// Exercise hit testing after scrolling, with the first JSON line offscreen.
+			state.connDetailRightPanel.ScrollTop = 1
+			var x, y, tailX int
+			for row, rendered := range strings.Split(RenderConnectionsPage(state.ToPageState(nil, width, height)), "\n") {
+				line := ansi.Strip(rendered)
+				if field := strings.Index(line, `"id": "`); field >= 0 {
+					index := field + len(`"id": "`)
+					tail := strings.Index(line[index:], "...")
+					if tail < 0 || !strings.HasPrefix(line[index:], "汉👩‍💻") {
+						t.Fatalf("unexpected JSON preview: %q", line)
+					}
+					x, y = ansi.StringWidth(line[:index]), row
+					tailX = ansi.StringWidth(line[:index+tail])
+					break
+				}
+			}
+			if x == 0 {
+				t.Fatal("missing visible JSON text")
+			}
+			state, _ = state.HandleMouseLeft(tailX, y, width, height)
+			drag := messages.PageMouseDragMsg{X: x + 1, Y: y, Width: width, Height: height}
+			state, cmd := state.Update(drag)
+			if cmd != nil {
+				t.Fatal("copy started before release")
+			}
+			span := state.connDetailSelection.span
+			if got := state.connDetailJSON[span[0]:span[1]]; got != id+`",` {
+				t.Fatalf("selected source text = %q", got)
+			}
+			drag.Release = true
+			state, cmd = state.Update(drag)
+			if cmd == nil || state.connDetailSelection.dragging {
+				t.Fatal("release did not finish and queue the copy")
+			}
+			state, _ = state.HandleMouseLeft(x, y, width, height)
+			drag.X = x
+			state, cmd = state.Update(drag)
+			if cmd != nil || state.connDetailSelection.span != [2]int{} {
+				t.Fatal("a click should clear selection without copying")
+			}
+			state, _ = state.HandleMouseLeft(x, y, width, height)
+			drag.X, drag.Y = x-len(`"id": "`), y+1
+			state, cmd = state.Update(drag)
+			span = state.connDetailSelection.span
+			if got := state.connDetailJSON[span[0]:span[1]]; cmd == nil || got != id+"\",\n  \"" {
+				t.Fatalf("selected multiline source text = %q", got)
+			}
+		})
 	}
 }
 

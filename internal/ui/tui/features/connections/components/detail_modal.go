@@ -14,6 +14,13 @@ type detailPanelBounds struct {
 type ConnectionDetailLayout struct {
 	Content string
 	panels  [2]detailPanelBounds
+	json    detailJSONViewport
+}
+
+// JSONCellAt returns the byte range in the JSON snapshot under a rendered body cell.
+func (l ConnectionDetailLayout) JSONCellAt(x, y int) (start, end int, ok bool) {
+	panel := l.panels[1]
+	return l.json.cellAt(x-panel.x-2, y-panel.y-1)
 }
 
 // PanelAt returns the panel under the pointer, or -1 for gaps and empty space.
@@ -32,13 +39,15 @@ func RenderConnectionDetailImmersive(
 	ipInfo *model.IPInfo,
 	width, height, leftScroll, rightScroll, focusPanel int,
 ) string {
-	return LayoutConnectionDetailImmersive(conn, ipInfo, width, height, leftScroll, rightScroll, focusPanel).Content
+	return LayoutConnectionDetailImmersive(conn, ipInfo, width, height, leftScroll, rightScroll, focusPanel, "", [2]int{}).Content
 }
 
 func LayoutConnectionDetailImmersive(
 	conn *model.Connection,
 	ipInfo *model.IPInfo,
 	width, height, leftScroll, rightScroll, focusPanel int,
+	jsonText string,
+	selection [2]int,
 ) ConnectionDetailLayout {
 	if conn == nil || width <= 0 || height <= 0 {
 		return ConnectionDetailLayout{}
@@ -51,6 +60,9 @@ func LayoutConnectionDetailImmersive(
 
 	var content string
 	var layout ConnectionDetailLayout
+	if jsonText == "" {
+		jsonText = ConnectionJSONText(conn)
+	}
 
 	if width >= 100 {
 		// 宽屏：左 1/3，右 2/3
@@ -58,7 +70,8 @@ func LayoutConnectionDetailImmersive(
 		rightW := width - leftW - 2 // 减去列间距
 
 		leftPanel := RenderDetailModalLeft(conn, ipInfo, leftW, innerH, leftScroll, focusPanel == 0)
-		rightPanel := RenderDetailModalRight(conn, rightW, innerH, rightScroll, focusPanel == 1)
+		rightPanel, viewport := layoutDetailJSON(jsonText, rightW, innerH, rightScroll, focusPanel == 1, selection)
+		layout.json = viewport
 
 		content = lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, "  ", rightPanel)
 		layout.panels[0] = detailPanelBounds{width: lipgloss.Width(leftPanel), height: lipgloss.Height(leftPanel)}
@@ -76,7 +89,8 @@ func LayoutConnectionDetailImmersive(
 		}
 
 		leftPanel := RenderDetailModalLeft(conn, ipInfo, width, topH, leftScroll, focusPanel == 0)
-		rightPanel := RenderDetailModalRight(conn, width, bottomH, rightScroll, focusPanel == 1)
+		rightPanel, viewport := layoutDetailJSON(jsonText, width, bottomH, rightScroll, focusPanel == 1, selection)
+		layout.json = viewport
 
 		content = lipgloss.JoinVertical(lipgloss.Left, leftPanel, "", rightPanel)
 		layout.panels[0] = detailPanelBounds{width: lipgloss.Width(leftPanel), height: lipgloss.Height(leftPanel)}

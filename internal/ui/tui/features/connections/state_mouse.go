@@ -29,11 +29,19 @@ func (s State) HandleMouseLeft(
 			return s, nil
 		}
 
-		hit := ResolveMouseHit(s.ToPageState(chartData, pageWidth, pageHeight), pageX, pageY)
+		s.connDetailSelection = detailJSONSelection{}
+		page := s.ToPageState(chartData, pageWidth, pageHeight)
+		hit := ResolveMouseHit(page, pageX, pageY)
 		if hit.Target == MouseTargetViewTraffic || hit.Target == MouseTargetViewActive || hit.Target == MouseTargetViewHistory {
 			s.closeConnectionDetail()
 			// 落下到下方的 switch hit.Target 中处理模式切换
 		} else {
+			layout := layoutConnectionDetail(page)
+			start, end, ok := layout.detail.JSONCellAt(pageX, pageY-layout.detailY)
+			if ok && s.connDetailJSON != "" {
+				s.connDetailSelection = detailJSONSelection{anchor: [2]int{start, end}, dragging: true}
+				return s, nil
+			}
 			now := time.Now()
 			// 在详情页区域双击则退出
 			if s.doubleClickDetector.IsDoubleClick(ConnectionsMouseTargetNone, 0, now) {

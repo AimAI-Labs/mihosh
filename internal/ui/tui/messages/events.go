@@ -524,6 +524,12 @@ type PageMouseClickMsg struct {
 	Height int // 页面总高度
 }
 
+// PageMouseDragMsg carries a left-button drag or release in page coordinates.
+type PageMouseDragMsg struct {
+	X, Y, Width, Height int
+	Release             bool
+}
+
 // PageMouseScrollMsg 统一派发给子页面的鼠标滚轮事件
 type PageMouseScrollMsg struct {
 	Up     bool

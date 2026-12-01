@@ -19,6 +19,7 @@ func layoutConnectionDetail(state PageState) connectionDetailLayout {
 	layout.detail = components.LayoutConnectionDetailImmersive(
 		state.SelectedConnection, state.IPInfo, state.Width, height,
 		state.DetailLeftScroll, state.DetailRightScroll, state.DetailFocusPanel,
+		state.detailJSON, state.detailJSONSelection,
 	)
 	layout.content = lipgloss.JoinVertical(lipgloss.Left, modeSwitch, "", layout.detail.Content, "")
 	return layout

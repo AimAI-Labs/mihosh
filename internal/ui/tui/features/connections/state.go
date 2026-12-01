@@ -56,8 +56,10 @@ type State struct {
 	connIPRequestID         uint64
 	connDetailLeftPanel     common.ScrollablePanel
 	connDetailRightPanel    common.ScrollablePanel
-	connDetailFocusPanel    int  // 0=左侧(基础+地理), 1=右侧(JSON)
-	connDetailJSONLineCount int  // JSON行数缓存，用于滚动上限约束
+	connDetailFocusPanel    int // 0=左侧(基础+地理), 1=右侧(JSON)
+	connDetailJSONLineCount int // JSON行数缓存，用于滚动上限约束
+	connDetailJSON          string
+	connDetailSelection     detailJSONSelection
 	connViewMode            int  // 0=流量监控, 1=活跃, 2=历史
 	inlineDetailMode        bool // 新增：内联详情模式
 	inlineDetailFocused     bool
@@ -296,6 +298,8 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		DetailLeftScroll:     s.connDetailLeftPanel.ScrollTop,
 		DetailRightScroll:    s.connDetailRightPanel.ScrollTop,
 		DetailFocusPanel:     s.connDetailFocusPanel,
+		detailJSON:           s.connDetailJSON,
+		detailJSONSelection:  s.connDetailSelection.span,
 		ChartData:            chartData,
 		ChartStyle:           s.ChartStyle(),
 		ChartTimeRange:       s.ChartTimeRange(),
@@ -384,6 +388,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		return s.HandleMouseScroll(msg.Up, msg.X, msg.Y, msg.Width, msg.Height)
 	case messages.PageMouseClickMsg:
 		return s.HandleMouseLeft(msg.X, msg.Y, msg.Width, msg.Height)
+	case messages.PageMouseDragMsg:
+		return s.dragDetailJSON(msg)
 	case tea.KeyMsg:
 		if s.dns.open {
 			return s.handleDNSKey(msg)

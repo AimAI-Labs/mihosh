@@ -12,20 +12,22 @@ import (
 
 // PageState 连接页面状态
 type PageState struct {
-	Connections        *model.ConnectionsResponse
-	Width              int
-	Height             int
-	SelectedIndex      int
-	ScrollTop          int
-	FilterText         string
-	FilterInput        string // textinput.View() 渲染结果
-	FilterMode         bool
-	DetailMode         bool              // 是否显示详情
-	SelectedConnection *model.Connection // 选中的连接
-	IPInfo             *model.IPInfo     // 目标IP地理信息
-	DetailLeftScroll   int               // 详情左侧页面滚动偏移
-	DetailRightScroll  int               // 详情右侧页面滚动偏移
-	DetailFocusPanel   int               // 详情当前焦点面板
+	Connections         *model.ConnectionsResponse
+	Width               int
+	Height              int
+	SelectedIndex       int
+	ScrollTop           int
+	FilterText          string
+	FilterInput         string // textinput.View() 渲染结果
+	FilterMode          bool
+	DetailMode          bool              // 是否显示详情
+	SelectedConnection  *model.Connection // 选中的连接
+	IPInfo              *model.IPInfo     // 目标IP地理信息
+	DetailLeftScroll    int               // 详情左侧页面滚动偏移
+	DetailRightScroll   int               // 详情右侧页面滚动偏移
+	DetailFocusPanel    int               // 详情当前焦点面板
+	detailJSON          string
+	detailJSONSelection [2]int
 	// 图表数据
 	ChartData      *model.ChartData
 	ChartStyle     components.TrafficChartStyle

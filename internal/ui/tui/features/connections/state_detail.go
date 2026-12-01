@@ -1,12 +1,20 @@
 package connections
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections/components"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+type detailJSONSelection struct {
+	anchor, span [2]int
+	dragging     bool
+}
 
 // DetailMode 返回是否处于详情模式
 func (s State) DetailMode() bool { return s.connDetailMode }
@@ -31,7 +39,9 @@ func (s State) openConnectionDetail(conn *model.Connection) (State, tea.Cmd) {
 	s.connDetailLeftPanel.Reset()
 	s.connDetailRightPanel.Reset()
 	s.connDetailFocusPanel = 0
-	s.connDetailJSONLineCount = countConnJSONLines(&snapshot)
+	s.connDetailJSON = components.ConnectionJSONText(&snapshot)
+	s.connDetailJSONLineCount = strings.Count(s.connDetailJSON, "\n") + 1
+	s.connDetailSelection = detailJSONSelection{}
 	s.connDetailRightPanel.SetMaxScroll(max(0, s.connDetailJSONLineCount-5))
 	s.connDetailLeftPanel.SetMaxScroll(50)
 	return s, fetchIPInfoWithID(s.connIPRequestID, snapshot.Metadata.DestinationIP)
@@ -46,6 +56,40 @@ func (s *State) closeConnectionDetail() {
 	s.connDetailRightPanel.Reset()
 	s.connDetailFocusPanel = 0
 	s.connDetailJSONLineCount = 0
+	s.connDetailJSON = ""
+	s.connDetailSelection = detailJSONSelection{}
+}
+
+func (s State) dragDetailJSON(msg messages.PageMouseDragMsg) (State, tea.Cmd) {
+	selection := &s.connDetailSelection
+	if !s.connDetailMode || !selection.dragging {
+		return s, nil
+	}
+	if msg.X >= 0 && msg.Y >= 0 {
+		layout := layoutConnectionDetail(s.ToPageState(s.chartData, msg.Width, msg.Height))
+		start, end, ok := layout.detail.JSONCellAt(msg.X, msg.Y-layout.detailY)
+		if ok {
+			cell := [2]int{start, end}
+			selection.span = [2]int{}
+			if cell != selection.anchor {
+				selection.span = [2]int{min(start, selection.anchor[0]), max(end, selection.anchor[1])}
+			}
+		}
+	}
+	if !msg.Release {
+		return s, nil
+	}
+	selection.dragging = false
+	text := s.connDetailJSON[selection.span[0]:selection.span[1]]
+	if strings.TrimSpace(text) == "" {
+		return s, nil
+	}
+	return s, func() tea.Msg {
+		if common.WriteClipboard(text) {
+			return messages.NoticeMsg{Text: i18n.T("conns.detail.copied"), Level: messages.NoticeSuccess}
+		}
+		return messages.NoticeMsg{Text: i18n.T("conns.detail.copy_failed"), Level: messages.NoticeWarning}
+	}
 }
 
 // clampRightScroll 约束右侧(JSON)滚动偏移上限
@@ -60,16 +104,4 @@ func (s *State) clampRightScroll() {
 // clampLeftScroll 约束左侧滚动偏移上限（左侧内容行数有限，使用静态上限）
 func (s *State) clampLeftScroll() {
 	s.connDetailLeftPanel.SetMaxScroll(50)
-}
-
-// countConnJSONLines 计算连接JSON的行数
-func countConnJSONLines(conn *model.Connection) int {
-	if conn == nil {
-		return 0
-	}
-	data, err := json.MarshalIndent(conn, "", "  ")
-	if err != nil {
-		return 0
-	}
-	return len(strings.Split(string(data), "\n"))
 }

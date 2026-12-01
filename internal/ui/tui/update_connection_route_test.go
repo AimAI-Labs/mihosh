@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -13,8 +14,44 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 )
+
+func TestConnectionDetailMouseDragReleasesOutsidePanel(t *testing.T) {
+	i18n.Init()
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	m := newTestModel(nil, "", 1000)
+	t.Cleanup(m.Close)
+	m.width, m.height, m.currentPage = 120, 32, layout.PageConnections
+	var data service.ConnectionsData
+	require.NoError(t, json.Unmarshal([]byte(`{"connections":[{"id":"sample-connection"}]}`), &data))
+	m.connsState = m.connsState.ApplyWSConnections(data)
+	next, _ := m.handleGlobalKeys(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
+	next, _ = next.(Model).handleGlobalKeys(tea.KeyMsg{Type: tea.KeyEnter})
+	m = next.(Model)
+	require.True(t, m.connsState.DetailMode())
+
+	var x, y int
+	const field = `"id": "sample-connection"`
+	for row, rendered := range strings.Split(m.View(), "\n") {
+		line := ansi.Strip(rendered)
+		if index := strings.Index(line, field); index >= 0 {
+			x, y = ansi.StringWidth(line[:index]), row
+			break
+		}
+	}
+	require.Positive(t, x)
+	next, cmd := m.handleGlobalMouse(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	require.Nil(t, cmd)
+	next, cmd = next.(Model).handleGlobalMouse(tea.MouseMsg{X: x + len(field) - 1, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	require.Nil(t, cmd)
+	next, cmd = next.(Model).handleGlobalMouse(tea.MouseMsg{X: 0, Y: 0, Action: tea.MouseActionRelease})
+	require.NotNil(t, cmd)
+	next, cmd = next.(Model).handleGlobalMouse(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	require.Nil(t, cmd)
+	require.True(t, next.(Model).connsState.DetailMode())
+}
 
 func TestConnectionDetailRoutesToProviderAndPolicyGroup(t *testing.T) {
 	i18n.Init()
