@@ -334,7 +334,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			s.CancelTest()
 			next := NewState(msg.ProxyURL, model.DefaultSiteTests(), s.client, s.timeout, s.chartData)
 			next.readOnly = msg.ReadOnly
-			next.unlock.width = s.unlock.width
+			next.unlock.width, next.unlock.height = s.unlock.width, s.unlock.height
 			next.currentIPFetcher = s.currentIPFetcher
 			next.chartStyle = s.chartStyle
 			next.chartTimeRange = s.chartTimeRange
@@ -375,7 +375,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	case messages.ConnTickMsg:
 		return s.tickCurrentIP()
 	case messages.PageResizeMsg:
-		s.unlock.width = msg.Width
+		s.unlock.width, s.unlock.height = msg.Width, msg.Height
 		s.dns.width, s.dns.height = msg.Width, msg.Height
 		s.currentIP.width = msg.Width
 		s.currentIP.height = msg.Height

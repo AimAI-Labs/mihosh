@@ -27,12 +27,12 @@ type unlockView struct {
 
 type unlockState struct {
 	unlockView
-	width   int
-	batch   service.TestBatch
-	indices []int
-	ctx     context.Context
-	cancel  context.CancelFunc
-	quick   unlockQuickState
+	width, height int
+	batch         service.TestBatch
+	indices       []int
+	ctx           context.Context
+	cancel        context.CancelFunc
+	quick         unlockQuickState
 }
 
 func (s *State) openUnlock() {
@@ -100,7 +100,7 @@ func (u *unlockState) move(delta int) {
 }
 
 func (s State) clickUnlock(x, y, width, height int) (State, tea.Cmd) {
-	s.unlock.width = width
+	s.unlock.width, s.unlock.height = width, height
 	if s.unlock.quick.pane != unlockQuickClosed {
 		return s.clickQuickUnlock(x, y, width, height)
 	}

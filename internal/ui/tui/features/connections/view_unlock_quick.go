@@ -30,6 +30,12 @@ type unlockQuickLayout struct {
 	nodeWidth, siteWidth int
 }
 
+const unlockQuickSelectionTop = 3
+
+func unlockQuickSelectionCapacity(dialogHeight int) int {
+	return max(0, dialogHeight-unlockQuickSelectionTop-1)
+}
+
 func (q unlockQuickView) popup(width, height int) (dialog.Dialog, unlockQuickLayout) {
 	panelWidth := dialog.PanelWidth(width, 132)
 	inner := panelWidth - 2*unlockGridInset
@@ -50,7 +56,7 @@ func (q unlockQuickView) popup(width, height int) (dialog.Dialog, unlockQuickLay
 func (q unlockQuickView) selectionRows(width, height int) ([]string, unlockQuickLayout) {
 	accent := lipgloss.NewStyle().Foreground(theme.Resolve(common.Primary())).Bold(true)
 	muted := common.MutedStyle()
-	layout := unlockQuickLayout{rowTop: 3, tabSplit: width / 2, bulkX: -1}
+	layout := unlockQuickLayout{rowTop: unlockQuickSelectionTop, tabSplit: width / 2, bulkX: -1}
 	wide := width >= 66
 	if wide {
 		layout.tabSplit = width * 54 / 100
@@ -113,7 +119,7 @@ func (q unlockQuickView) selectionRows(width, height int) ([]string, unlockQuick
 		siteTab.Render(unlockQuickCell(siteLabel, width-nodeTabWidth-lipgloss.Width(gap)))
 	control := common.CardHeading(width, muted.Render(q.statusText()), actions)
 	rows := []string{control, heading}
-	available := max(0, height-layout.rowTop-1)
+	available := unlockQuickSelectionCapacity(height)
 	if available == 0 {
 		return rows, layout
 	}
@@ -131,7 +137,7 @@ func (q unlockQuickView) selectionRows(width, height int) ([]string, unlockQuick
 
 func (q unlockQuickView) selectionList(list *unlockQuickList, available int) []string {
 	selected := q.selected(list.pane)
-	list.rows = common.ResolveListWindow(len(selected), q.cursorFor(list.pane), 0, available)
+	list.rows = q.selectionWindow(list.pane, available)
 	focused := q.pane == list.pane
 	highlight := common.HighlightStyle().Bold(true)
 	checked := common.SuccessStyle()
@@ -165,6 +171,12 @@ func (q unlockQuickView) selectionList(list *unlockQuickList, available int) []s
 		rows = append(rows, row+quickLine(bar, i-list.rows.Start))
 	}
 	return rows
+}
+
+func (q unlockQuickView) selectionWindow(pane unlockQuickPane, capacity int) common.ListWindow {
+	total := len(q.selected(pane))
+	start := min(q.selectionScroll[pane], max(0, total-capacity))
+	return common.ResolveListWindow(total, q.cursorFor(pane), start, capacity)
 }
 
 func quickLine(lines []string, i int) string {
@@ -332,6 +344,7 @@ func (s State) clickQuickUnlock(x, y, width, height int) (State, tea.Cmd) {
 				i := list.rows.Start + y - layout.rowTop
 				if x >= list.x && x < list.x+list.w && i < list.rows.End {
 					q.selectPane(list.pane)
+					q.selectionScroll[list.pane] = list.rows.Start
 					q.cursor = i
 					q.toggle()
 					break
@@ -371,13 +384,13 @@ func (q *unlockQuickState) scroll(delta, x, y, width, height int) {
 		for _, list := range layout.lists {
 			if x >= list.x && x < list.x+list.w {
 				q.selectPane(list.pane)
-				q.move(delta)
+				q.move(delta, height)
 				break
 			}
 		}
 		return
 	}
-	q.move(delta)
+	q.move(delta, height)
 }
 
 func (q unlockQuickView) helpHints() []common.InlineHelpHint {

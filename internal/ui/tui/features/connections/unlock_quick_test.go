@@ -112,6 +112,46 @@ func TestUnlockQuickWideSelectionMouseAndCompactTabsPreserveFocus(t *testing.T) 
 	}
 }
 
+func TestUnlockQuickClickKeepsScrolledNodesInPlace(t *testing.T) {
+	i18n.Init()
+	for _, width := range []int{40, 92} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			const height = 12
+			s := State{unlock: unlockState{unlockView: unlockView{open: true}}}
+			s, _ = s.Update(messages.PageResizeMsg{Width: width, Height: height})
+			s, _ = s.openQuickUnlock()
+			nodes := make([]model.UnlockNode, 24)
+			for i := range nodes {
+				nodes[i].Name = fmt.Sprintf("节点 %02d", i)
+			}
+			s = s.applyQuickNodes(messages.UnlockBatchNodesMsg{Context: s.unlock.quick.ctx, Nodes: nodes})
+			popup, layout := s.unlock.quick.popup(width, height)
+			left, top, _, _ := popup.Bounds()
+			x, y := left+unlockGridInset, top+layout.rowTop
+			for range 12 {
+				s, _ = s.Update(messages.PageMouseScrollMsg{X: x, Y: y, Width: width, Height: height})
+			}
+			_, layout = s.unlock.quick.popup(width, height)
+			before := layout.lists[0].rows
+			require.Positive(t, before.Start)
+
+			for _, row := range []int{1, 0} {
+				s, _ = s.Update(messages.PageMouseClickMsg{X: x, Y: y + row, Width: width, Height: height})
+				_, layout = s.unlock.quick.popup(width, height)
+				after := layout.lists[0].rows
+				require.Equal(t, before.Start+row, after.Selected)
+				require.True(t, s.unlock.quick.selectedNodes[after.Selected])
+				require.Equal(t, before.Start, after.Start)
+				require.Equal(t, before.End, after.End)
+			}
+
+			s, _ = s.Update(tea.KeyMsg{Type: tea.KeyUp})
+			_, layout = s.unlock.quick.popup(width, height)
+			require.Equal(t, before.Start-1, layout.lists[0].rows.Start)
+		})
+	}
+}
+
 func TestUnlockQuickMatrixFitsAndScrollsToSelectedWebsite(t *testing.T) {
 	i18n.Init()
 	q := unlockQuickView{

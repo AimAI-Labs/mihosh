@@ -7,6 +7,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
@@ -29,6 +30,7 @@ type unlockQuickView struct {
 	nodeCount, siteCount         int
 	cursor, column, done         int
 	nodeCursor, siteCursor       int
+	selectionScroll              [unlockQuickResults]int
 	rows                         []model.UnlockNode
 	columns                      []int
 	results                      []model.UnlockResult
@@ -130,12 +132,18 @@ func (q unlockQuickView) selected(pane unlockQuickPane) []bool {
 	return q.selectedNodes
 }
 
-func (q *unlockQuickState) move(delta int) {
-	count := len(q.selected(q.pane))
+func (q *unlockQuickState) move(delta, height int) {
 	if q.pane == unlockQuickResults {
-		count = len(q.rows)
+		q.cursor = max(0, min(q.cursor+delta, len(q.rows)-1))
+		return
 	}
+	count := len(q.selected(q.pane))
+	capacity := unlockQuickSelectionCapacity(height - 1)
+	start := q.selectionWindow(q.pane, capacity).Start
 	q.cursor = max(0, min(q.cursor+delta, count-1))
+	if capacity > 0 {
+		q.selectionScroll[q.pane] = common.ResolveListWindow(count, q.cursor, start, capacity).Start
+	}
 }
 
 func (q *unlockQuickState) toggle() {
@@ -178,13 +186,13 @@ func (s State) handleQuickKey(msg tea.KeyMsg) (State, tea.Cmd) {
 	case "esc", "q":
 		return s.backQuickUnlock(), nil
 	case "up", "k":
-		q.move(-1)
+		q.move(-1, s.unlock.height)
 	case "down", "j":
-		q.move(1)
+		q.move(1, s.unlock.height)
 	case "pgup":
-		q.move(-10)
+		q.move(-10, s.unlock.height)
 	case "pgdown":
-		q.move(10)
+		q.move(10, s.unlock.height)
 	case "left", "h":
 		if q.pane == unlockQuickResults {
 			q.column = max(0, q.column-1)
