@@ -389,20 +389,24 @@ func TestRenderSubPage_AddFormOverlay(t *testing.T) {
 	assert.NotEmpty(t, out)
 }
 
-func TestRenderSubPage_DeleteConfirmOverlay(t *testing.T) {
-	state := PageState{
-		Subs: []profile.Profile{
-			{UID: "a1", Name: "订阅A", Source: profile.SubSource{Kind: profile.SourceRemote, URL: "https://a.io"}},
-		},
-		FilteredIdx:    []int{0},
-		ActiveUID:      "a1",
-		Width:          100,
-		Height:         30,
-		ShowDeleteConf: true,
-		DeleteUID:      "a1",
+func TestRenderSubPage_DeleteMenu(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	s := State{}.ApplySubs(sampleSubs(), "a1").openDeleteMenu()
+	for _, language := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(language)
+		for _, width := range []int{24, 100} {
+			const height = 22
+			state := s.ToPageState(width, height)
+			out := ansi.Strip(RenderSubPage(state))
+			assert.Contains(t, out, "[x] ("+i18n.T("sub.delete_active")+")")
+			assert.Contains(t, out, "[ ] 订阅B")
+			assert.LessOrEqual(t, lipgloss.Height(out), height)
+			for _, line := range strings.Split(out, "\n") {
+				assert.LessOrEqual(t, lipgloss.Width(line), width)
+			}
+		}
 	}
-	out := RenderSubPage(state)
-	assert.NotEmpty(t, out)
 }
 
 func TestSubscriptionGridHitBoundaries(t *testing.T) {

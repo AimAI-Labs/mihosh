@@ -416,13 +416,12 @@ type SubAddErrorMsg struct{ Err error }
 
 func (m SubAddErrorMsg) Error() string { return m.Err.Error() }
 
-// SubDeletedMsg 订阅已删除（调用方负责刷新列表）。
-type SubDeletedMsg struct{ UID string }
-
-// SubDeleteErrorMsg 删除订阅失败。
-type SubDeleteErrorMsg struct{ Err error }
-
-func (m SubDeleteErrorMsg) Error() string { return m.Err.Error() }
+// SubDeleteDoneMsg reports the result of deleting the checked subscriptions.
+type SubDeleteDoneMsg struct {
+	Total   int
+	Deleted []string
+	Err     error
+}
 
 // SubMergeSavedMsg 订阅覆写已保存。
 type SubMergeSavedMsg struct{ UID string }

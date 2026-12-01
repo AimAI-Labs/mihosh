@@ -39,15 +39,15 @@ type State struct {
 	pageWidth    int
 
 	// 弹窗/输入模式
-	showAddForm    bool
-	addForm        *addForm
-	showEditForm   bool // 编辑当前选中订阅（名称 + 来源）
-	editUID        string
-	editForm       *addForm
-	showDeleteConf bool
-	deleteUID      string // 待删除订阅 UID
-	file           fileView
-	history        historyView
+	showAddForm  bool
+	addForm      *addForm
+	showEditForm bool // 编辑当前选中订阅（名称 + 来源）
+	editUID      string
+	editForm     *addForm
+	delete       deleteMenu
+	deleting     bool
+	file         fileView
+	history      historyView
 
 	// 鼠标双击
 	doubleClickDetector common.DoubleClickDetector[struct{}]
@@ -110,8 +110,7 @@ func (s State) ToPageState(width, height int) PageState {
 		AddForm:         addFormVal,
 		ShowEditForm:    s.showEditForm,
 		EditForm:        editFormVal,
-		ShowDeleteConf:  s.showDeleteConf,
-		DeleteUID:       s.deleteUID,
+		Delete:          s.delete,
 		UpdatingUIDs:    updating,
 		BatchUpdating:   s.batchUpdating,
 		UpdateAnimFrame: s.updateAnimFrame,
@@ -130,7 +129,7 @@ func (s State) Mode() int {
 		return ModeSearch
 	case s.showAddForm, s.showEditForm:
 		return ModeAddForm
-	case s.showDeleteConf:
+	case s.delete.open:
 		return ModeDeleteConf
 	default:
 		return ModeNormal
@@ -139,7 +138,7 @@ func (s State) Mode() int {
 
 // Querying 是否处于输入捕获模式（供主 Model 的 isInputCapturing 判断）。
 func (s State) Querying() bool {
-	return s.filterMode || s.showAddForm || s.showEditForm || s.showDeleteConf || s.file.mode != fileClosed || s.history.mode != historyClosed
+	return s.filterMode || s.showAddForm || s.showEditForm || s.delete.open || s.file.mode != fileClosed || s.history.mode != historyClosed
 }
 
 // ApplySubs 应用加载的订阅列表与激活 UID，并重建过滤缓存。
@@ -153,6 +152,7 @@ func (s State) ApplySubs(subs []service.Profile, active string) State {
 	if len(s.filteredIdx) == 0 {
 		s.selected = 0
 		s.scrollTop = 0
+		s.delete = deleteMenu{}
 	} else {
 		if s.selected >= len(s.filteredIdx) {
 			s.selected = len(s.filteredIdx) - 1
@@ -170,6 +170,12 @@ func (s State) ApplySubs(subs []service.Profile, active string) State {
 // Update 处理按键，分派到当前激活的子模式。
 func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	switch msg := msg.(type) {
+	case messages.SubDeleteDoneMsg:
+		s.deleting = false
+		for _, uid := range msg.Deleted {
+			s = s.ClearUpdating(uid)
+		}
+		return s, nil
 	case messages.SubFileLoadedMsg:
 		if s.file.loading && s.file.request == msg.Request {
 			s.file.loading = false
@@ -215,6 +221,18 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		return s, nil
 	case messages.PageMouseScrollMsg:
 		s.pageWidth, s.pageHeight = msg.Width, msg.Height
+		if s.delete.open {
+			menu := s.ToPageState(msg.Width, msg.Height).deleteLayout()
+			left, top, right, bottom := menu.popup.Bounds()
+			if msg.X >= left && msg.X < right && msg.Y >= top && msg.Y < bottom {
+				delta := 1
+				if msg.Up {
+					delta = -1
+				}
+				s.moveDeleteFocus(menu.window, delta)
+			}
+			return s, nil
+		}
 		if s.history.mode != historyClosed {
 			if s.history.mode == historyList {
 				if msg.Up && s.history.selected > 0 {
@@ -257,8 +275,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if s.file.mode != fileClosed {
 			return s.handleFileKey(msg)
 		}
-		if s.showDeleteConf {
-			return s.handleDeleteConfirm(msg)
+		if s.delete.open {
+			return s.handleDeleteKey(msg)
 		}
 		if s.showAddForm {
 			return s.handleAddFormUpdate(msg)
@@ -306,7 +324,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			f.resize(s.pageWidth, s.pageHeight)
 			s.addForm = &f
 		case msg.String() == "d":
-			return s.openDeleteConfirm()
+			return s.openDeleteMenu(), nil
 		case msg.String() == "/":
 			s.filterMode = true
 			s.filter = ""
@@ -341,32 +359,6 @@ func (s State) handleFilterMode(msg tea.KeyMsg) (State, tea.Cmd) {
 		s.selected = 0
 		s.scrollTop = 0
 	}
-	return s, nil
-}
-
-// handleDeleteConfirm 删除确认弹窗。
-func (s State) handleDeleteConfirm(msg tea.KeyMsg) (State, tea.Cmd) {
-	switch {
-	case key.Matches(msg, common.Keys.Enter), msg.String() == "y":
-		uid := s.deleteUID
-		s.showDeleteConf = false
-		s.deleteUID = ""
-		return s, DeleteSubCmd(s.svc, uid)
-	case key.Matches(msg, common.Keys.Escape), msg.String() == "n":
-		s.showDeleteConf = false
-		s.deleteUID = ""
-	}
-	return s, nil
-}
-
-// openDeleteConfirm 打开当前选中订阅的删除确认。
-func (s State) openDeleteConfirm() (State, tea.Cmd) {
-	if len(s.filteredIdx) == 0 || s.selected < 0 || s.selected >= len(s.filteredIdx) {
-		return s, nil
-	}
-	uid := s.subs[s.filteredIdx[s.selected]].UID
-	s.showDeleteConf = true
-	s.deleteUID = uid
 	return s, nil
 }
 
@@ -569,23 +561,21 @@ func (s State) HandleMouseScroll(up bool) State {
 // HandleMouseLeft 处理列表单击/双击。
 func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, tea.Cmd) {
 	s.pageWidth, s.pageHeight = pageWidth, pageHeight
+	if s.delete.open {
+		return s.clickDeleteMenu(pageX, pageY), nil
+	}
 	s.clampScroll()
-	// 弹窗激活时点击弹窗外 → 取消关闭（删除确认/添加表单）
-	if s.showDeleteConf || s.showAddForm || s.showEditForm {
-		// 简化处理：点击任意位置不自动关闭破坏性弹窗（需 Esc/Enter），
-		// 避免误触。仅非破坏性的添加/编辑表单点击外部关闭。
-		if (s.showAddForm || s.showEditForm) && !s.showDeleteConf {
-			ps := s.ToPageState(pageWidth, pageHeight)
-			left, top, right, bottom := resolveFormBounds(ps, pageWidth, pageHeight)
-			if pageX < left || pageX >= right || pageY < top || pageY >= bottom {
-				s.showAddForm = false
-				s.addForm = nil
-				s.showEditForm = false
-				s.editUID = ""
-				s.editForm = nil
-			} else {
-				return s.clickForm(pageX-left-2, pageY-top-1, pageWidth, pageHeight)
-			}
+	if s.showAddForm || s.showEditForm {
+		ps := s.ToPageState(pageWidth, pageHeight)
+		left, top, right, bottom := resolveFormBounds(ps, pageWidth, pageHeight)
+		if pageX < left || pageX >= right || pageY < top || pageY >= bottom {
+			s.showAddForm = false
+			s.addForm = nil
+			s.showEditForm = false
+			s.editUID = ""
+			s.editForm = nil
+		} else {
+			return s.clickForm(pageX-left-2, pageY-top-1, pageWidth, pageHeight)
 		}
 		return s, nil
 	}
@@ -683,6 +673,7 @@ func (s *State) updateFiltered() {
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
 		Active:    s.Querying(),
+		Modal:     s.delete.open,
 		Help:      s.filterMode || s.showAddForm || s.showEditForm,
 		Interrupt: s.Querying(),
 	}

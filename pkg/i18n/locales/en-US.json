@@ -1159,8 +1159,10 @@
   "sub.edited_toast": "Subscription updated",
 
   "sub.delete_title": "Delete Subscription",
-  "sub.delete_confirm_hint": "Delete this subscription? (raw cache and override will be removed, irreversible)",
-  "sub.delete_warn_active": "⚠ This is the active subscription; deleting resets to no active sub (mihomo config unchanged)",
+  "sub.delete_confirm_hint": "Confirm to permanently delete the checked subscriptions, cached files, and snapshots.",
+  "sub.delete_active": "Active",
+  "sub.delete_warn_active": "⚠ Deletion clears the active subscription. Mihomo keeps using its current configuration.",
+  "sub.delete_partial": "Deleted %d subscriptions, %d failed",
 
   "sub.added_toast": "Subscription added",
   "sub.update.superseded": "Another operation updated the subscription. Refresh and try again.",
@@ -1174,7 +1176,7 @@
   "sub.apply.applied": "Applied",
   "sub.apply.failed": "Apply failed",
   "sub.updated_toast": "Subscription updated",
-  "sub.deleted_toast": "Subscription deleted",
+  "sub.deleted_toast": "Deleted subscriptions: %d",
   "sub.activated_toast": "Switched subscription and reloaded core",
   "sub.activated_merge_warn_toast": "Switched subscription (override syntax error, override ignored)",
   "sub.merge_editor.no_editor": "No editor found. Set the EDITOR environment variable.",
@@ -1208,6 +1210,7 @@
   "help.sub_add.field": "switch field",
   "help.sub_add.confirm": "confirm add",
   "help.sub_add.cancel": "cancel",
+  "help.sub_delete.toggle": "toggle checkbox",
   "help.sub_delete.confirm": "confirm delete",
   "help.sub_delete.cancel": "cancel"
 ,

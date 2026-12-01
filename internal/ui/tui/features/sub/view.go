@@ -43,8 +43,7 @@ type PageState struct {
 	AddForm         addForm
 	ShowEditForm    bool
 	EditForm        addForm
-	ShowDeleteConf  bool
-	DeleteUID       string
+	Delete          deleteMenu
 	UpdatingUIDs    map[string]bool
 	BatchUpdating   bool
 	UpdateAnimFrame int
@@ -81,8 +80,8 @@ func RenderSubPage(state PageState) string {
 	if state.ShowEditForm {
 		result = renderEditFormOverlay(result, state, state.Width, state.Height)
 	}
-	if state.ShowDeleteConf {
-		result = renderDeleteConfirmOverlay(result, state, state.Width, state.Height)
+	if state.Delete.open {
+		return state.deleteLayout().popup.Overlay(result, true)
 	}
 
 	if state.History.mode != historyClosed {
@@ -144,8 +143,10 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 	if s.file.mode != fileClosed || s.history.mode != historyClosed {
 		return nil
 	}
-	if s.showDeleteConf {
+	if s.delete.open {
 		return []common.InlineHelpHint{
+			{Key: "↑↓", Desc: i18n.T("help.sub.select")},
+			{Key: "Space", Desc: i18n.T("help.sub_delete.toggle")},
 			{Key: "Enter/y", Desc: i18n.T("help.sub_delete.confirm"), Tone: common.InlineHelpToneDanger},
 			{Key: "Esc/n", Desc: i18n.T("help.sub_delete.cancel")},
 		}
@@ -419,24 +420,4 @@ func resolveFormBounds(state PageState, width, height int) (left, top, right, bo
 		modal = buildAddFormModal(state, width, height)
 	}
 	return dialog.New(modal, width, max(1, height-1)).Below(subHeaderHeight + 1).Clipped().Bounds()
-}
-
-// ===== 删除确认 =====
-
-func renderDeleteConfirmOverlay(background string, state PageState, width, height int) string {
-	var name, source, warning string
-	for _, p := range state.Subs {
-		if p.UID == state.DeleteUID {
-			name = p.Name
-			source = p.Source.Kind.String() + " " + p.Source.Display()
-			if p.UID == state.ActiveUID {
-				warning = i18n.T("sub.delete_warn_active")
-			}
-			break
-		}
-	}
-	nameLine := lipgloss.NewStyle().Foreground(common.Bright()).Render(name)
-	sourceLine := lipgloss.NewStyle().Foreground(common.Secondary()).Render(source)
-	return dialog.DeleteConfirmation(width, height, i18n.T("sub.delete_title"), i18n.T("sub.delete_confirm_hint"),
-		warning, nameLine, sourceLine).Below(subHeaderHeight+1).Overlay(background, true)
 }

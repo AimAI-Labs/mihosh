@@ -36,14 +36,18 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.publishError(msg.Err)
 		return m, nil, true
 
-	case messages.SubDeletedMsg:
-		m.subState = m.subState.ClearUpdating(msg.UID)
-		m.publishNotice(i18n.T("sub.deleted_toast"), messages.NoticeSuccess)
+	case messages.SubDeleteDoneMsg:
+		m.subState, _ = m.subState.Update(msg)
+		if msg.Err != nil {
+			m.notice.Publish(messages.NoticeMsg{
+				Text:   i18n.Tf("sub.delete_partial", len(msg.Deleted), msg.Total-len(msg.Deleted)),
+				Detail: msg.Err.Error(),
+				Level:  messages.NoticeError,
+			})
+		} else {
+			m.publishNotice(i18n.Tf("sub.deleted_toast", len(msg.Deleted)), messages.NoticeSuccess)
+		}
 		return m, sub.FetchSubs(m.profileSvc), true
-
-	case messages.SubDeleteErrorMsg:
-		m.publishError(msg.Err)
-		return m, nil, true
 
 	case messages.SubFetchDoneMsg:
 		m.subState = m.subState.ClearUpdating(msg.Result.UID)
