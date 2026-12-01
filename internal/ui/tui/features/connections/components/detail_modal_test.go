@@ -25,7 +25,7 @@ func TestConnectionOverviewPrioritizesEndpointsAndWrapsChain(t *testing.T) {
 		Chains: []string{"新加坡组", "香港出站节点", "备用代理"},
 	}
 	const width = 35
-	panel, viewport := layoutDetailOverview(conn, ConnectionGeoDetail{}, width, 8, 0, true)
+	panel, viewport := layoutDetailOverview(conn, ConnectionGeoDetail{}, width, 8, 0, true, "", ConnectionDetailSelection{})
 	lines := strings.Split(ansi.Strip(panel), "\n")
 	for i, want := range []string{"example.test", "[2001:db8::1]:443", "192.0.2.2:1200", "TCP/HTTPS", "RuleSet", "新加坡组"} {
 		if !strings.Contains(lines[i+1], want) {
@@ -35,7 +35,7 @@ func TestConnectionOverviewPrioritizesEndpointsAndWrapsChain(t *testing.T) {
 	if viewport.maxScroll < 3 {
 		t.Fatalf("missing scrollable content, max scroll = %d", viewport.maxScroll)
 	}
-	panel, _ = layoutDetailOverview(conn, ConnectionGeoDetail{}, width, 8, 3, true)
+	panel, _ = layoutDetailOverview(conn, ConnectionGeoDetail{}, width, 8, 3, true, "", ConnectionDetailSelection{})
 	lines = strings.Split(ansi.Strip(panel), "\n")
 	if !strings.Contains(lines[4], "→ 香港出站节点") || !strings.Contains(lines[5], "→ 备用代理") {
 		t.Fatalf("chain nodes did not wrap to separate rows: %q", lines)

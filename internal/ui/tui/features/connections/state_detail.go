@@ -12,9 +12,11 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-type detailJSONSelection struct {
-	anchor, span [2]int
-	dragging     bool
+type detailTextSelection struct {
+	components.ConnectionDetailSelection
+	anchor   [2]int
+	dragging bool
+	duration string
 }
 
 // DetailMode 返回是否处于详情模式
@@ -41,7 +43,7 @@ func (s State) openConnectionDetail(conn *model.Connection) (State, tea.Cmd) {
 	s.connDetailRightPanel = common.ScrollablePanel{}
 	s.connDetailFocusPanel = 0
 	s.connDetailJSON = components.ConnectionJSONText(&snapshot)
-	s.connDetailSelection = detailJSONSelection{}
+	s.connDetailSelection = detailTextSelection{}
 	return s, fetchIPInfoWithID(s.connIPRequestID, strings.TrimSpace(snapshot.Metadata.DestinationIP))
 }
 
@@ -54,7 +56,7 @@ func (s *State) closeConnectionDetail() {
 	s.connDetailRightPanel.Reset()
 	s.connDetailFocusPanel = 0
 	s.connDetailJSON = ""
-	s.connDetailSelection = detailJSONSelection{}
+	s.connDetailSelection = detailTextSelection{}
 }
 
 func (s State) handleDetailKey(msg tea.KeyMsg) (State, tea.Cmd) {
@@ -87,7 +89,7 @@ func (s State) handleDetailKey(msg tea.KeyMsg) (State, tea.Cmd) {
 func (s *State) setDetailPanel(panel int) {
 	if panel != s.connDetailFocusPanel {
 		if s.connDetailSelection.dragging {
-			s.connDetailSelection = detailJSONSelection{}
+			s.connDetailSelection = detailTextSelection{}
 		}
 		s.connDetailFocusPanel = panel
 	}
@@ -102,24 +104,32 @@ func (s *State) detailScrollPanel(panel int) *common.ScrollablePanel {
 
 func (s *State) toggleDetailGeo() {
 	if s.connDetailGeo.CanExpand() {
+		if s.connDetailSelection.Panel == 0 {
+			s.connDetailSelection = detailTextSelection{}
+		}
 		s.connDetailGeo.Expanded = !s.connDetailGeo.Expanded
 		s.setDetailPanel(0)
 	}
 }
 
-func (s State) dragDetailJSON(msg messages.PageMouseDragMsg) (State, tea.Cmd) {
+func (s State) dragDetailText(msg messages.PageMouseDragMsg) (State, tea.Cmd) {
 	selection := &s.connDetailSelection
 	if !s.connDetailMode || !selection.dragging {
 		return s, nil
 	}
-	if msg.X >= 0 && msg.Y >= 0 {
+	if msg.Width > 0 && msg.Height > 0 {
 		layout := layoutConnectionDetail(s.ToPageState(s.chartData, msg.Width, msg.Height))
-		start, end, ok := layout.detail.JSONCellAt(msg.X, msg.Y-layout.detailY)
-		if ok {
+		if layout.detail.Text(selection.Panel) != selection.Text {
+			s.connDetailSelection = detailTextSelection{}
+			return s, nil
+		}
+		panel, start, end, ok := layout.detail.TextCellAt(msg.X, msg.Y-layout.detailY)
+		if ok && panel == selection.Panel {
 			cell := [2]int{start, end}
-			selection.span = [2]int{}
+			selection.Span = [2]int{}
 			if cell != selection.anchor {
-				selection.span = [2]int{min(start, selection.anchor[0]), max(end, selection.anchor[1])}
+				selection.Span = [2]int{min(start, selection.anchor[0]), max(end, selection.anchor[1])}
+				s.doubleClickDetector = common.DoubleClickDetector[MouseTarget]{}
 			}
 		}
 	}
@@ -127,8 +137,9 @@ func (s State) dragDetailJSON(msg messages.PageMouseDragMsg) (State, tea.Cmd) {
 		return s, nil
 	}
 	selection.dragging = false
-	text := s.connDetailJSON[selection.span[0]:selection.span[1]]
+	text := selection.Text[selection.Span[0]:selection.Span[1]]
 	if strings.TrimSpace(text) == "" {
+		s.connDetailSelection = detailTextSelection{}
 		return s, nil
 	}
 	return s, func() tea.Msg {

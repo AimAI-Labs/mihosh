@@ -17,7 +17,13 @@ type ConnectionDetailLayout struct {
 	Content  string
 	panels   [2]detailPanelBounds
 	overview detailOverviewViewport
-	json     detailJSONViewport
+	json     detailTextViewport
+}
+
+type ConnectionDetailSelection struct {
+	Text  string
+	Span  [2]int
+	Panel int
 }
 
 func (l ConnectionDetailLayout) GeoToggleAt(x, y int) bool {
@@ -34,13 +40,25 @@ func (l ConnectionDetailLayout) MaxScroll(panel int) int {
 	return l.json.maxScroll
 }
 
-// JSONCellAt returns the byte range in the JSON snapshot under a rendered body cell.
-func (l ConnectionDetailLayout) JSONCellAt(x, y int) (start, end int, ok bool) {
-	if l.PanelAt(x, y) != 1 {
-		return 0, 0, false
+func (l ConnectionDetailLayout) textViewport(panel int) detailTextViewport {
+	if panel == 0 {
+		return l.overview.detailTextViewport
 	}
-	panel := l.panels[1]
-	return l.json.cellAt(x-panel.x-2, y-panel.y-1)
+	return l.json
+}
+
+func (l ConnectionDetailLayout) Text(panel int) string {
+	return l.textViewport(panel).text
+}
+
+// TextCellAt returns the panel and the byte range under a rendered body cell.
+func (l ConnectionDetailLayout) TextCellAt(x, y int) (panel, start, end int, ok bool) {
+	panel = l.PanelAt(x, y)
+	if panel >= 0 {
+		bounds := l.panels[panel]
+		start, end, ok = l.textViewport(panel).cellAt(x-bounds.x-2, y-bounds.y-1)
+	}
+	return panel, start, end, ok
 }
 
 // PanelAt returns the panel under the pointer, or -1 for gaps and empty space.
@@ -59,15 +77,15 @@ func RenderConnectionDetailImmersive(
 	ipInfo *model.IPInfo,
 	width, height, leftScroll, rightScroll, focusPanel int,
 ) string {
-	return LayoutConnectionDetailImmersive(conn, ConnectionGeoDetail{Info: ipInfo}, width, height, leftScroll, rightScroll, focusPanel, "", [2]int{}).Content
+	return LayoutConnectionDetailImmersive(conn, ConnectionGeoDetail{Info: ipInfo}, width, height, leftScroll, rightScroll, focusPanel, "", "", ConnectionDetailSelection{}).Content
 }
 
 func LayoutConnectionDetailImmersive(
 	conn *model.Connection,
 	geo ConnectionGeoDetail,
 	width, height, leftScroll, rightScroll, focusPanel int,
-	jsonText string,
-	selection [2]int,
+	jsonText, duration string,
+	selection ConnectionDetailSelection,
 ) ConnectionDetailLayout {
 	if conn == nil || width <= 0 || height <= 0 {
 		return ConnectionDetailLayout{}
@@ -84,14 +102,18 @@ func LayoutConnectionDetailImmersive(
 	var layout ConnectionDetailLayout
 	var leftPanel, rightPanel string
 	if wide || focusPanel == 0 {
-		leftPanel, layout.overview = layoutDetailOverview(conn, geo, leftW, height, leftScroll, focusPanel == 0)
+		leftPanel, layout.overview = layoutDetailOverview(conn, geo, leftW, height, leftScroll, focusPanel == 0, duration, selection)
 		layout.panels[0] = detailPanelBounds{width: leftW, height: min(height, lipgloss.Height(leftPanel))}
 	}
 	if wide || focusPanel == 1 {
 		if jsonText == "" {
 			jsonText = ConnectionJSONText(conn)
 		}
-		rightPanel, layout.json = layoutDetailJSON(jsonText, rightW, height, rightScroll, focusPanel == 1, selection)
+		var span [2]int
+		if selection.Panel == 1 && selection.Text == jsonText {
+			span = selection.Span
+		}
+		rightPanel, layout.json = layoutDetailJSON(jsonText, rightW, height, rightScroll, focusPanel == 1, span)
 		layout.panels[1] = detailPanelBounds{x: rightX, width: rightW, height: min(height, lipgloss.Height(rightPanel))}
 	}
 

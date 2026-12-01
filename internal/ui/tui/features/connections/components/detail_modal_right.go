@@ -11,37 +11,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-type detailJSONRow struct {
-	text, visible string
-	offset        int
-}
-
-type detailJSONViewport struct {
-	rows      []detailJSONRow
-	width     int
-	maxScroll int
-}
-
-func (v detailJSONViewport) cellAt(x, y int) (start, end int, ok bool) {
-	if x < 0 || x >= v.width || y < 0 || y >= len(v.rows) {
-		return 0, 0, false
-	}
-	row := v.rows[y]
-	start = row.offset
-	for rest := row.visible; rest != ""; {
-		cluster, width := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth)
-		if x < width {
-			return start, start + len(cluster), true
-		}
-		x -= width
-		start += len(cluster)
-		rest = rest[len(cluster):]
-	}
-	end = row.offset + len(row.text)
-	// The truncation marker represents the remainder of the source line.
-	return start, end, true
-}
-
 // RenderDetailModalRight 渲染详情模态框的右侧（JSON详情）。
 //
 // 当内容超过可视区域时，不再使用「还有 N 行」文本提示，
@@ -51,7 +20,7 @@ func RenderDetailModalRight(conn *model.Connection, width, height, scrollTop int
 	return panel
 }
 
-func layoutDetailJSON(text string, width, height, scrollTop int, isFocused bool, selection [2]int) (string, detailJSONViewport) {
+func layoutDetailJSON(text string, width, height, scrollTop int, isFocused bool, selection [2]int) (string, detailTextViewport) {
 	maxHeight := max(1, height-2)
 	jsonLines := strings.Split(text, "\n")
 	totalLines := len(jsonLines)
@@ -66,7 +35,7 @@ func layoutDetailJSON(text string, width, height, scrollTop int, isFocused bool,
 	jsonStyle := lipgloss.NewStyle().Foreground(common.TokyoGreen())
 	selectedStyle := jsonStyle.Reverse(true)
 
-	viewport := detailJSONViewport{width: contentWidth, maxScroll: maxScroll}
+	viewport := detailTextViewport{text: text, width: contentWidth, maxScroll: maxScroll}
 	contentLines := make([]string, maxHeight)
 	offset := 0
 	for _, line := range jsonLines[:scrollTop] {
@@ -78,7 +47,7 @@ func layoutDetailJSON(text string, width, height, scrollTop int, isFocused bool,
 			tail = strings.Repeat(".", min(3, contentWidth))
 			visible = ansi.Truncate(line, contentWidth-len(tail), "")
 		}
-		viewport.rows = append(viewport.rows, detailJSONRow{text: line, visible: visible, offset: offset})
+		viewport.rows = append(viewport.rows, detailTextRow{text: line, visible: visible, offset: offset})
 		start := min(len(visible), max(0, selection[0]-offset))
 		end := min(len(visible), max(0, selection[1]-offset))
 		contentLines[i] = jsonStyle.Render(visible[:start]) + selectedStyle.Render(visible[start:end]) + jsonStyle.Render(visible[end:])

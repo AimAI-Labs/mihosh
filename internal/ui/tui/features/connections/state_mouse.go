@@ -43,15 +43,26 @@ func (s State) HandleMouseLeft(
 			if pageWidth < components.ConnectionDetailWideWidth && pageY == layout.detailY-1 {
 				return s, nil
 			}
-			s.connDetailSelection = detailJSONSelection{}
+			s.connDetailSelection = detailTextSelection{}
 			if layout.detail.GeoToggleAt(pageX, pageY-layout.detailY) {
 				s.toggleDetailGeo()
 				return s, nil
 			}
-			start, end, ok := layout.detail.JSONCellAt(pageX, pageY-layout.detailY)
-			if ok && s.connDetailJSON != "" {
-				s.setDetailPanel(1)
-				s.connDetailSelection = detailJSONSelection{anchor: [2]int{start, end}, dragging: true}
+			panel, start, end, ok := layout.detail.TextCellAt(pageX, pageY-layout.detailY)
+			if ok && (panel == 1 || start < end) {
+				if panel == 0 && s.doubleClickDetector.IsDoubleClick(ConnectionsMouseTargetNone, pageY*pageWidth+pageX+1, time.Now()) {
+					s.closeConnectionDetail()
+					return s, nil
+				}
+				s.setDetailPanel(panel)
+				s.connDetailSelection = detailTextSelection{
+					ConnectionDetailSelection: components.ConnectionDetailSelection{Panel: panel, Text: layout.detail.Text(panel)},
+					anchor:                    [2]int{start, end}, dragging: true,
+				}
+				if panel == 0 {
+					// Keep text offsets stable while the connection duration changes.
+					s.connDetailSelection.duration = page.detailDuration
+				}
 				return s, nil
 			}
 			now := time.Now()

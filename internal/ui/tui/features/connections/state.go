@@ -10,6 +10,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections/components"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/AimAI-Labs/mihosh/pkg/utils"
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -60,7 +61,7 @@ type State struct {
 	connDetailWidth      int
 	connDetailHeight     int
 	connDetailJSON       string
-	connDetailSelection  detailJSONSelection
+	connDetailSelection  detailTextSelection
 	connViewMode         int  // 0=流量监控, 1=活跃, 2=历史
 	inlineDetailMode     bool // 新增：内联详情模式
 	inlineDetailFocused  bool
@@ -284,6 +285,10 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 	if s.readOnly {
 		siteTests = nil
 	}
+	detailDuration := s.connDetailSelection.duration
+	if detailDuration == "" && s.connDetailSnapshot != nil {
+		detailDuration = utils.FormatDuration(s.connDetailSnapshot.Start)
+	}
 	return PageState{
 		Connections:          s.visibleConnections(),
 		Width:                width,
@@ -300,7 +305,8 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		DetailRightScroll:    s.connDetailRightPanel.ScrollTop,
 		DetailFocusPanel:     s.connDetailFocusPanel,
 		detailJSON:           s.connDetailJSON,
-		detailJSONSelection:  s.connDetailSelection.span,
+		detailDuration:       detailDuration,
+		detailSelection:      s.connDetailSelection.ConnectionDetailSelection,
 		ChartData:            chartData,
 		ChartStyle:           s.ChartStyle(),
 		ChartTimeRange:       s.ChartTimeRange(),
@@ -391,7 +397,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	case messages.PageMouseClickMsg:
 		return s.HandleMouseLeft(msg.X, msg.Y, msg.Width, msg.Height)
 	case messages.PageMouseDragMsg:
-		return s.dragDetailJSON(msg)
+		return s.dragDetailText(msg)
 	case tea.KeyMsg:
 		if s.dns.open {
 			return s.handleDNSKey(msg)

@@ -124,6 +124,9 @@ func (s State) ApplyIPInfoMsg(msg messages.IPInfoMsg) State {
 	if !s.connDetailMode || msg.RequestID != s.connIPRequestID {
 		return s
 	}
+	if s.connDetailSelection.Panel == 0 {
+		s.connDetailSelection = detailTextSelection{}
+	}
 	if msg.Err != nil || msg.Info == nil {
 		s.connDetailGeo = components.ConnectionGeoDetail{Failed: true}
 		return s

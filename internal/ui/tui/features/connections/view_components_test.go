@@ -127,7 +127,7 @@ func TestNarrowConnectionDetailTabsUseAvailableHeight(t *testing.T) {
 			if lipgloss.Height(layout.content) != height || layout.detail.PanelAt(0, height-layout.detailY-2) != 0 {
 				t.Fatal("overview did not fill the available detail area")
 			}
-			if _, _, ok := layout.detail.JSONCellAt(2, 1); ok {
+			if panel, _, _, ok := layout.detail.TextCellAt(2, 1); ok && panel == 1 {
 				t.Fatal("hidden JSON reported a selectable cell")
 			}
 
@@ -142,7 +142,7 @@ func TestNarrowConnectionDetailTabsUseAvailableHeight(t *testing.T) {
 				lipgloss.Height(layout.content) != height || layout.detail.PanelAt(0, height-layout.detailY-2) != 1 {
 				t.Fatal("clicking the JSON tab did not give it the available detail area")
 			}
-			if _, _, ok := layout.detail.JSONCellAt(2, 1); !ok {
+			if panel, _, _, ok := layout.detail.TextCellAt(2, 1); !ok || panel != 1 {
 				t.Fatal("JSON text was not selectable on the active tab")
 			}
 			state, _ = state.Update(tea.KeyMsg{Type: tea.KeyDown})
@@ -188,7 +188,8 @@ func TestDetailGeoLookupStatusAndExpansion(t *testing.T) {
 	state = state.ApplyIPInfoMsg(messages.IPInfoMsg{RequestID: state.connIPRequestID, Info: info})
 	body := view(state)
 	if !strings.Contains(body, "Exampleland · North · City") || !strings.Contains(body, "AS64512 · ExampleNet") ||
-		strings.Contains(body, info.Timezone) || strings.Contains(body, "48.855") {
+		strings.Contains(body, info.Timezone) || strings.Contains(body, "48.855") ||
+		strings.Contains(body, i18n.T("conns.detail.title_geo")) {
 		t.Fatalf("unexpected collapsed overview: %s", body)
 	}
 	state, _ = state.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
@@ -206,6 +207,44 @@ func TestDetailGeoLookupStatusAndExpansion(t *testing.T) {
 		}
 	}
 	t.Fatal("expanded IP panel did not render a collapse control")
+}
+
+func TestDetailOverviewDragsAcrossUnicodeAndRows(t *testing.T) {
+	i18n.Init()
+	for _, width := range []int{42, 120} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			const height = 32
+			const host = "汉👩‍💻.test"
+			state, _ := (State{}).openConnectionDetail(&model.Connection{Metadata: model.Metadata{Host: host}})
+			lines := strings.Split(ansi.Strip(RenderConnectionsPage(state.ToPageState(nil, width, height))), "\n")
+			target := i18n.T("conns.detail.label.target") + ": -"
+			for y, line := range lines {
+				if hostX := strings.Index(line, host); hostX >= 0 && strings.Contains(line, i18n.T("conns.detail.label.host")+": ") {
+					targetX := strings.Index(lines[y+1], target)
+					if targetX < 0 {
+						t.Fatalf("destination row not found: %q", lines[y+1])
+					}
+					x := ansi.StringWidth(line[:hostX]) + 1
+					endX := ansi.StringWidth(lines[y+1][:targetX]) + ansi.StringWidth(target) - 1
+					state, _ = state.HandleMouseLeft(x, y, width, height)
+					drag := messages.PageMouseDragMsg{X: endX, Y: y + 1, Width: width, Height: height}
+					state, moveCmd := state.Update(drag)
+					drag.Release = true
+					state, copyCmd := state.Update(drag)
+					sel := state.connDetailSelection
+					if got := sel.Text[sel.Span[0]:sel.Span[1]]; moveCmd != nil || copyCmd == nil || sel.Panel != 0 || got != host+"\n"+target {
+						t.Fatalf("unexpected overview selection: %q", got)
+					}
+					state, _ = state.HandleMouseLeft(x, y, width, height)
+					if !state.DetailMode() || !state.connDetailSelection.dragging {
+						t.Fatal("a rapid second drag was treated as a double-click")
+					}
+					return
+				}
+			}
+			t.Fatal("host row not visible")
+		})
+	}
 }
 
 func TestDetailJSONSelectionUsesSourceText(t *testing.T) {
@@ -242,7 +281,7 @@ func TestDetailJSONSelectionUsesSourceText(t *testing.T) {
 			if cmd != nil {
 				t.Fatal("copy started before release")
 			}
-			span := state.connDetailSelection.span
+			span := state.connDetailSelection.Span
 			if got := state.connDetailJSON[span[0]:span[1]]; got != id+`",` {
 				t.Fatalf("selected source text = %q", got)
 			}
@@ -254,13 +293,13 @@ func TestDetailJSONSelectionUsesSourceText(t *testing.T) {
 			state, _ = state.HandleMouseLeft(x, y, width, height)
 			drag.X = x
 			state, cmd = state.Update(drag)
-			if cmd != nil || state.connDetailSelection.span != [2]int{} {
+			if cmd != nil || state.connDetailSelection.Span != [2]int{} {
 				t.Fatal("a click should clear selection without copying")
 			}
 			state, _ = state.HandleMouseLeft(x, y, width, height)
 			drag.X, drag.Y = x-len(`"id": "`), y+1
 			state, cmd = state.Update(drag)
-			span = state.connDetailSelection.span
+			span = state.connDetailSelection.Span
 			if got := state.connDetailJSON[span[0]:span[1]]; cmd == nil || got != id+"\",\n  \"" {
 				t.Fatalf("selected multiline source text = %q", got)
 			}
