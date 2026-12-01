@@ -61,7 +61,7 @@ func TestState_QueryingAndMode(t *testing.T) {
 	assert.Equal(t, ModeAddForm, s.Mode())
 
 	s.showAddForm = false
-	s.delete.open = true
+	s.deleteUID = "a1"
 	assert.Equal(t, ModeDeleteConf, s.Mode())
 }
 
@@ -219,68 +219,65 @@ func TestActivateSelected_NoSelection(t *testing.T) {
 	assert.Nil(t, cmd, "空列表激活应无命令")
 }
 
-func TestDeleteMenuKeyboardMouseAndPartialFailure(t *testing.T) {
+func TestDeleteConfirmMouseTargetsOnlySelectedSubscription(t *testing.T) {
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
 	svc := service.NewProfileService(nil)
 	var profiles []service.Profile
-	for _, name := range []string{"Active", "Keep", "Stale", "Delete"} {
+	for _, name := range []string{"Keep", "Active"} {
 		p, err := svc.AddProfile(name, profile.SubSource{Kind: profile.SourceLocal, Path: "/tmp/" + name + ".yaml"})
 		require.NoError(t, err)
 		profiles = append(profiles, p)
 	}
-	active, keep, stale, last := profiles[0].UID, profiles[1].UID, profiles[2].UID, profiles[3].UID
+	keep, active := profiles[0].UID, profiles[1].UID
 	require.NoError(t, svc.SetActiveSub(active))
-	require.NoError(t, svc.DeleteProfile(stale))
 
 	s := NewState(svc).ApplySubs(profiles, active)
-	s, _ = s.Update(messages.PageResizeMsg{Width: 30, Height: 8})
+	s.selected = 1
+	const width, height = 20, 5
 	s, _ = s.Update(newRuneKey("d"))
-	require.True(t, s.delete.open)
-	require.True(t, s.delete.checked[active])
-	s, _ = s.Update(tea.KeyMsg{Type: tea.KeySpace})
-	s, cmd := s.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	require.Nil(t, cmd)
-	require.True(t, s.delete.open)
-	s, _ = s.Update(tea.KeyMsg{Type: tea.KeySpace})
-
-	menu := s.ToPageState(s.pageWidth, s.pageHeight).deleteLayout()
+	require.Equal(t, active, s.deleteUID)
+	menu := s.ToPageState(width, height).deleteLayout()
 	left, top, _, _ := menu.popup.Bounds()
-	for range 2 {
-		s, _ = s.Update(messages.PageMouseScrollMsg{X: left + 2, Y: top + 1, Width: s.pageWidth, Height: s.pageHeight})
-	}
-	require.Equal(t, 2, s.delete.focus)
-	require.Zero(t, s.selected)
-	s, _ = s.Update(tea.KeyMsg{Type: tea.KeySpace})
-	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyDown})
-	menu = s.ToPageState(s.pageWidth, s.pageHeight).deleteLayout()
-	require.Positive(t, menu.window.Start)
-	left, top, _, _ = menu.popup.Bounds()
-	s, _ = s.HandleMouseLeft(left+2, top+1+3-menu.window.Start, s.pageWidth, s.pageHeight)
-	require.Equal(t, map[string]bool{active: true, stale: true, last: true}, s.delete.checked)
-
-	s, cmd = s.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	require.NotNil(t, cmd)
-	require.False(t, s.delete.open)
-	require.False(t, s.openDeleteMenu().delete.open)
-	done := cmd().(messages.SubDeleteDoneMsg)
-	require.Equal(t, 3, done.Total)
-	require.Equal(t, []string{active, last}, done.Deleted)
-	require.ErrorIs(t, done.Err, service.ErrSubNotFound)
+	s, cmd := s.HandleMouseLeft(left+2, top+1, width, height)
+	require.Nil(t, cmd)
+	require.Equal(t, active, s.deleteUID)
+	s, cmd = s.HandleMouseLeft(left+2+menu.cancel.X, top+menu.buttonY+menu.cancel.Y, width, height)
+	require.Nil(t, cmd)
+	require.Empty(t, s.deleteUID)
 	remaining, activeUID, err := svc.ListProfiles()
+	require.NoError(t, err)
+	require.Len(t, remaining, 2)
+	require.Equal(t, active, activeUID)
+
+	s, _ = s.Update(newRuneKey("d"))
+	s, cmd = s.HandleMouseLeft(left+2+menu.confirm.X, top+menu.buttonY+menu.confirm.Y, width, height)
+	require.NotNil(t, cmd)
+	require.Empty(t, s.deleteUID)
+	require.Empty(t, s.openDeleteConfirm().deleteUID)
+	done := cmd().(messages.SubDeleteDoneMsg)
+	require.Equal(t, active, done.UID)
+	require.NoError(t, done.Err)
+	remaining, activeUID, err = svc.ListProfiles()
 	require.NoError(t, err)
 	require.Len(t, remaining, 1)
 	require.Equal(t, keep, remaining[0].UID)
 	require.Empty(t, activeUID)
 }
 
-func TestDeleteMenuCancelAndEmptyList(t *testing.T) {
-	s := State{}.ApplySubs(nil, "").openDeleteMenu()
-	require.False(t, s.delete.open)
-	s = s.ApplySubs(sampleSubs(), "").openDeleteMenu()
+func TestDeleteConfirmKeyboardAndOutsideClick(t *testing.T) {
+	s := State{}.ApplySubs(nil, "").openDeleteConfirm()
+	require.Empty(t, s.deleteUID)
+	s = s.ApplySubs(sampleSubs(), "").openDeleteConfirm()
 	s, cmd := s.HandleMouseLeft(-1, -1, 50, 18)
 	require.Nil(t, cmd)
-	require.Empty(t, s.delete)
-	require.Len(t, s.subs, 3)
+	require.Empty(t, s.deleteUID)
+	s, cmd = s.openDeleteConfirm().Update(tea.KeyMsg{Type: tea.KeyEsc})
+	require.Nil(t, cmd)
+	require.Empty(t, s.deleteUID)
+	s, cmd = s.openDeleteConfirm().Update(tea.KeyMsg{Type: tea.KeyEnter})
+	require.NotNil(t, cmd)
+	require.Empty(t, s.deleteUID)
+	require.Equal(t, "a1", cmd().(messages.SubDeleteDoneMsg).UID)
 }
 
 func TestUpdate_MKeyOpensMergeEditor(t *testing.T) {

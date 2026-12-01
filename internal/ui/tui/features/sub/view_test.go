@@ -389,21 +389,37 @@ func TestRenderSubPage_AddFormOverlay(t *testing.T) {
 	assert.NotEmpty(t, out)
 }
 
-func TestRenderSubPage_DeleteMenu(t *testing.T) {
+func TestRenderSubPage_DeleteConfirmShowsClickableButtons(t *testing.T) {
 	i18n.Init()
 	t.Cleanup(func() { i18n.SetLanguageOverride("") })
-	s := State{}.ApplySubs(sampleSubs(), "a1").openDeleteMenu()
+	s := State{}.ApplySubs(sampleSubs(), "a1").openDeleteConfirm()
 	for _, language := range []string{"zh-CN", "en-US"} {
 		i18n.SetLanguageOverride(language)
-		for _, width := range []int{24, 100} {
-			const height = 22
-			state := s.ToPageState(width, height)
+		for _, viewport := range []struct{ width, height int }{{20, 5}, {24, 8}, {100, 22}} {
+			state := s.ToPageState(viewport.width, viewport.height)
 			out := ansi.Strip(RenderSubPage(state))
-			assert.Contains(t, out, "[x] ("+i18n.T("sub.delete_active")+")")
-			assert.Contains(t, out, "[ ] 订阅B")
-			assert.LessOrEqual(t, lipgloss.Height(out), height)
-			for _, line := range strings.Split(out, "\n") {
-				assert.LessOrEqual(t, lipgloss.Width(line), width)
+			lines := strings.Split(out, "\n")
+			menu := state.deleteLayout()
+			left, top, right, bottom := menu.popup.Bounds()
+			popup := make([]string, 0, bottom-top)
+			for _, line := range lines[top:bottom] {
+				popup = append(popup, ansi.Cut(line, left, right))
+			}
+			assert.Contains(t, strings.Join(popup, "\n"), "("+i18n.T("sub.delete_active")+") 订阅A")
+			assert.NotContains(t, strings.Join(popup, "\n"), "订阅B")
+			for _, button := range []struct {
+				x, y, width int
+				label       string
+			}{
+				{menu.confirm.X, menu.confirm.Y, menu.confirm.Width, "core.dialog.confirm"},
+				{menu.cancel.X, menu.cancel.Y, menu.cancel.Width, "core.dialog.cancel"},
+			} {
+				line := popup[menu.buttonY+button.y]
+				assert.Equal(t, i18n.T(button.label), strings.TrimSpace(ansi.Cut(line, 2+button.x, 2+button.x+button.width)))
+			}
+			assert.LessOrEqual(t, lipgloss.Height(out), viewport.height)
+			for _, line := range lines {
+				assert.LessOrEqual(t, lipgloss.Width(line), viewport.width)
 			}
 		}
 	}

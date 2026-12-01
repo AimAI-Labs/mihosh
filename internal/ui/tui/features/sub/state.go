@@ -44,7 +44,7 @@ type State struct {
 	showEditForm bool // 编辑当前选中订阅（名称 + 来源）
 	editUID      string
 	editForm     *addForm
-	delete       deleteMenu
+	deleteUID    string
 	deleting     bool
 	file         fileView
 	history      historyView
@@ -110,7 +110,7 @@ func (s State) ToPageState(width, height int) PageState {
 		AddForm:         addFormVal,
 		ShowEditForm:    s.showEditForm,
 		EditForm:        editFormVal,
-		Delete:          s.delete,
+		DeleteUID:       s.deleteUID,
 		UpdatingUIDs:    updating,
 		BatchUpdating:   s.batchUpdating,
 		UpdateAnimFrame: s.updateAnimFrame,
@@ -129,7 +129,7 @@ func (s State) Mode() int {
 		return ModeSearch
 	case s.showAddForm, s.showEditForm:
 		return ModeAddForm
-	case s.delete.open:
+	case s.deleteUID != "":
 		return ModeDeleteConf
 	default:
 		return ModeNormal
@@ -138,13 +138,16 @@ func (s State) Mode() int {
 
 // Querying 是否处于输入捕获模式（供主 Model 的 isInputCapturing 判断）。
 func (s State) Querying() bool {
-	return s.filterMode || s.showAddForm || s.showEditForm || s.delete.open || s.file.mode != fileClosed || s.history.mode != historyClosed
+	return s.filterMode || s.showAddForm || s.showEditForm || s.deleteUID != "" || s.file.mode != fileClosed || s.history.mode != historyClosed
 }
 
 // ApplySubs 应用加载的订阅列表与激活 UID，并重建过滤缓存。
 func (s State) ApplySubs(subs []service.Profile, active string) State {
 	s.subs = subs
 	s.activeUID = active
+	if s.deleteUID != "" && deleteTargetIndex(subs, s.deleteUID) < 0 {
+		s.deleteUID = ""
+	}
 	if cap(s.filteredIdx) < len(subs) {
 		s.filteredIdx = make([]int, 0, len(subs))
 	}
@@ -152,7 +155,6 @@ func (s State) ApplySubs(subs []service.Profile, active string) State {
 	if len(s.filteredIdx) == 0 {
 		s.selected = 0
 		s.scrollTop = 0
-		s.delete = deleteMenu{}
 	} else {
 		if s.selected >= len(s.filteredIdx) {
 			s.selected = len(s.filteredIdx) - 1
@@ -172,8 +174,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	switch msg := msg.(type) {
 	case messages.SubDeleteDoneMsg:
 		s.deleting = false
-		for _, uid := range msg.Deleted {
-			s = s.ClearUpdating(uid)
+		if msg.Err == nil {
+			s = s.ClearUpdating(msg.UID)
 		}
 		return s, nil
 	case messages.SubFileLoadedMsg:
@@ -221,18 +223,6 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		return s, nil
 	case messages.PageMouseScrollMsg:
 		s.pageWidth, s.pageHeight = msg.Width, msg.Height
-		if s.delete.open {
-			menu := s.ToPageState(msg.Width, msg.Height).deleteLayout()
-			left, top, right, bottom := menu.popup.Bounds()
-			if msg.X >= left && msg.X < right && msg.Y >= top && msg.Y < bottom {
-				delta := 1
-				if msg.Up {
-					delta = -1
-				}
-				s.moveDeleteFocus(menu.window, delta)
-			}
-			return s, nil
-		}
 		if s.history.mode != historyClosed {
 			if s.history.mode == historyList {
 				if msg.Up && s.history.selected > 0 {
@@ -275,7 +265,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if s.file.mode != fileClosed {
 			return s.handleFileKey(msg)
 		}
-		if s.delete.open {
+		if s.deleteUID != "" {
 			return s.handleDeleteKey(msg)
 		}
 		if s.showAddForm {
@@ -324,7 +314,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			f.resize(s.pageWidth, s.pageHeight)
 			s.addForm = &f
 		case msg.String() == "d":
-			return s.openDeleteMenu(), nil
+			return s.openDeleteConfirm(), nil
 		case msg.String() == "/":
 			s.filterMode = true
 			s.filter = ""
@@ -561,8 +551,8 @@ func (s State) HandleMouseScroll(up bool) State {
 // HandleMouseLeft 处理列表单击/双击。
 func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, tea.Cmd) {
 	s.pageWidth, s.pageHeight = pageWidth, pageHeight
-	if s.delete.open {
-		return s.clickDeleteMenu(pageX, pageY), nil
+	if s.deleteUID != "" {
+		return s.clickDeleteConfirm(pageX, pageY)
 	}
 	s.clampScroll()
 	if s.showAddForm || s.showEditForm {
@@ -673,7 +663,7 @@ func (s *State) updateFiltered() {
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
 		Active:    s.Querying(),
-		Modal:     s.delete.open,
+		Modal:     s.deleteUID != "",
 		Help:      s.filterMode || s.showAddForm || s.showEditForm,
 		Interrupt: s.Querying(),
 	}

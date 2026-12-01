@@ -1,139 +1,99 @@
 package sub
 
 import (
-	"maps"
+	"slices"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
-type deleteMenu struct {
-	open         bool
-	focus, first int
-	checked      map[string]bool
+func deleteTargetIndex(subs []service.Profile, uid string) int {
+	return slices.IndexFunc(subs, func(p service.Profile) bool { return p.UID == uid })
 }
 
-type deleteMenuLayout struct {
-	popup  dialog.Dialog
-	window common.ListWindow
-}
-
-func (s State) openDeleteMenu() State {
-	if s.deleting || s.selected < 0 || s.selected >= len(s.filteredIdx) {
-		return s
+func (s State) openDeleteConfirm() State {
+	if !s.deleting && s.selected >= 0 && s.selected < len(s.filteredIdx) {
+		s.deleteUID = s.subs[s.filteredIdx[s.selected]].UID
 	}
-	uid := s.subs[s.filteredIdx[s.selected]].UID
-	s.delete = deleteMenu{open: true, focus: s.selected, checked: map[string]bool{uid: true}}
 	return s
+}
+
+func (s State) confirmDelete() (State, tea.Cmd) {
+	uid := s.deleteUID
+	s.deleteUID, s.deleting = "", true
+	return s, deleteSubCmd(s.svc, uid)
 }
 
 func (s State) handleDeleteKey(msg tea.KeyMsg) (State, tea.Cmd) {
 	switch msg.String() {
-	case "up", "k", "down", "j":
-		menu := s.ToPageState(s.pageWidth, s.pageHeight).deleteLayout()
-		delta := 1
-		if msg.String() == "up" || msg.String() == "k" {
-			delta = -1
-		}
-		s.moveDeleteFocus(menu.window, delta)
-	case " ":
-		s.toggleDeleteRow(min(s.delete.focus, len(s.filteredIdx)-1))
-	case "esc", "n":
-		s.delete = deleteMenu{}
 	case "enter", "y":
-		var uids []string
-		for _, index := range s.filteredIdx {
-			uid := s.subs[index].UID
-			if s.delete.checked[uid] {
-				uids = append(uids, uid)
-			}
-		}
-		if len(uids) > 0 {
-			s.delete = deleteMenu{}
-			s.deleting = true
-			return s, deleteSubsCmd(s.svc, uids)
-		}
+		return s.confirmDelete()
+	case "esc", "n":
+		s.deleteUID = ""
 	}
 	return s, nil
 }
 
-func (s *State) moveDeleteFocus(window common.ListWindow, delta int) {
-	s.delete.first = window.Start
-	s.delete.focus = max(0, min(window.Selected+delta, len(s.filteredIdx)-1))
-}
-
-func (s *State) toggleDeleteRow(index int) {
-	uid := s.subs[s.filteredIdx[index]].UID
-	checked := maps.Clone(s.delete.checked)
-	if checked[uid] {
-		delete(checked, uid)
-	} else {
-		checked[uid] = true
-	}
-	s.delete.focus, s.delete.checked = index, checked
-}
-
-func (s State) clickDeleteMenu(x, y int) State {
+func (s State) clickDeleteConfirm(x, y int) (State, tea.Cmd) {
 	menu := s.ToPageState(s.pageWidth, s.pageHeight).deleteLayout()
 	left, top, right, bottom := menu.popup.Bounds()
-	if x < left || x >= right || y < top || y >= bottom {
-		s.delete = deleteMenu{}
-		return s
+	switch {
+	case x < left || x >= right || y < top || y >= bottom:
+		s.deleteUID = ""
+	case menu.confirm.Contains(x-left-2, y-top-menu.buttonY):
+		return s.confirmDelete()
+	case menu.cancel.Contains(x-left-2, y-top-menu.buttonY):
+		s.deleteUID = ""
 	}
-	index := menu.window.Start + y - top - 1
-	if x >= left+2 && x < right-2 && y < bottom-1 && index >= menu.window.Start && index < menu.window.End {
-		s.delete.first = menu.window.Start
-		s.toggleDeleteRow(index)
-	}
-	return s
+	return s, nil
 }
 
-func (s PageState) deleteLayout() deleteMenuLayout {
+type deleteConfirmLayout struct {
+	popup           dialog.Dialog
+	buttonY         int
+	confirm, cancel dialog.ButtonHit
+}
+
+func (s PageState) deleteLayout() deleteConfirmLayout {
 	width := dialog.PanelWidth(s.Width, 58)
 	inner := width - 4
 	height := max(1, s.Height-1)
-	budget := max(1, height-2)
-	var warnings []string
-	if s.Delete.checked[s.ActiveUID] && budget > 1 {
-		lines := strings.Split(ansi.Wrap(i18n.T("sub.delete_warn_active"), inner, ""), "\n")
-		for _, line := range lines[:min(len(lines), budget-1)] {
-			warnings = append(warnings, common.TokyoTextStyle().Foreground(common.Warning()).Render(line))
-		}
-	}
-	prompt := strings.Split(ansi.Wrap(i18n.T("sub.delete_confirm_hint"), inner, ""), "\n")
-	if len(prompt)+1 < budget-len(warnings) {
-		warnings = append(warnings, common.TokyoMutedStyle().Render(strings.Repeat("─", inner)))
-		for _, line := range prompt {
-			warnings = append(warnings, common.TokyoMutedStyle().Render(line))
-		}
-	}
+	t := theme.Current()
+	confirmStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Background)).Background(theme.Resolve(t.Danger)).Bold(true)
+	buttons, confirm, cancel := dialog.ChoiceButtons(inner, confirmStyle)
+	budget := max(0, height-2-len(buttons))
 
-	capacity := budget - len(warnings)
-	first := min(s.Delete.first, max(0, len(s.FilteredIdx)-capacity))
-	window := common.ResolveListWindow(len(s.FilteredIdx), s.Delete.focus, first, capacity)
 	var rows []string
-	for index := window.Start; index < window.End; index++ {
-		p := s.Subs[s.FilteredIdx[index]]
-		style, cursor, check := common.TokyoTextStyle(), "  ", "[ ] "
-		if index == window.Selected {
-			style, cursor = common.HighlightStyle(), "› "
+	if index := deleteTargetIndex(s.Subs, s.DeleteUID); index >= 0 {
+		name := strings.Join(strings.Fields(ansi.Strip(s.Subs[index].Name)), " ")
+		active := s.DeleteUID == s.ActiveUID
+		if active {
+			name = "(" + i18n.T("sub.delete_active") + ") " + name
 		}
-		if s.Delete.checked[p.UID] {
-			check = "[x] "
+		rows = append(rows, common.TokyoTextStyle().Bold(true).Render(ansi.Truncate(name, inner, "…")))
+		if active {
+			for _, line := range strings.Split(ansi.Wrap(i18n.T("sub.delete_warn_active"), inner, ""), "\n") {
+				rows = append(rows, common.WarningStyle().Render(line))
+			}
 		}
-		label := cursor + check
-		if p.UID == s.ActiveUID {
-			label += "(" + i18n.T("sub.delete_active") + ") "
-		}
-		label += strings.Join(strings.Fields(ansi.Strip(p.Name)), " ")
-		rows = append(rows, style.Render(common.PadString(ansi.Truncate(label, inner, "…"), inner)))
 	}
-	rows = append(rows, warnings...)
+	for _, line := range strings.Split(ansi.Wrap(i18n.T("sub.delete_confirm_hint"), inner, ""), "\n") {
+		rows = append(rows, common.TokyoMutedStyle().Render(line))
+	}
+	if len(rows) < budget {
+		rows = append(rows, common.TokyoMutedStyle().Render(strings.Repeat("─", inner)))
+	}
+	rows = rows[:min(len(rows), budget)]
+	buttonY := len(rows) + 1
+	rows = append(rows, buttons...)
 	popup := dialog.PanelWithColors(i18n.T("sub.delete_title"), strings.Join(rows, "\n"),
 		width, s.Width, height, common.Danger(), common.Danger())
-	return deleteMenuLayout{popup: popup, window: window}
+	return deleteConfirmLayout{popup: popup, buttonY: buttonY, confirm: confirm, cancel: cancel}
 }

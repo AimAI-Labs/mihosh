@@ -416,11 +416,10 @@ type SubAddErrorMsg struct{ Err error }
 
 func (m SubAddErrorMsg) Error() string { return m.Err.Error() }
 
-// SubDeleteDoneMsg reports the result of deleting the checked subscriptions.
+// SubDeleteDoneMsg reports the result of deleting a subscription.
 type SubDeleteDoneMsg struct {
-	Total   int
-	Deleted []string
-	Err     error
+	UID string
+	Err error
 }
 
 // SubMergeSavedMsg 订阅覆写已保存。

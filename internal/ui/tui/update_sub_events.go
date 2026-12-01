@@ -39,13 +39,9 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 	case messages.SubDeleteDoneMsg:
 		m.subState, _ = m.subState.Update(msg)
 		if msg.Err != nil {
-			m.notice.Publish(messages.NoticeMsg{
-				Text:   i18n.Tf("sub.delete_partial", len(msg.Deleted), msg.Total-len(msg.Deleted)),
-				Detail: msg.Err.Error(),
-				Level:  messages.NoticeError,
-			})
+			m.publishError(msg.Err)
 		} else {
-			m.publishNotice(i18n.Tf("sub.deleted_toast", len(msg.Deleted)), messages.NoticeSuccess)
+			m.publishNotice(i18n.T("sub.deleted_toast"), messages.NoticeSuccess)
 		}
 		return m, sub.FetchSubs(m.profileSvc), true
 

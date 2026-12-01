@@ -7,8 +7,6 @@ package sub
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -70,23 +68,12 @@ func EditSubCmd(svc *service.ProfileService, uid, name string, src service.SubSo
 	}
 }
 
-func deleteSubsCmd(svc *service.ProfileService, uids []string) tea.Cmd {
+func deleteSubCmd(svc *service.ProfileService, uid string) tea.Cmd {
 	return func() tea.Msg {
-		result := messages.SubDeleteDoneMsg{Total: len(uids)}
 		if svc == nil {
-			result.Err = errNoService
-			return result
+			return messages.SubDeleteDoneMsg{UID: uid, Err: errNoService}
 		}
-		var failures []error
-		for _, uid := range uids {
-			if err := svc.DeleteProfile(uid); err != nil {
-				failures = append(failures, fmt.Errorf("%s: %w", uid, err))
-				continue
-			}
-			result.Deleted = append(result.Deleted, uid)
-		}
-		result.Err = errors.Join(failures...)
-		return result
+		return messages.SubDeleteDoneMsg{UID: uid, Err: svc.DeleteProfile(uid)}
 	}
 }
 

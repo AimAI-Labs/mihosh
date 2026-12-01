@@ -51,11 +51,6 @@ func (s State) choiceLayout(width int) pageLayout {
 	}
 	rows = append(rows, divider)
 
-	confirmLabel := " " + i18n.T("core.dialog.confirm") + " "
-	cancelLabel := " " + i18n.T("core.dialog.cancel") + " "
-	confirmW := lipgloss.Width(confirmLabel)
-	cancelW := lipgloss.Width(cancelLabel)
-
 	confirmStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Primary)).Background(theme.Resolve(t.Selected)).Bold(true)
 	if s.operationBusy(s.form) {
 		confirmStyle = lipgloss.NewStyle().Foreground(theme.Resolve(t.Muted)).Background(theme.Resolve(t.Selected))
@@ -67,25 +62,13 @@ func (s State) choiceLayout(width int) pageLayout {
 			confirmStyle = lipgloss.NewStyle().Foreground(theme.Resolve(t.Background)).Background(theme.Resolve(t.Warning)).Bold(true)
 		}
 	}
-	cancelStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Muted)).Background(theme.Resolve(t.Surface))
-
-	var controls []releaseControl
-	if confirmW+2+cancelW <= innerWidth {
-		btnY := len(rows) + 1
-		controls = []releaseControl{
-			{actionHit: actionHit{x: 2, y: btnY, width: confirmW, height: 1}, action: "confirm"},
-			{actionHit: actionHit{x: 4 + confirmW, y: btnY, width: cancelW, height: 1}, action: "cancel"},
-		}
-		rows = append(rows, confirmStyle.Render(confirmLabel)+"  "+cancelStyle.Render(cancelLabel))
-	} else {
-		confirmClamped := ansi.Truncate(confirmLabel, innerWidth, "")
-		cancelClamped := ansi.Truncate(cancelLabel, innerWidth, "")
-		controls = []releaseControl{
-			{actionHit: actionHit{x: 2, y: len(rows) + 1, width: lipgloss.Width(confirmClamped), height: 1}, action: "confirm"},
-			{actionHit: actionHit{x: 2, y: len(rows) + 2, width: lipgloss.Width(cancelClamped), height: 1}, action: "cancel"},
-		}
-		rows = append(rows, confirmStyle.Render(confirmClamped), cancelStyle.Render(cancelClamped))
+	buttons, confirm, cancel := dialog.ChoiceButtons(innerWidth, confirmStyle)
+	buttonY := len(rows) + 1
+	controls := []releaseControl{
+		{actionHit: actionHit{x: confirm.X + 2, y: buttonY + confirm.Y, width: confirm.Width, height: 1}, action: "confirm"},
+		{actionHit: actionHit{x: cancel.X + 2, y: buttonY + cancel.Y, width: cancel.Width, height: 1}, action: "cancel"},
 	}
+	rows = append(rows, buttons...)
 	if s.formErr != nil {
 		rows = append(rows, "", lipgloss.NewStyle().Foreground(theme.Resolve(t.Danger)).Render(wrap("✗ "+s.formErr.Error(), innerWidth)))
 	}

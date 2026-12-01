@@ -43,7 +43,7 @@ type PageState struct {
 	AddForm         addForm
 	ShowEditForm    bool
 	EditForm        addForm
-	Delete          deleteMenu
+	DeleteUID       string
 	UpdatingUIDs    map[string]bool
 	BatchUpdating   bool
 	UpdateAnimFrame int
@@ -80,7 +80,7 @@ func RenderSubPage(state PageState) string {
 	if state.ShowEditForm {
 		result = renderEditFormOverlay(result, state, state.Width, state.Height)
 	}
-	if state.Delete.open {
+	if state.DeleteUID != "" {
 		return state.deleteLayout().popup.Overlay(result, true)
 	}
 
@@ -143,10 +143,8 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 	if s.file.mode != fileClosed || s.history.mode != historyClosed {
 		return nil
 	}
-	if s.delete.open {
+	if s.deleteUID != "" {
 		return []common.InlineHelpHint{
-			{Key: "↑↓", Desc: i18n.T("help.sub.select")},
-			{Key: "Space", Desc: i18n.T("help.sub_delete.toggle")},
 			{Key: "Enter/y", Desc: i18n.T("help.sub_delete.confirm"), Tone: common.InlineHelpToneDanger},
 			{Key: "Esc/n", Desc: i18n.T("help.sub_delete.cancel")},
 		}

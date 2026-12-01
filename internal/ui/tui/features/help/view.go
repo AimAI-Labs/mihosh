@@ -534,8 +534,6 @@ func buildSubSections(ctx HelpContext) []section {
 		return []section{{
 			title: i18n.T("help.section.sub_delete"),
 			bindings: []keybinding{
-				{"↑/↓", i18n.T("help.sub.select")},
-				{"Space", i18n.T("help.sub_delete.toggle")},
 				{"↵ / y", i18n.T("help.sub_delete.confirm")},
 				{"Esc / n", i18n.T("help.sub_delete.cancel")},
 			},

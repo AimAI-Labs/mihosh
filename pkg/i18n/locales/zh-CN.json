@@ -1159,10 +1159,9 @@
   "sub.edited_toast": "已更新订阅",
 
   "sub.delete_title": "删除订阅",
-  "sub.delete_confirm_hint": "确认后将永久删除所勾选的订阅、缓存和历史快照。",
+  "sub.delete_confirm_hint": "确认后将永久删除此订阅的缓存和历史快照。",
   "sub.delete_active": "已激活",
   "sub.delete_warn_active": "⚠ 删除后将清除激活状态，Mihomo 继续使用当前配置。",
-  "sub.delete_partial": "已删除 %d 个订阅，%d 个删除失败",
 
   "sub.added_toast": "已添加订阅",
   "sub.update.superseded": "订阅已被其他操作更新，请重新查看。",
@@ -1176,7 +1175,7 @@
   "sub.apply.applied": "已生效",
   "sub.apply.failed": "应用失败",
   "sub.updated_toast": "已更新订阅",
-  "sub.deleted_toast": "已删除 %d 个订阅",
+  "sub.deleted_toast": "已删除订阅",
   "sub.activated_toast": "已切换订阅并重载核心",
   "sub.activated_merge_warn_toast": "已切换订阅（覆写语法错误，已忽略覆写）",
   "sub.merge_editor.no_editor": "未找到可用的编辑器，请设置 EDITOR 变量",
@@ -1210,7 +1209,6 @@
   "help.sub_add.field": "切换字段",
   "help.sub_add.confirm": "确认添加",
   "help.sub_add.cancel": "取消",
-  "help.sub_delete.toggle": "切换勾选",
   "help.sub_delete.confirm": "确认删除",
   "help.sub_delete.cancel": "取消"
 ,
