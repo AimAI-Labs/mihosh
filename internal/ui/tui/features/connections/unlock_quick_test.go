@@ -2,6 +2,7 @@ package connections
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -64,6 +65,53 @@ func TestUnlockQuickSelectionProgressAndCancellation(t *testing.T) {
 	require.Equal(t, 2, s.unlock.quick.nodeCount)
 }
 
+func TestUnlockQuickWideSelectionMouseAndCompactTabsPreserveFocus(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	for _, language := range []string{"en-US", "zh-CN"} {
+		t.Run(language, func(t *testing.T) {
+			i18n.SetLanguageOverride(language)
+			s := State{unlock: unlockState{unlockView: unlockView{open: true}}}
+			s, _ = s.openQuickUnlock()
+			nodes := make([]model.UnlockNode, 24)
+			for i := range nodes {
+				nodes[i].Name = fmt.Sprintf("测试节点 %02d", i)
+			}
+			s = s.applyQuickNodes(messages.UnlockBatchNodesMsg{Context: s.unlock.quick.ctx, Nodes: nodes})
+			const width, height = 92, 12
+			popup, layout := s.unlock.quick.popup(width, height)
+			left, top, _, _ := popup.Bounds()
+			view := ansi.Strip(popup.View())
+			require.Len(t, layout.lists, 2)
+			require.Contains(t, view, nodes[0].Name)
+			require.Contains(t, view, "Bilibili (CN)")
+			require.Contains(t, view, quickUnlockStatus("run"))
+			s, _ = s.clickUnlock(left+unlockGridInset+layout.bulkX, top+1, width, height)
+			require.Zero(t, s.unlock.quick.siteCount)
+			require.Equal(t, unlockQuickSites, s.unlock.quick.pane)
+
+			x := left + unlockGridInset + layout.lists[0].x
+			y := top + layout.rowTop
+			s, _ = s.HandleMouseScroll(false, x, y, width, height)
+			require.Equal(t, unlockQuickNodes, s.unlock.quick.pane)
+			require.Equal(t, 1, s.unlock.quick.cursor)
+			s, _ = s.clickUnlock(x, y+1, width, height)
+			require.True(t, s.unlock.quick.selectedNodes[1])
+			s, _ = s.clickUnlock(left+unlockGridInset+layout.lists[1].x, y+2, width, height)
+			require.True(t, s.unlock.quick.selectedSites[2])
+			require.Equal(t, 2, s.unlock.quick.cursor)
+
+			compact, compactLayout := s.unlock.quick.popup(40, height)
+			require.Len(t, compactLayout.lists, 1)
+			require.Contains(t, ansi.Strip(compact.View()), "ChatGPT Web")
+			s, _ = s.Update(tea.KeyMsg{Type: tea.KeyTab})
+			require.Equal(t, 1, s.unlock.quick.cursor)
+			s, _ = s.Update(tea.KeyMsg{Type: tea.KeyTab})
+			require.Equal(t, 2, s.unlock.quick.cursor)
+		})
+	}
+}
+
 func TestUnlockQuickMatrixFitsAndScrollsToSelectedWebsite(t *testing.T) {
 	i18n.Init()
 	q := unlockQuickView{
@@ -86,4 +134,18 @@ func TestUnlockQuickMatrixFitsAndScrollsToSelectedWebsite(t *testing.T) {
 			require.Contains(t, rendered, "JP")
 		}
 	}
+	q.status = "canceled"
+	popup, layout := q.popup(100, 10)
+	view := ansi.Strip(popup.View())
+	require.Contains(t, view, quickUnlockStatus("canceled"))
+	require.Contains(t, view, "Spotify · "+i18n.T("conns.unlock.available")+" [JP]")
+	require.Equal(t, 0, layout.columns.Start)
+	require.Equal(t, 3, layout.columns.End)
+
+	s := State{unlock: unlockState{unlockView: unlockView{open: true}, quick: unlockQuickState{unlockQuickView: q}}}
+	left, top, _, _ := popup.Bounds()
+	x := left + unlockGridInset + layout.nodeWidth + 1
+	s, _ = s.clickUnlock(x, top+layout.rowTop, 100, 10)
+	require.Zero(t, s.unlock.quick.cursor)
+	require.Zero(t, s.unlock.quick.column)
 }

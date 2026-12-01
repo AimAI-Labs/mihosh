@@ -28,6 +28,7 @@ type unlockQuickView struct {
 	selectedNodes, selectedSites []bool
 	nodeCount, siteCount         int
 	cursor, column, done         int
+	nodeCursor, siteCursor       int
 	rows                         []model.UnlockNode
 	columns                      []int
 	results                      []model.UnlockResult
@@ -96,20 +97,41 @@ func (s State) applyQuickNodes(msg messages.UnlockBatchNodesMsg) State {
 }
 
 func (q *unlockQuickState) selectPane(pane unlockQuickPane) {
-	if pane != q.pane {
-		q.pane, q.cursor = pane, 0
+	if pane == q.pane {
+		return
 	}
+	switch q.pane {
+	case unlockQuickNodes:
+		q.nodeCursor = q.cursor
+	case unlockQuickSites:
+		q.siteCursor = q.cursor
+	}
+	q.cursor = q.cursorFor(pane)
+	q.pane = pane
 }
 
-func (q unlockQuickView) selected() []bool {
-	if q.pane == unlockQuickSites {
+func (q unlockQuickView) cursorFor(pane unlockQuickPane) int {
+	if pane == q.pane {
+		return q.cursor
+	}
+	switch pane {
+	case unlockQuickNodes:
+		return q.nodeCursor
+	case unlockQuickSites:
+		return q.siteCursor
+	}
+	return 0
+}
+
+func (q unlockQuickView) selected(pane unlockQuickPane) []bool {
+	if pane == unlockQuickSites {
 		return q.selectedSites
 	}
 	return q.selectedNodes
 }
 
 func (q *unlockQuickState) move(delta int) {
-	count := len(q.selected())
+	count := len(q.selected(q.pane))
 	if q.pane == unlockQuickResults {
 		count = len(q.rows)
 	}
@@ -117,7 +139,7 @@ func (q *unlockQuickState) move(delta int) {
 }
 
 func (q *unlockQuickState) toggle() {
-	selection := q.selected()
+	selection := q.selected(q.pane)
 	if q.cursor >= len(selection) {
 		return
 	}
@@ -136,6 +158,18 @@ func (q *unlockQuickState) toggle() {
 	} else {
 		q.status = "node_limit"
 	}
+}
+
+func (q *unlockQuickState) toggleAllSites() {
+	all := q.siteCount != len(q.selectedSites)
+	for i := range q.selectedSites {
+		q.selectedSites[i] = all
+	}
+	q.siteCount = 0
+	if all {
+		q.siteCount = len(q.selectedSites)
+	}
+	q.status = ""
 }
 
 func (s State) handleQuickKey(msg tea.KeyMsg) (State, tea.Cmd) {
@@ -174,16 +208,9 @@ func (s State) handleQuickKey(msg tea.KeyMsg) (State, tea.Cmd) {
 			q.toggle()
 		}
 	case "a":
-		if q.pane == unlockQuickSites {
-			all := q.siteCount != len(q.selectedSites)
-			q.siteCount = 0
-			for i := range q.selectedSites {
-				q.selectedSites[i] = all
-			}
-			if all {
-				q.siteCount = len(q.selectedSites)
-			}
-			q.status = ""
+		if q.pane != unlockQuickResults {
+			q.selectPane(unlockQuickSites)
+			q.toggleAllSites()
 		}
 	case "enter":
 		return s.startQuickUnlock()

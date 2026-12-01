@@ -224,7 +224,7 @@ func (s State) HandleMouseScroll(up bool, mainX, mainY, mainWidth, mainHeight in
 			delta = -delta
 		}
 		if s.unlock.quick.pane != unlockQuickClosed {
-			s.unlock.quick.move(delta)
+			s.unlock.quick.scroll(delta, mainX, mainY, mainWidth, mainHeight)
 		} else {
 			s.unlock.move(delta)
 		}

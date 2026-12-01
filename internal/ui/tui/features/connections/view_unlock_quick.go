@@ -15,119 +15,247 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+type unlockQuickList struct {
+	pane unlockQuickPane
+	x, w int
+	rows common.ListWindow
+}
+
 type unlockQuickLayout struct {
-	rows, columns                    common.ListWindow
-	rowTop, splitX, actionX, actionW int
-	nodeWidth, siteWidth             int
+	rows, columns        common.ListWindow
+	lists                []unlockQuickList
+	rowTop, tabSplit     int
+	runX, bulkX, bulkEnd int
+	prevX, nextX         int
+	nodeWidth, siteWidth int
 }
 
 func (q unlockQuickView) popup(width, height int) (dialog.Dialog, unlockQuickLayout) {
-	panelWidth := unlockPanelWidth(width)
+	panelWidth := dialog.PanelWidth(width, 132)
 	inner := panelWidth - 2*unlockGridInset
 	height = max(1, height-1)
-	palette := theme.Current()
-	accent := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary)).Bold(true)
-	muted := common.MutedStyle()
-	layout := unlockQuickLayout{rowTop: 3}
-	status := ""
-	switch {
-	case q.status == "node_limit":
-		status = fmt.Sprintf(quickUnlockStatus(q.status), service.MaxUnlockBatchNodes)
-	case q.status != "":
-		status = quickUnlockStatus(q.status)
-	case q.loading:
-		status = quickUnlockStatus("loading")
-	}
-	var lines []string
+	var rows []string
+	var layout unlockQuickLayout
+	title := quickUnlockStatus("title")
 	if q.pane == unlockQuickResults {
-		layout.rowTop++
-		layout.actionX, layout.actionW = inner-3, 3
-		progress := fmt.Sprintf("%d/%d", q.done, len(q.results))
-		title := quickUnlockStatus("title") + " " + progress
-		if lipgloss.Width(title) > layout.actionX-1 {
-			title = progress
-		}
-		lines = append(lines, common.CardHeading(inner, accent.Render(title), accent.Render("← →")))
-		layout.nodeWidth = min(30, max(4, inner/3))
-		layout.siteWidth = min(17, inner-layout.nodeWidth)
-		layout.columns = common.ResolveListWindow(len(q.columns), q.column, 0, (inner-layout.nodeWidth)/layout.siteWidth)
-		if status == "" && len(q.rows) > 0 && len(q.columns) > 0 {
-			result := q.results[q.cursor*len(q.columns)+q.column]
-			key := string(result.Status)
-			if key == "" {
-				key = "pending"
-			}
-			resultLabel := i18n.T("conns.unlock." + key)
-			if result.Region != "" {
-				resultLabel += " [" + result.Region + "]"
-			}
-			status = q.sites[q.columns[q.column]] + " · " + resultLabel
-		}
-		lines = append(lines, muted.Render(status))
-		header := unlockQuickCell(quickUnlockStatus("nodes"), layout.nodeWidth)
-		for j := layout.columns.Start; j < layout.columns.End; j++ {
-			label := unlockQuickCell(q.sites[q.columns[j]], layout.siteWidth)
-			if j == q.column {
-				label = accent.Render(label)
-			}
-			header += label
-		}
-		lines = append(lines, header)
-		if available := height - layout.rowTop - 1; available > 0 {
-			layout.rows = common.ResolveListWindow(len(q.rows), q.cursor, 0, available)
-			for i := layout.rows.Start; i < layout.rows.End; i++ {
-				line := unlockQuickCell(unlockNodeLabel(q.rows[i]), layout.nodeWidth)
-				if i == q.cursor {
-					line = accent.Render(line)
-				}
-				for j := layout.columns.Start; j < layout.columns.End; j++ {
-					result := q.results[i*len(q.columns)+j]
-					line += renderUnlockQuickResult(result, layout.siteWidth, i == q.cursor && j == q.column, palette)
-				}
-				lines = append(lines, line)
-			}
+		title = quickUnlockStatus("results")
+		rows, layout = q.resultRows(inner, height)
+	} else {
+		rows, layout = q.selectionRows(inner, height)
+	}
+	rows = rows[:min(len(rows), max(1, height-2))]
+	return dialog.Panel(title, strings.Join(rows, "\n"), panelWidth, width, height), layout
+}
+
+func (q unlockQuickView) selectionRows(width, height int) ([]string, unlockQuickLayout) {
+	accent := lipgloss.NewStyle().Foreground(theme.Resolve(common.Primary())).Bold(true)
+	muted := common.MutedStyle()
+	layout := unlockQuickLayout{rowTop: 3, tabSplit: width / 2, bulkX: -1}
+	wide := width >= 66
+	if wide {
+		layout.tabSplit = width * 54 / 100
+		layout.lists = []unlockQuickList{
+			{pane: unlockQuickNodes, w: layout.tabSplit - 1},
+			{pane: unlockQuickSites, x: layout.tabSplit + 2, w: width - layout.tabSplit - 2},
 		}
 	} else {
-		action := "↵ " + i18n.T("conns.unlock.run_one")
-		if inner < lipgloss.Width(action)+14 {
-			action = "↵"
+		layout.lists = []unlockQuickList{{pane: q.pane, w: width}}
+	}
+
+	run := "↵ " + quickUnlockStatus("run")
+	if width < 32 {
+		run = "↵"
+	}
+	runStyle := accent
+	if q.loading || q.nodeCount == 0 || q.siteCount == 0 {
+		runStyle = muted
+	}
+	layout.runX = width - lipgloss.Width(run)
+	actions := runStyle.Render(run)
+	if wide || q.pane == unlockQuickSites {
+		bulk := quickUnlockStatus("select_sites")
+		if q.siteCount == len(q.sites) {
+			bulk = quickUnlockStatus("clear_sites")
 		}
-		layout.actionW = lipgloss.Width(action)
-		layout.actionX = inner - layout.actionW
-		layout.splitX = (layout.actionX - 1) / 2
-		nodes := unlockQuickCell(fmt.Sprintf("%s %d", quickUnlockStatus("nodes"), q.nodeCount), layout.splitX)
-		sites := unlockQuickCell(fmt.Sprintf("%s %d", quickUnlockStatus("sites"), q.siteCount), layout.actionX-layout.splitX)
-		if q.pane == unlockQuickNodes {
-			nodes = accent.Render(nodes)
-		} else {
-			sites = accent.Render(sites)
+		if lipgloss.Width(bulk)+2 >= layout.runX {
+			bulk = "a"
 		}
-		lines = append(lines, nodes+sites+accent.Render(action), muted.Render(status))
-		if available := height - layout.rowTop - 1; available > 0 {
-			selection := q.selected()
-			layout.rows = common.ResolveListWindow(len(selection), q.cursor, 0, available)
-			for i := layout.rows.Start; i < layout.rows.End; i++ {
-				marker := "○ "
-				if selection[i] {
-					marker = "✓ "
-				}
-				var label string
-				if q.pane == unlockQuickNodes {
-					label = unlockNodeLabel(q.nodes[i])
-				} else {
-					label = q.sites[i]
-				}
-				line := marker + label
-				if i == q.cursor {
-					line = accent.Render(line)
-				}
-				lines = append(lines, line)
-			}
+		layout.bulkEnd = layout.runX - 2
+		layout.bulkX = layout.bulkEnd - lipgloss.Width(bulk)
+		if layout.bulkX >= 0 {
+			actions = accent.Render(bulk) + "  " + actions
 		}
 	}
-	lines = lines[:min(len(lines), max(1, height-2))]
-	panel := common.RenderCard(panelWidth, palette.Primary, lines)
-	return dialog.New(panel, width, height).Clipped(), layout
+
+	nodeLabel := fmt.Sprintf("%s %d/%d", quickUnlockStatus("nodes"), q.nodeCount, min(len(q.nodes), service.MaxUnlockBatchNodes))
+	siteLabel := fmt.Sprintf("%s %d/%d", quickUnlockStatus("sites"), q.siteCount, len(q.sites))
+	if layout.tabSplit < lipgloss.Width(nodeLabel) || width-layout.tabSplit < lipgloss.Width(siteLabel) {
+		nodeLabel = fmt.Sprintf("%s %d", quickUnlockStatus("nodes"), q.nodeCount)
+		siteLabel = fmt.Sprintf("%s %d", quickUnlockStatus("sites"), q.siteCount)
+	}
+	nodeTab, siteTab := muted, muted
+	if q.pane == unlockQuickNodes {
+		nodeTab = accent
+		nodeLabel = "▸ " + nodeLabel
+	} else {
+		siteTab = accent
+		siteLabel = "▸ " + siteLabel
+	}
+	gap := ""
+	if wide {
+		gap = muted.Render(" │ ")
+	}
+	nodeTabWidth := layout.tabSplit
+	if wide {
+		nodeTabWidth = layout.lists[0].w
+	}
+	heading := nodeTab.Render(unlockQuickCell(nodeLabel, nodeTabWidth)) + gap +
+		siteTab.Render(unlockQuickCell(siteLabel, width-nodeTabWidth-lipgloss.Width(gap)))
+	control := common.CardHeading(width, muted.Render(q.statusText()), actions)
+	rows := []string{control, heading}
+	available := max(0, height-layout.rowTop-1)
+	if available == 0 {
+		return rows, layout
+	}
+	left := q.selectionList(&layout.lists[0], available)
+	if wide {
+		right := q.selectionList(&layout.lists[1], available)
+		for i := 0; i < max(len(left), len(right)); i++ {
+			rows = append(rows, common.PadString(quickLine(left, i), layout.lists[0].w)+gap+quickLine(right, i))
+		}
+	} else {
+		rows = append(rows, left...)
+	}
+	return rows, layout
+}
+
+func (q unlockQuickView) selectionList(list *unlockQuickList, available int) []string {
+	selected := q.selected(list.pane)
+	list.rows = common.ResolveListWindow(len(selected), q.cursorFor(list.pane), 0, available)
+	focused := q.pane == list.pane
+	highlight := common.HighlightStyle().Bold(true)
+	checked := common.SuccessStyle()
+	width := list.w
+	scrollbar := common.BuildVerticalScrollbar(list.rows.End-list.rows.Start, len(selected), list.rows.Start, focused)
+	bar := strings.Split(scrollbar, "\n")
+	if scrollbar != "" {
+		width--
+	}
+	if len(selected) == 0 && list.pane == unlockQuickNodes && !q.loading && q.status == "" {
+		return []string{common.MutedStyle().Render(quickUnlockStatus("no_nodes"))}
+	}
+	rows := make([]string, 0, list.rows.End-list.rows.Start)
+	for i := list.rows.Start; i < list.rows.End; i++ {
+		marker := "○ "
+		if selected[i] {
+			marker = "✓ "
+		}
+		var label string
+		if list.pane == unlockQuickNodes {
+			label = unlockNodeLabel(q.nodes[i])
+		} else {
+			label = q.sites[i]
+		}
+		row := unlockQuickCell(marker+label, width)
+		if focused && i == list.rows.Selected {
+			row = highlight.Render(row)
+		} else if selected[i] {
+			row = checked.Render(marker) + unlockQuickCell(label, width-2)
+		}
+		rows = append(rows, row+quickLine(bar, i-list.rows.Start))
+	}
+	return rows
+}
+
+func quickLine(lines []string, i int) string {
+	if i < len(lines) {
+		return lines[i]
+	}
+	return ""
+}
+
+func (q unlockQuickView) statusText() string {
+	switch {
+	case q.status == "node_limit":
+		return fmt.Sprintf(quickUnlockStatus(q.status), service.MaxUnlockBatchNodes)
+	case q.status != "":
+		return quickUnlockStatus(q.status)
+	case q.loading:
+		return quickUnlockStatus("loading")
+	default:
+		return ""
+	}
+}
+
+func (q unlockQuickView) resultRows(width, height int) ([]string, unlockQuickLayout) {
+	accent := lipgloss.NewStyle().Foreground(theme.Resolve(common.Primary())).Bold(true)
+	muted := common.MutedStyle()
+	layout := unlockQuickLayout{rowTop: 4, prevX: -1, nextX: -1}
+	progress := fmt.Sprintf("%d/%d", q.done, len(q.results))
+	if status := q.statusText(); status != "" {
+		progress += "  " + status
+	} else if q.running {
+		progress += "  " + i18n.T("conns.unlock.checking")
+	}
+	pager := fmt.Sprintf("‹ %d/%d ›", q.column+1, len(q.columns))
+	if width < lipgloss.Width(pager)+5 {
+		pager = "‹ ›"
+	}
+	layout.prevX, layout.nextX = width-lipgloss.Width(pager), width-1
+	rows := []string{common.CardHeading(width, muted.Render(progress), accent.Render(pager))}
+	if height >= 7 && len(q.rows) > 0 && len(q.columns) > 0 {
+		result := q.results[q.cursor*len(q.columns)+q.column]
+		key := string(result.Status)
+		if key == "" {
+			key = "pending"
+		}
+		state := i18n.T("conns.unlock." + key)
+		if result.Region != "" {
+			state += " [" + result.Region + "]"
+		}
+		detail := q.sites[q.columns[q.column]] + " · " + state
+		if width >= lipgloss.Width(detail)+10 {
+			detail += "  │  " + unlockNodeLabel(q.rows[q.cursor])
+		}
+		rows = append(rows, detail)
+	} else {
+		layout.rowTop--
+	}
+
+	layout.nodeWidth = min(28, max(3, width/4))
+	gap := muted.Render("│")
+	room := max(1, width-layout.nodeWidth-1)
+	cols := max(1, room/14)
+	layout.siteWidth = room / cols
+	layout.columns = common.ResolveListWindow(len(q.columns), q.column, 0, cols)
+	header := unlockQuickCell(quickUnlockStatus("nodes"), layout.nodeWidth) + gap
+	for j := layout.columns.Start; j < layout.columns.End; j++ {
+		label := unlockQuickCell(" "+q.sites[q.columns[j]], layout.siteWidth)
+		if j == q.column {
+			label = accent.Render(label)
+		}
+		header += label
+	}
+	rows = append(rows, header)
+	available := max(0, height-layout.rowTop-1)
+	if available == 0 {
+		return rows, layout
+	}
+	layout.rows = common.ResolveListWindow(len(q.rows), q.cursor, 0, available)
+	palette := theme.Current()
+	for i := layout.rows.Start; i < layout.rows.End; i++ {
+		line := unlockQuickCell(unlockNodeLabel(q.rows[i]), layout.nodeWidth)
+		if i == q.cursor {
+			line = accent.Render(line)
+		}
+		line += gap
+		for j := layout.columns.Start; j < layout.columns.End; j++ {
+			result := q.results[i*len(q.columns)+j]
+			line += renderUnlockQuickResult(result, layout.siteWidth, i == q.cursor && j == q.column, palette)
+		}
+		rows = append(rows, line)
+	}
+	return rows, layout
 }
 
 func unlockNodeLabel(node model.UnlockNode) string {
@@ -139,7 +267,10 @@ func unlockNodeLabel(node model.UnlockNode) string {
 }
 
 func unlockQuickCell(text string, width int) string {
-	return common.PadString(ansi.Truncate(text, max(1, width-1), "…"), width)
+	if width <= 0 {
+		return ""
+	}
+	return common.PadString(ansi.Truncate(text, width, "…"), width)
 }
 
 func renderUnlockQuickResult(result model.UnlockResult, width int, focused bool, palette theme.Theme) string {
@@ -160,8 +291,17 @@ func renderUnlockQuickResult(result model.UnlockResult, width int, focused bool,
 	}
 	if result.Region != "" {
 		symbol += " " + result.Region
+	} else if result.Status != "" && width >= 12 {
+		symbol += " " + i18n.T("conns.unlock."+string(result.Status))
 	}
-	return lipgloss.NewStyle().Foreground(theme.Resolve(color)).Bold(focused).Underline(focused).Render(unlockQuickCell(symbol, width))
+	if width > 5 {
+		symbol = " " + symbol
+	}
+	style := lipgloss.NewStyle().Foreground(theme.Resolve(color)).Bold(focused)
+	if focused {
+		style = style.Background(theme.Resolve(palette.Selected)).Underline(true)
+	}
+	return style.Render(unlockQuickCell(symbol, width))
 }
 
 func (s State) clickQuickUnlock(x, y, width, height int) (State, tea.Cmd) {
@@ -173,40 +313,71 @@ func (s State) clickQuickUnlock(x, y, width, height int) (State, tea.Cmd) {
 		return s, nil
 	}
 	x, y = x-left-unlockGridInset, y-top
-	if x < 0 || x >= right-left-2*unlockGridInset {
+	if x < 0 || x >= right-left-2*unlockGridInset || y == 0 || y >= bottom-top-1 {
 		return s, nil
 	}
-	if y == 1 && q.pane != unlockQuickResults {
+	if q.pane != unlockQuickResults {
 		switch {
-		case x >= layout.actionX:
+		case y == 1 && x >= layout.runX:
 			return s.startQuickUnlock()
-		case x >= layout.splitX:
+		case y == 1 && x >= layout.bulkX && x < layout.bulkEnd:
 			q.selectPane(unlockQuickSites)
-		default:
+			q.toggleAllSites()
+		case y == 2 && x < layout.tabSplit:
 			q.selectPane(unlockQuickNodes)
-		}
-	}
-	if q.pane == unlockQuickResults {
-		if y == 1 && x >= layout.actionX {
-			if x == layout.actionX {
-				q.column = max(0, q.column-1)
-			} else if x == layout.actionX+layout.actionW-1 {
-				q.column = min(len(q.columns)-1, q.column+1)
+		case y == 2:
+			q.selectPane(unlockQuickSites)
+		case y >= layout.rowTop:
+			for _, list := range layout.lists {
+				i := list.rows.Start + y - layout.rowTop
+				if x >= list.x && x < list.x+list.w && i < list.rows.End {
+					q.selectPane(list.pane)
+					q.cursor = i
+					q.toggle()
+					break
+				}
 			}
-		} else if y >= layout.rowTop-1 && y < layout.rowTop+(layout.rows.End-layout.rows.Start) && x >= layout.nodeWidth {
-			column := layout.columns.Start + (x-layout.nodeWidth)/layout.siteWidth
+		}
+		return s, nil
+	}
+
+	switch {
+	case y == 1 && x == layout.prevX:
+		q.column = max(0, q.column-1)
+	case y == 1 && x == layout.nextX:
+		q.column = min(len(q.columns)-1, q.column+1)
+	case y >= layout.rowTop-1 && y < layout.rowTop+layout.rows.End-layout.rows.Start:
+		if x > layout.nodeWidth {
+			column := layout.columns.Start + (x-layout.nodeWidth-1)/layout.siteWidth
 			if column < layout.columns.End {
 				q.column = column
 			}
 		}
-	}
-	if i := layout.rows.Start + y - layout.rowTop; i >= layout.rows.Start && i < layout.rows.End {
-		q.cursor = i
-		if q.pane != unlockQuickResults {
-			q.toggle()
+		if y >= layout.rowTop {
+			q.cursor = layout.rows.Start + y - layout.rowTop
 		}
 	}
 	return s, nil
+}
+
+func (q *unlockQuickState) scroll(delta, x, y, width, height int) {
+	popup, layout := q.popup(width, height)
+	left, top, right, bottom := popup.Bounds()
+	if x < left || x >= right || y < top+layout.rowTop || y >= bottom-1 {
+		return
+	}
+	if q.pane != unlockQuickResults {
+		x -= left + unlockGridInset
+		for _, list := range layout.lists {
+			if x >= list.x && x < list.x+list.w {
+				q.selectPane(list.pane)
+				q.move(delta)
+				break
+			}
+		}
+		return
+	}
+	q.move(delta)
 }
 
 func (q unlockQuickView) helpHints() []common.InlineHelpHint {
@@ -224,7 +395,7 @@ func (q unlockQuickView) helpHints() []common.InlineHelpHint {
 		{Key: "↑↓", Desc: i18n.T("help.conns.hint_select")},
 		{Key: "Tab", Desc: quickUnlockStatus("switch_list")},
 		{Key: "Space", Desc: quickUnlockStatus("toggle")},
-		{Key: "↵", Desc: i18n.T("conns.unlock.run_one")},
+		{Key: "↵", Desc: quickUnlockStatus("run")},
 		{Key: "Esc", Desc: quickUnlockStatus("back")},
 	}
 	if q.pane == unlockQuickSites {
