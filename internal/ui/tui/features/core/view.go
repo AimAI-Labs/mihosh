@@ -80,10 +80,7 @@ func (s State) actionPanel(width int, title string, items []actionItem, firstInd
 		if i == s.selected {
 			prefix = "› "
 		}
-		label := prefix + i18n.T(titleKey)
-		if item.key != "" && item.key != "enter" {
-			label += " [" + item.key + "]"
-		}
+		label := prefix + "[" + item.key + "] " + i18n.T(titleKey)
 		reason := s.switchUnavailable(item.action)
 		style := lipgloss.NewStyle()
 		if i == s.selected {

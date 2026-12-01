@@ -25,11 +25,11 @@ func (s State) primaryAction() actionItem {
 	case s.Status.Mode != "managed" && s.connected:
 		return actionItem{"u", "external"}
 	case s.Status.Mode != "managed" || s.Status.Version == "":
-		return actionItem{"enter", "setup"}
+		return actionItem{"o", "setup"}
 	case !s.Status.Running:
 		return actionItem{"s", "start"}
 	default:
-		return actionItem{"", "details"}
+		return actionItem{"f", "details"}
 	}
 }
 
@@ -60,7 +60,7 @@ func (s State) advancedActions() (running, proxy, maintenance []actionItem) {
 	if s.Status.Running {
 		run = actionItem{"x", "stop"}
 	}
-	others := []actionItem{{"enter", "setup"}, {"u", "external"}}
+	others := []actionItem{{"o", "setup"}, {"u", "external"}}
 	if s.Status.Mode == "managed" && s.Status.Version != "" {
 		others = []actionItem{run}
 		if s.Status.Running {
@@ -68,7 +68,7 @@ func (s State) advancedActions() (running, proxy, maintenance []actionItem) {
 		}
 		others = append(others, actionItem{"u", "external"})
 	}
-	others = append(others, actionItem{"h", "service"}, actionItem{"", "details"})
+	others = append(others, actionItem{"h", "service"}, actionItem{"f", "details"})
 	for _, item := range others {
 		if item.action != primary.action {
 			running = append(running, item)
@@ -83,17 +83,20 @@ func (s State) advancedActions() (running, proxy, maintenance []actionItem) {
 		maintenance = append(maintenance, actionItem{"c", "recover"})
 	}
 	if s.Status.Mode == "managed" {
-		maintenance = append(maintenance, actionItem{"", "basic-config"})
+		maintenance = append(maintenance, actionItem{"B", "basic-config"})
 	} else {
 		maintenance = append(maintenance, actionItem{"m", "configure"})
 	}
 	if s.connected {
-		apiActions := []string{"reload", "flush_dns", "flush_fakeip"}
+		maintenance = append(maintenance, actionItem{"R", "api:reload"}, actionItem{"D", "api:flush_dns"}, actionItem{"F", "api:flush_fakeip"})
 		if s.Status.Mode != "managed" {
-			apiActions = append(apiActions, "restart", "upgrade_auto", "upgrade_release", "upgrade_alpha", "update_geo")
-		}
-		for _, id := range apiActions {
-			maintenance = append(maintenance, actionItem{"", "api:" + id})
+			maintenance = append(maintenance,
+				actionItem{"Z", "api:restart"},
+				actionItem{"A", "api:upgrade_auto"},
+				actionItem{"U", "api:upgrade_release"},
+				actionItem{"P", "api:upgrade_alpha"},
+				actionItem{"G", "api:update_geo"},
+			)
 		}
 	}
 	return running, proxy, maintenance

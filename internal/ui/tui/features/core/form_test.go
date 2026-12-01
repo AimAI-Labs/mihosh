@@ -465,6 +465,31 @@ func TestStopAndRestartShortcutsRequireConfirmation(t *testing.T) {
 	}
 }
 
+func TestAdvancedMenuShowsAlignedUniqueShortcuts(t *testing.T) {
+	i18n.Init()
+	for _, status := range []service.CoreStatus{
+		{}, {Mode: "external"}, {Mode: "managed", Version: "v1"}, {Mode: "managed", Version: "v1", Running: true},
+	} {
+		for _, connected := range []bool{false, true} {
+			s := State{Status: status, connected: connected, connectionChecked: true}
+			seen := make(map[string]bool)
+			items := s.actions()
+			panel, hits, _ := s.actionPanel(80, "core.tab.advanced", items, 0)
+			lines := strings.Split(ansi.Strip(panel), "\n")
+			for index, item := range items {
+				if len(item.key) != 1 || seen[item.key] {
+					t.Fatalf("invalid shortcut %q for %s", item.key, item.action)
+				}
+				seen[item.key] = true
+				line := lines[hits[index].y]
+				if at := strings.Index(line, "["+item.key+"] "); at < 0 || lipgloss.Width(line[:at]) != 4 {
+					t.Fatalf("misaligned shortcut for %s in %q", item.action, line)
+				}
+			}
+		}
+	}
+}
+
 func TestMaintenanceAPIActionsRequireConfirmation(t *testing.T) {
 	i18n.Init()
 	client := api.NewClient(config.DefaultMihomoEndpoint, 1000)
@@ -477,8 +502,7 @@ func TestMaintenanceAPIActionsRequireConfirmation(t *testing.T) {
 			}
 			t.Run(mode+"/"+id, func(t *testing.T) {
 				s := initial
-				s.selected = index
-				s, cmd := s.Update(coreKey("enter"))
+				s, cmd := s.Update(coreKey(item.key))
 				if !s.Editing || s.form != item.action || cmd != nil {
 					t.Fatal("maintenance action did not wait for confirmation")
 				}

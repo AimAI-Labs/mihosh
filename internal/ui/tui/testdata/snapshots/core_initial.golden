@@ -6,15 +6,15 @@
 └──────────────────────────────────────────────────────────────────────────────┘
   ● Welcome to Mihosh
 ┌─ Core runtime ───────────────────────────────────────────────────────────────┐
-│ › Set up and start                                                           │
-│   Connect an existing core [u]                                               │
-│   Background service and startup [h]                                         │
-│   Core details                                                               │
+│ › [o] Set up and start                                                       │
+│   [u] Connect an existing core                                               │
+│   [h] Background service and startup                                         │
+│   [f] Core details                                                           │
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Proxy switches ─────────────────────────────────────────────────────────────┐
-│   System proxy [y]                                                           │
+│   [y] System proxy                                                           │
 │   Managed core only                                                          │
-│   Shell proxy [w]                                               [ Off │ On ] │
+│   [w] Shell proxy                                               [ Off │ On ] │
 
 
 

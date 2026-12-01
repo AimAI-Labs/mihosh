@@ -609,9 +609,6 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if s.doctor.open {
 			return s.doctorKey(msg.String())
 		}
-		if msg.String() == "d" && s.isAdvancedPage() && !s.Editing {
-			return s.openDoctor()
-		}
 		s.releaseClicks = common.DoubleClickDetector[string]{}
 		if msg.String() == "esc" && !s.Editing {
 			if task := s.activeDownload(); task.downloading() && task.cancel != nil {
@@ -662,6 +659,14 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		}
 		if s.Editing {
 			return s.updateForm(msg)
+		}
+		if s.isAdvancedPage() {
+			for index, item := range s.actions() {
+				if item.key == msg.String() {
+					s.selected, s.followSelection = index, true
+					return s.choose(item.action)
+				}
+			}
 		}
 		if s.tab == 1 {
 			if next, cmd, handled := s.updateReleaseKeys(msg); handled {
