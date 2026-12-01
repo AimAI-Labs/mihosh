@@ -102,11 +102,10 @@ func CloseConnectionsByIDs(client *service.Client, ids []string) tea.Cmd {
 }
 
 func fetchIPInfoWithID(requestID uint64, ip string) tea.Cmd {
+	if ip == "" {
+		return nil
+	}
 	return func() tea.Msg {
-		if ip == "" {
-			return messages.IPInfoMsg{RequestID: requestID, Info: nil, Err: nil}
-		}
-
 		info, err := service.FetchIPInfoForAddress(context.Background(), ip)
 		return messages.IPInfoMsg{RequestID: requestID, Info: info, Err: err}
 	}

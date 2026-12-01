@@ -34,7 +34,7 @@ func (s State) openConnectionDetail(conn *model.Connection) (State, tea.Cmd) {
 	snapshot := *conn
 	s.connDetailSnapshot = &snapshot
 	s.connDetailMode = true
-	s.connIPInfo = nil
+	s.connDetailGeo = components.ConnectionGeoDetail{}
 	s.connIPRequestID++
 	s.connDetailLeftPanel.Reset()
 	s.connDetailRightPanel.Reset()
@@ -44,20 +44,27 @@ func (s State) openConnectionDetail(conn *model.Connection) (State, tea.Cmd) {
 	s.connDetailSelection = detailJSONSelection{}
 	s.connDetailRightPanel.SetMaxScroll(max(0, s.connDetailJSONLineCount-5))
 	s.connDetailLeftPanel.SetMaxScroll(0)
-	return s, fetchIPInfoWithID(s.connIPRequestID, snapshot.Metadata.DestinationIP)
+	return s, fetchIPInfoWithID(s.connIPRequestID, strings.TrimSpace(snapshot.Metadata.DestinationIP))
 }
 
 func (s *State) closeConnectionDetail() {
 	s.connDetailMode = false
 	s.routePending = false
 	s.connDetailSnapshot = nil
-	s.connIPInfo = nil
+	s.connDetailGeo = components.ConnectionGeoDetail{}
 	s.connDetailLeftPanel.Reset()
 	s.connDetailRightPanel.Reset()
 	s.connDetailFocusPanel = 0
 	s.connDetailJSONLineCount = 0
 	s.connDetailJSON = ""
 	s.connDetailSelection = detailJSONSelection{}
+}
+
+func (s *State) toggleDetailGeo() {
+	if s.connDetailGeo.CanExpand() {
+		s.connDetailGeo.Expanded = !s.connDetailGeo.Expanded
+		s.connDetailFocusPanel = 0
+	}
 }
 
 func (s State) dragDetailJSON(msg messages.PageMouseDragMsg) (State, tea.Cmd) {

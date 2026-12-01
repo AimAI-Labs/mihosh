@@ -16,6 +16,12 @@ type ConnectionDetailLayout struct {
 	OverviewMaxScroll int
 	panels            [2]detailPanelBounds
 	json              detailJSONViewport
+	geoToggleRow      int
+}
+
+func (l ConnectionDetailLayout) GeoToggleAt(x, y int) bool {
+	panel := l.panels[0]
+	return l.geoToggleRow > 0 && y == panel.y+l.geoToggleRow && x >= panel.x+2 && x < panel.x+panel.width-2
 }
 
 // JSONCellAt returns the byte range in the JSON snapshot under a rendered body cell.
@@ -40,12 +46,12 @@ func RenderConnectionDetailImmersive(
 	ipInfo *model.IPInfo,
 	width, height, leftScroll, rightScroll, focusPanel int,
 ) string {
-	return LayoutConnectionDetailImmersive(conn, ipInfo, width, height, leftScroll, rightScroll, focusPanel, "", [2]int{}).Content
+	return LayoutConnectionDetailImmersive(conn, ConnectionGeoDetail{Info: ipInfo}, width, height, leftScroll, rightScroll, focusPanel, "", [2]int{}).Content
 }
 
 func LayoutConnectionDetailImmersive(
 	conn *model.Connection,
-	ipInfo *model.IPInfo,
+	geo ConnectionGeoDetail,
 	width, height, leftScroll, rightScroll, focusPanel int,
 	jsonText string,
 	selection [2]int,
@@ -70,8 +76,8 @@ func LayoutConnectionDetailImmersive(
 		leftW := width / 3
 		rightW := width - leftW - 2 // 减去列间距
 
-		leftPanel, maxScroll := layoutDetailOverview(conn, ipInfo, leftW, innerH, leftScroll, focusPanel == 0)
-		layout.OverviewMaxScroll = maxScroll
+		leftPanel, overview := layoutDetailOverview(conn, geo, leftW, innerH, leftScroll, focusPanel == 0)
+		layout.OverviewMaxScroll, layout.geoToggleRow = overview.maxScroll, overview.geoToggleRow
 		rightPanel, viewport := layoutDetailJSON(jsonText, rightW, innerH, rightScroll, focusPanel == 1, selection)
 		layout.json = viewport
 
@@ -90,8 +96,8 @@ func LayoutConnectionDetailImmersive(
 			topH = innerH - bottomH - 1
 		}
 
-		leftPanel, maxScroll := layoutDetailOverview(conn, ipInfo, width, topH, leftScroll, focusPanel == 0)
-		layout.OverviewMaxScroll = maxScroll
+		leftPanel, overview := layoutDetailOverview(conn, geo, width, topH, leftScroll, focusPanel == 0)
+		layout.OverviewMaxScroll, layout.geoToggleRow = overview.maxScroll, overview.geoToggleRow
 		rightPanel, viewport := layoutDetailJSON(jsonText, width, bottomH, rightScroll, focusPanel == 1, selection)
 		layout.json = viewport
 

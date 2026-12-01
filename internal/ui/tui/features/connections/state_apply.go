@@ -5,6 +5,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections/components"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 )
 
@@ -118,21 +119,17 @@ func (s State) ApplyAllConnectionsClosed() State {
 	return s
 }
 
-// ApplyIPInfo 更新 IP 地理信息
-func (s State) ApplyIPInfo(info *model.IPInfo) State {
-	s.connIPInfo = info
-	return s
-}
-
 // ApplyIPInfoMsg 仅在详情仍打开且请求 ID 匹配时应用异步 GeoIP 结果，防止旧请求覆盖新连接。
 func (s State) ApplyIPInfoMsg(msg messages.IPInfoMsg) State {
-	if msg.Info == nil || !s.connDetailMode {
+	if !s.connDetailMode || msg.RequestID != s.connIPRequestID {
 		return s
 	}
-	if msg.RequestID != 0 && msg.RequestID != s.connIPRequestID {
+	if msg.Err != nil || msg.Info == nil {
+		s.connDetailGeo = components.ConnectionGeoDetail{Failed: true}
 		return s
 	}
-	s.connIPInfo = msg.Info
+	s.connDetailGeo.Info = msg.Info
+	s.connDetailGeo.Failed = false
 	return s
 }
 

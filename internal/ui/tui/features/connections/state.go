@@ -52,7 +52,7 @@ type State struct {
 	connDetailSnapshot      *model.Connection
 	routeRequest            uint64
 	routePending            bool
-	connIPInfo              *model.IPInfo
+	connDetailGeo           components.ConnectionGeoDetail
 	connIPRequestID         uint64
 	connDetailLeftPanel     common.ScrollablePanel
 	connDetailRightPanel    common.ScrollablePanel
@@ -296,7 +296,7 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		FilterMode:           s.filterList.FilterMode(),
 		DetailMode:           s.connDetailMode,
 		SelectedConnection:   s.connDetailSnapshot,
-		IPInfo:               s.connIPInfo,
+		detailGeo:            s.connDetailGeo,
 		DetailLeftScroll:     s.connDetailLeftPanel.ScrollTop,
 		DetailRightScroll:    s.connDetailRightPanel.ScrollTop,
 		DetailFocusPanel:     s.connDetailFocusPanel,
@@ -410,6 +410,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				return s.locateRoute(false)
 			case msg.String() == "g":
 				return s.locateRoute(true)
+			case msg.String() == "e":
+				s.toggleDetailGeo()
+				return s, nil
 			case key.Matches(msg, common.Keys.Escape), key.Matches(msg, common.Keys.Enter), msg.String() == "q":
 				s.closeConnectionDetail()
 				return s, nil

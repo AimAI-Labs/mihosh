@@ -17,7 +17,7 @@ func layoutConnectionDetail(state PageState) connectionDetailLayout {
 	// Leave a row beneath the panels for the inline help.
 	height := max(5, state.Height-layout.detailY-1)
 	layout.detail = components.LayoutConnectionDetailImmersive(
-		state.SelectedConnection, state.IPInfo, state.Width, height,
+		state.SelectedConnection, state.detailGeo, state.Width, height,
 		state.DetailLeftScroll, state.DetailRightScroll, state.DetailFocusPanel,
 		state.detailJSON, state.detailJSONSelection,
 	)

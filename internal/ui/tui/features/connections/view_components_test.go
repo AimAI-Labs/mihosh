@@ -1,6 +1,7 @@
 package connections
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections/components"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -99,6 +101,60 @@ func TestDetailWheelUsesRenderedPanel(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestDetailGeoLookupStatusAndExpansion(t *testing.T) {
+	i18n.Init()
+	const width, height = 120, 37
+	view := func(s State) string {
+		return ansi.Strip(RenderConnectionsPage(s.ToPageState(nil, width, height)))
+	}
+	state, cmd := (State{}).openConnectionDetail(&model.Connection{})
+	if cmd != nil || !strings.Contains(view(state), i18n.T("conns.detail.geo_no_address")) {
+		t.Fatal("a missing destination should render immediately without requesting IP info")
+	}
+
+	conn := &model.Connection{Metadata: model.Metadata{DestinationIP: "192.0.2.10"}}
+	state, cmd = state.openConnectionDetail(conn)
+	if cmd == nil || !strings.Contains(view(state), i18n.T("conns.detail.loading_geo")) {
+		t.Fatal("opening a connection with an IP did not show lookup progress")
+	}
+	oldRequest := state.connIPRequestID
+	state = state.ApplyIPInfoMsg(messages.IPInfoMsg{RequestID: oldRequest, Err: errors.New("lookup error")})
+	if !strings.Contains(view(state), i18n.T("conns.detail.geo_failed")) {
+		t.Fatal("a failed lookup did not replace the loading state")
+	}
+
+	state, _ = state.openConnectionDetail(conn)
+	info := &model.IPInfo{
+		Country: "Exampleland", Region: "North", City: "City", ASN: 64512, ISP: "ExampleNet",
+		Timezone: "Europe/Paris", Latitude: 48.855, Longitude: 2.346,
+	}
+	state = state.ApplyIPInfoMsg(messages.IPInfoMsg{RequestID: oldRequest, Info: info})
+	if !strings.Contains(view(state), i18n.T("conns.detail.loading_geo")) {
+		t.Fatal("a stale lookup replaced the current loading state")
+	}
+	state = state.ApplyIPInfoMsg(messages.IPInfoMsg{RequestID: state.connIPRequestID, Info: info})
+	body := view(state)
+	if !strings.Contains(body, "Exampleland · North · City") || !strings.Contains(body, "AS64512 · ExampleNet") ||
+		strings.Contains(body, info.Timezone) || strings.Contains(body, "48.855") {
+		t.Fatalf("unexpected collapsed overview: %s", body)
+	}
+	state, _ = state.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	body = view(state)
+	if !strings.Contains(body, info.Timezone) || !strings.Contains(body, "48.855, 2.346") {
+		t.Fatal("keyboard expansion did not show time zone and coordinates")
+	}
+	for y, line := range strings.Split(body, "\n") {
+		if x := strings.Index(line, "[e] "+i18n.T("conns.detail.geo_collapse")); x >= 0 {
+			state, _ = state.HandleMouseLeft(ansi.StringWidth(line[:x]), y, width, height)
+			if state.connDetailGeo.Expanded || strings.Contains(view(state), info.Timezone) {
+				t.Fatal("mouse click did not collapse the rendered IP details")
+			}
+			return
+		}
+	}
+	t.Fatal("expanded IP panel did not render a collapse control")
 }
 
 func TestDetailJSONSelectionUsesSourceText(t *testing.T) {

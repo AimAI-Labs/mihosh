@@ -321,8 +321,8 @@ func TestConnsHandleMouseLeft_DoubleClickTopNModalItemEntersDetail(t *testing.T)
 	}
 
 	next, cmd = next.HandleMouseLeft(x, y, width, height)
-	if cmd == nil {
-		t.Fatalf("expected non-nil cmd on double click (fetch ip info)")
+	if cmd != nil {
+		t.Fatalf("expected no lookup command for a connection with no destination IP")
 	}
 	if !next.topNModalMode {
 		t.Fatalf("expected topN modal retained after double click to allow returning")
@@ -395,7 +395,7 @@ func TestConnsHandleMouseLeft_ClickTabClosesDetail(t *testing.T) {
 			},
 		},
 	}
-	state.connIPInfo = &model.IPInfo{Country: "TW"}
+	state.connDetailGeo.Info = &model.IPInfo{Country: "TW"}
 	state.connDetailLeftPanel.ScrollTop = 2
 	state.connDetailRightPanel.ScrollTop = 3
 	state.connDetailFocusPanel = 1
@@ -417,7 +417,7 @@ func TestConnsHandleMouseLeft_ClickTabClosesDetail(t *testing.T) {
 	if next.connDetailSnapshot != nil {
 		t.Fatalf("expected detail snapshot cleared after close")
 	}
-	if next.connIPInfo != nil {
+	if next.connDetailGeo.Info != nil {
 		t.Fatalf("expected ip info cleared after close")
 	}
 	if next.connDetailLeftPanel.ScrollTop != 0 || next.connDetailRightPanel.ScrollTop != 0 {

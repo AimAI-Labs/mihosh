@@ -37,6 +37,10 @@ func (s State) HandleMouseLeft(
 			// 落下到下方的 switch hit.Target 中处理模式切换
 		} else {
 			layout := layoutConnectionDetail(page)
+			if layout.detail.GeoToggleAt(pageX, pageY-layout.detailY) {
+				s.toggleDetailGeo()
+				return s, nil
+			}
 			start, end, ok := layout.detail.JSONCellAt(pageX, pageY-layout.detailY)
 			if ok && s.connDetailJSON != "" {
 				s.connDetailSelection = detailJSONSelection{anchor: [2]int{start, end}, dragging: true}
