@@ -70,6 +70,9 @@ mihosh version
 Mihosh 内置一键卸载功能，可自动停止托管内核与后台服务、清理 shell 代理配置，并支持选择是否保留配置与订阅数据：
 
 ```bash
+# 预览卸载计划
+mihosh uninstall --dry-run --output table
+
 # 交互式卸载（可选择是否保留配置）
 mihosh uninstall
 
@@ -77,4 +80,6 @@ mihosh uninstall
 mihosh uninstall --yes --keep-config
 ```
 
-也可以在 TUI 的 **设置（Settings）** 页面按 `u` 打开卸载确认弹窗。如果是通过 Homebrew 安装，在清理配置与服务后执行 `brew uninstall mihosh` 即可。
+也可以在 TUI 的 **设置 → Mihosh** 标签页按 `u` 打开卸载确认弹窗。如果是通过 Homebrew 安装，在清理配置与服务后执行 `brew uninstall mihosh` 即可。
+
+从当前工作树预览卸载的方法见 [卸载命令参考](/docs/commands/uninstall)。

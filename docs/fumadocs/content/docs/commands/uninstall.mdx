@@ -34,7 +34,7 @@ mihosh uninstall [flags]
 
 - **Homebrew installations**: Mihosh cleans services, shell hooks, and (unless `--keep-config` is set) configuration data, then prints `brew uninstall mihosh` instead of deleting files inside Homebrew's Cellar directly.
 - **Permission-protected binary (e.g. `/usr/local/bin/mihosh`)**: In an interactive CLI session, Mihosh tries `sudo -n` and falls back to `sudo` if needed; otherwise (or in TUI), it prints the exact `sudo rm -f ...` command to run manually.
-- **TUI shortcut**: You can also press `u` on the **Settings** tab in the TUI to open the Uninstall confirmation modal (defaults to keeping configuration).
+- In the TUI, open **Settings → Mihosh** and press `u` to open the uninstall confirmation dialog. Keeping configuration is selected by default. Press `Space` to toggle it or `Esc` to cancel.
 
 ## Examples
 
@@ -50,4 +50,12 @@ mihosh uninstall --yes --keep-config
 
 # Unattended full uninstall with JSON output
 mihosh uninstall --yes --output json
+```
+
+## Preview uninstall from the current working tree
+
+If you use mise, run the following command from the repository root. The executable path in the preview points to the temporary binary built by `go run`.
+
+```bash
+mise exec go -- go run . uninstall --dry-run --output table
 ```

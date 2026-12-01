@@ -34,7 +34,7 @@ mihosh uninstall [选项]
 
 - **Homebrew 安装**：会先清理服务、shell 钩子及（未指定 `--keep-config` 时的）配置目录，但不会直接删除 Homebrew Cellar 中的文件，而是提示执行 `brew uninstall mihosh`。
 - **受权限保护的安装路径（如 `/usr/local/bin/mihosh`）**：在交互式 CLI 中会先尝试非交互 `sudo -n` 或交互式 `sudo` 删除；若无法提权或在 TUI 中触发，将输出可直接执行的 `sudo rm -f ...` 命令。
-- **TUI 一键卸载**：在 TUI 的 **设置（Settings）** 页面按 `u` 可打开卸载确认弹窗（默认勾选保留配置，可通过 `Space` 切换）。
+- 在 TUI 的 **设置 → Mihosh** 标签页按 `u` 打开卸载确认弹窗。默认勾选保留配置，按 `Space` 切换，按 `Esc` 取消。
 
 ## 示例
 
@@ -50,4 +50,12 @@ mihosh uninstall --yes --keep-config
 
 # 非交互彻底卸载并以 JSON 输出结果
 mihosh uninstall --yes --output json
+```
+
+## 从当前工作树预览卸载
+
+使用 mise 时，在仓库根目录运行以下命令。预览中的可执行文件路径指向 `go run` 生成的临时文件。
+
+```bash
+mise exec go -- go run . uninstall --dry-run --output table
 ```
