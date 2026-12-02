@@ -13,22 +13,8 @@ import (
 )
 
 type ConnectionGeoDetail struct {
-	Info     *model.IPInfo
-	Failed   bool
-	Expanded bool
-}
-
-func (geo ConnectionGeoDetail) CanExpand() bool {
-	if geo.Info == nil {
-		return false
-	}
-	_, _, hasCoordinates := coordinates(geo.Info)
-	return strings.TrimSpace(geo.Info.Timezone) != "" || hasCoordinates
-}
-
-type detailOverviewViewport struct {
-	detailTextViewport
-	geoToggleRow int
+	Info   *model.IPInfo
+	Failed bool
 }
 
 // RenderDetailModalLeft renders the overview in a single scrollable panel.
@@ -37,36 +23,28 @@ func RenderDetailModalLeft(conn *model.Connection, ipInfo *model.IPInfo, width, 
 	return panel
 }
 
-func layoutDetailOverview(conn *model.Connection, geo ConnectionGeoDetail, width, height, scrollTop int, isFocused bool, duration string, selection ConnectionDetailSelection) (string, detailOverviewViewport) {
+func layoutDetailOverview(conn *model.Connection, geo ConnectionGeoDetail, width, height, scrollTop int, isFocused bool, duration string, selection ConnectionDetailSelection) (string, detailTextViewport) {
 	viewHeight := max(1, height-2)
 	contentWidth := max(5, width) - 4
 	if duration == "" {
 		duration = utils.FormatDuration(conn.Start)
 	}
-	lines, toggleRow := renderOverviewLines(conn, geo, contentWidth, duration)
+	lines := renderOverviewLines(conn, geo, contentWidth, duration)
 	if len(lines) > viewHeight && contentWidth > 1 {
 		contentWidth--
-		lines, toggleRow = renderOverviewLines(conn, geo, contentWidth, duration)
+		lines = renderOverviewLines(conn, geo, contentWidth, duration)
 	}
 
 	plainLines := make([]string, len(lines))
 	for i, line := range lines {
 		lines[i] = ansi.Truncate(line, contentWidth, "")
-		if i != toggleRow {
-			plainLines[i] = ansi.Strip(lines[i])
-		}
+		plainLines[i] = ansi.Strip(lines[i])
 	}
-	viewport := detailOverviewViewport{
-		detailTextViewport: detailTextViewport{
-			text: strings.Join(plainLines, "\n"), width: contentWidth,
-			maxScroll: max(0, len(lines)-viewHeight),
-		},
-		geoToggleRow: -1,
+	viewport := detailTextViewport{
+		text: strings.Join(plainLines, "\n"), width: contentWidth,
+		maxScroll: max(0, len(lines)-viewHeight),
 	}
 	scrollTop = min(max(0, scrollTop), viewport.maxScroll)
-	if toggleRow >= scrollTop && toggleRow < scrollTop+viewHeight {
-		viewport.geoToggleRow = 1 + toggleRow - scrollTop
-	}
 	visible := make([]string, viewHeight)
 	offset := 0
 	for _, line := range plainLines[:scrollTop] {
@@ -100,10 +78,9 @@ func layoutDetailOverview(conn *model.Connection, geo ConnectionGeoDetail, width
 	return common.RenderBorderedPanel(i18n.T("conns.detail.title_overview"), body, width, borderColor, titleColor), viewport
 }
 
-func renderOverviewLines(conn *model.Connection, geo ConnectionGeoDetail, width int, duration string) ([]string, int) {
+func renderOverviewLines(conn *model.Connection, geo ConnectionGeoDetail, width int, duration string) []string {
 	labelStyle := lipgloss.NewStyle().Foreground(common.Primary())
 	valueStyle := lipgloss.NewStyle().Foreground(common.TokyoForeground())
-	sectionStyle := labelStyle.Bold(true)
 
 	connRows, statsRows := getConnInfoRows(conn, width, duration)
 	var lines []string
@@ -118,28 +95,11 @@ func renderOverviewLines(conn *model.Connection, geo ConnectionGeoDetail, width 
 	for _, row := range getIPGeoInfoRows(conn.Metadata.DestinationIP, geo) {
 		lines = append(lines, wrapKVRow(row[0], row[1], width, labelStyle, valueStyle)...)
 	}
-	toggleRow := -1
-	if geo.CanExpand() {
-		toggleRow = len(lines)
-		hint := "conns.detail.geo_expand"
-		if geo.Expanded {
-			hint = "conns.detail.geo_collapse"
-		}
-		lines = append(lines, sectionStyle.Render("[e] "+i18n.T(hint)))
-		if geo.Expanded {
-			if timezone := strings.TrimSpace(geo.Info.Timezone); timezone != "" {
-				lines = append(lines, wrapKVRow(i18n.T("conns.detail.label.timezone"), timezone, width, labelStyle, valueStyle)...)
-			}
-			if lat, lon, ok := coordinates(geo.Info); ok {
-				lines = append(lines, wrapKVRow(i18n.T("conns.detail.label.coordinates"), fmt.Sprintf("%.3f, %.3f", lat, lon), width, labelStyle, valueStyle)...)
-			}
-		}
-	}
 	lines = append(lines, "")
 	for _, row := range statsRows {
 		lines = append(lines, wrapKVRow(row[0], row[1], width, labelStyle, valueStyle)...)
 	}
-	return lines, toggleRow
+	return lines
 }
 
 func getConnInfoRows(conn *model.Connection, width int, duration string) ([][]string, [][]string) {
@@ -205,8 +165,15 @@ func getIPGeoInfoRows(address string, geo ConnectionGeoDetail) [][]string {
 	asn, asOrg, _ := strings.Cut(strings.TrimSpace(info.AS), " ")
 	operator := firstNonEmpty(info.ISP, info.Org, info.Organization, info.ASNOrganization, asOrg)
 	network := strings.Join(nonEmptyStrings(firstNonEmpty(formatASNInt(info.ASN), asn), operator), " · ")
-	return [][]string{
+	rows := [][]string{
 		{i18n.T("conns.detail.label.location"), firstNonEmpty(location, i18n.T("conns.detail.unknown"))},
 		{i18n.T("conns.detail.label.network"), firstNonEmpty(network, "-")},
 	}
+	if timezone := strings.TrimSpace(info.Timezone); timezone != "" {
+		rows = append(rows, []string{i18n.T("conns.detail.label.timezone"), timezone})
+	}
+	if lat, lon, ok := coordinates(info); ok {
+		rows = append(rows, []string{i18n.T("conns.detail.label.coordinates"), fmt.Sprintf("%.3f, %.3f", lat, lon)})
+	}
+	return rows
 }

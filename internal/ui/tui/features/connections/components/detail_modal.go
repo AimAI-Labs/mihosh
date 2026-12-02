@@ -16,7 +16,7 @@ type detailPanelBounds struct {
 type ConnectionDetailLayout struct {
 	Content  string
 	panels   [2]detailPanelBounds
-	overview detailOverviewViewport
+	overview detailTextViewport
 	json     detailTextViewport
 }
 
@@ -26,23 +26,13 @@ type ConnectionDetailSelection struct {
 	Panel int
 }
 
-func (l ConnectionDetailLayout) GeoToggleAt(x, y int) bool {
-	panel := l.panels[0]
-	row := l.overview.geoToggleRow
-	return row > 0 && row < panel.height && y == panel.y+row &&
-		x >= panel.x+2 && x < panel.x+panel.width-2
-}
-
 func (l ConnectionDetailLayout) MaxScroll(panel int) int {
-	if panel == 0 {
-		return l.overview.maxScroll
-	}
-	return l.json.maxScroll
+	return l.textViewport(panel).maxScroll
 }
 
 func (l ConnectionDetailLayout) textViewport(panel int) detailTextViewport {
 	if panel == 0 {
-		return l.overview.detailTextViewport
+		return l.overview
 	}
 	return l.json
 }

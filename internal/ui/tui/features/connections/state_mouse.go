@@ -44,10 +44,6 @@ func (s State) HandleMouseLeft(
 				return s, nil
 			}
 			s.connDetailSelection = detailTextSelection{}
-			if layout.detail.GeoToggleAt(pageX, pageY-layout.detailY) {
-				s.toggleDetailGeo()
-				return s, nil
-			}
 			panel, start, end, ok := layout.detail.TextCellAt(pageX, pageY-layout.detailY)
 			if ok && (panel == 1 || start < end) {
 				if panel == 0 && s.doubleClickDetector.IsDoubleClick(ConnectionsMouseTargetNone, pageY*pageWidth+pageX+1, time.Now()) {

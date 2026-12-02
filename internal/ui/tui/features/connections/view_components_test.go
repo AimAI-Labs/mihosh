@@ -154,7 +154,7 @@ func TestNarrowConnectionDetailTabsUseAvailableHeight(t *testing.T) {
 	}
 }
 
-func TestDetailGeoLookupStatusAndExpansion(t *testing.T) {
+func TestDetailGeoLookupStatusAndVisibleFields(t *testing.T) {
 	i18n.Init()
 	const width, height = 120, 37
 	view := func(s State) string {
@@ -188,25 +188,21 @@ func TestDetailGeoLookupStatusAndExpansion(t *testing.T) {
 	state = state.ApplyIPInfoMsg(messages.IPInfoMsg{RequestID: state.connIPRequestID, Info: info})
 	body := view(state)
 	if !strings.Contains(body, "Exampleland · North · City") || !strings.Contains(body, "AS64512 · ExampleNet") ||
-		strings.Contains(body, info.Timezone) || strings.Contains(body, "48.855") ||
-		strings.Contains(body, i18n.T("conns.detail.title_geo")) {
-		t.Fatalf("unexpected collapsed overview: %s", body)
+		!strings.Contains(body, info.Timezone) || !strings.Contains(body, "48.855, 2.346") ||
+		strings.Contains(body, "[e]") || strings.Contains(body, i18n.T("conns.detail.title_geo")) {
+		t.Fatalf("unexpected IP overview: %s", body)
 	}
 	state, _ = state.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	if view(state) != body {
+		t.Fatal("the former shortcut changed the IP overview")
+	}
+	state, _ = state.openConnectionDetail(conn)
+	state = state.ApplyIPInfoMsg(messages.IPInfoMsg{RequestID: state.connIPRequestID, Info: &model.IPInfo{Country: info.Country}})
 	body = view(state)
-	if !strings.Contains(body, info.Timezone) || !strings.Contains(body, "48.855, 2.346") {
-		t.Fatal("keyboard expansion did not show time zone and coordinates")
+	if !strings.Contains(body, info.Country) || strings.Contains(body, i18n.T("conns.detail.label.timezone")) ||
+		strings.Contains(body, i18n.T("conns.detail.label.coordinates")) {
+		t.Fatalf("unexpected IP overview for a partial result: %s", body)
 	}
-	for y, line := range strings.Split(body, "\n") {
-		if x := strings.Index(line, "[e] "+i18n.T("conns.detail.geo_collapse")); x >= 0 {
-			state, _ = state.HandleMouseLeft(ansi.StringWidth(line[:x]), y, width, height)
-			if state.connDetailGeo.Expanded || strings.Contains(view(state), info.Timezone) {
-				t.Fatal("mouse click did not collapse the rendered IP details")
-			}
-			return
-		}
-	}
-	t.Fatal("expanded IP panel did not render a collapse control")
 }
 
 func TestDetailOverviewDragsAcrossUnicodeAndRows(t *testing.T) {

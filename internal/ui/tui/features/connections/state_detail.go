@@ -65,8 +65,6 @@ func (s State) handleDetailKey(msg tea.KeyMsg) (State, tea.Cmd) {
 		return s.locateRoute(false)
 	case msg.String() == "g":
 		return s.locateRoute(true)
-	case msg.String() == "e":
-		s.toggleDetailGeo()
 	case key.Matches(msg, common.Keys.Escape, common.Keys.Enter), msg.String() == "q":
 		s.closeConnectionDetail()
 	case key.Matches(msg, common.Keys.Left), msg.String() == "h":
@@ -100,16 +98,6 @@ func (s *State) detailScrollPanel(panel int) *common.ScrollablePanel {
 		return &s.connDetailLeftPanel
 	}
 	return &s.connDetailRightPanel
-}
-
-func (s *State) toggleDetailGeo() {
-	if s.connDetailGeo.CanExpand() {
-		if s.connDetailSelection.Panel == 0 {
-			s.connDetailSelection = detailTextSelection{}
-		}
-		s.connDetailGeo.Expanded = !s.connDetailGeo.Expanded
-		s.setDetailPanel(0)
-	}
 }
 
 func (s State) dragDetailText(msg messages.PageMouseDragMsg) (State, tea.Cmd) {
