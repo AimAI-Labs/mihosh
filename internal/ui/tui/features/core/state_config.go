@@ -89,7 +89,7 @@ func (s State) serviceScrollMax() int {
 	if height <= 0 {
 		height = 28
 	}
-	return s.layout(width, max(1, height-footerHeight)).serviceMaxScroll
+	return s.layout(width, max(1, height-footerHeight)).serviceStatus.MaxScroll
 }
 
 func (s State) updateServiceCardKey(msg tea.KeyMsg) (State, tea.Cmd) {
@@ -99,6 +99,7 @@ func (s State) updateServiceCardKey(msg tea.KeyMsg) (State, tea.Cmd) {
 	case "1", "2", "3", "4", "5":
 		return s.openTab(int(msg.String()[0] - '1'))
 	case "esc", "tab", "shift+tab":
+		s.serviceSelection = serviceStatusSelection{}
 		s.serviceFocus = false
 		s.pendingServiceFocus = false
 		return s, nil
@@ -149,7 +150,7 @@ func (s State) updateServiceCardKey(msg tea.KeyMsg) (State, tea.Cmd) {
 
 func (s State) runServiceCardAction(action string) (State, tea.Cmd) {
 	if action == "copy" {
-		return s, s.copyServiceStatus()
+		return s, copyServiceStatus(ansi.Strip(s.serviceStatusOutput()))
 	}
 	s.args = []string{action}
 	return s.begin("service")

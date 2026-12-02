@@ -20,7 +20,7 @@ func RenderDetailModalRight(conn *model.Connection, width, height, scrollTop int
 	return panel
 }
 
-func layoutDetailJSON(text string, width, height, scrollTop int, isFocused bool, selection [2]int) (string, detailTextViewport) {
+func layoutDetailJSON(text string, width, height, scrollTop int, isFocused bool, selection [2]int) (string, common.TextViewport) {
 	maxHeight := max(1, height-2)
 	jsonLines := strings.Split(text, "\n")
 	totalLines := len(jsonLines)
@@ -35,7 +35,7 @@ func layoutDetailJSON(text string, width, height, scrollTop int, isFocused bool,
 	jsonStyle := lipgloss.NewStyle().Foreground(common.TokyoGreen())
 	selectedStyle := jsonStyle.Reverse(true)
 
-	viewport := detailTextViewport{text: text, width: contentWidth, maxScroll: maxScroll}
+	viewport := common.TextViewport{Text: text, Width: contentWidth, MaxScroll: maxScroll}
 	contentLines := make([]string, maxHeight)
 	offset := 0
 	for _, line := range jsonLines[:scrollTop] {
@@ -47,7 +47,7 @@ func layoutDetailJSON(text string, width, height, scrollTop int, isFocused bool,
 			tail = strings.Repeat(".", min(3, contentWidth))
 			visible = ansi.Truncate(line, contentWidth-len(tail), "")
 		}
-		viewport.rows = append(viewport.rows, detailTextRow{text: line, visible: visible, offset: offset})
+		viewport.Rows = append(viewport.Rows, common.TextRow{Text: line, Visible: visible, Offset: offset})
 		start := min(len(visible), max(0, selection[0]-offset))
 		end := min(len(visible), max(0, selection[1]-offset))
 		contentLines[i] = jsonStyle.Render(visible[:start]) + selectedStyle.Render(visible[start:end]) + jsonStyle.Render(visible[end:])

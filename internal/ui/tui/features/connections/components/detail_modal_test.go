@@ -32,8 +32,8 @@ func TestConnectionOverviewPrioritizesEndpointsAndWrapsChain(t *testing.T) {
 			t.Fatalf("overview row %d = %q, want %q", i+1, lines[i+1], want)
 		}
 	}
-	if viewport.maxScroll < 3 {
-		t.Fatalf("missing scrollable content, max scroll = %d", viewport.maxScroll)
+	if viewport.MaxScroll < 3 {
+		t.Fatalf("missing scrollable content, max scroll = %d", viewport.MaxScroll)
 	}
 	panel, _ = layoutDetailOverview(conn, ConnectionGeoDetail{}, width, 8, 3, true, "", ConnectionDetailSelection{})
 	lines = strings.Split(ansi.Strip(panel), "\n")

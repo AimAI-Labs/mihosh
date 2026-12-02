@@ -21,7 +21,7 @@ type actionHit struct {
 type pageLayout struct {
 	editorY                 int
 	systemdY                int
-	serviceMaxScroll        int
+	serviceStatus           serviceStatusViewport
 	content                 string
 	pinnedRows              int
 	actions                 []actionHit
@@ -262,13 +262,14 @@ func (s State) layout(width, height int) pageLayout {
 		parts = append(parts, preferences.RenderEmbedded(editorState, width))
 		if s.hasServiceCard() {
 			systemdY := lipgloss.Height(strings.Join(parts, "\n")) + 1
-			panelView, controls, maxScroll := s.systemdPanel(width, height-systemdY)
+			panelView, controls, viewport := s.systemdPanel(width, height-systemdY)
 			for i := range controls {
 				controls[i].y += systemdY
 			}
 			parts = append(parts, "", panelView)
 			result.systemdY = systemdY
-			result.serviceMaxScroll = maxScroll
+			viewport.top += systemdY
+			result.serviceStatus = viewport
 			result.controls = controls
 		}
 		result.content, result.editorY = strings.Join(parts, "\n"), top
@@ -478,15 +479,16 @@ func (s State) serviceQuickMenu(width int) ([]string, []releaseControl) {
 	return append(rows, line), controls
 }
 
-func (s State) systemdPanel(width, availHeight int) (string, []releaseControl, int) {
+func (s State) systemdPanel(width, availHeight int) (string, []releaseControl, serviceStatusViewport) {
 	innerW := max(1, width-4)
 	menuRows, controls := s.serviceQuickMenu(innerW)
 	divider := lipgloss.NewStyle().Foreground(theme.Resolve(common.Border())).Render(strings.Repeat("─", innerW))
 	menuRows = append(menuRows, divider)
 	logHeight := max(3, availHeight-2-len(menuRows))
+	output := strings.TrimRight(s.serviceStatusOutput(), "\r\n")
 	body := s.Status.ServiceUnit + "\n" + i18n.T("core.service.status_loading")
 	if s.serviceLog.Unit == s.Status.ServiceUnit {
-		body = strings.TrimRight(s.serviceStatusOutput(), "\r\n")
+		body = output
 		if body == "" && s.serviceLog.Err != nil {
 			body = s.serviceLog.Err.Error()
 		}
@@ -507,6 +509,11 @@ func (s State) systemdPanel(width, availHeight int) (string, []releaseControl, i
 		scrollbar = common.BuildVerticalScrollbar(logHeight, len(logLines), start, true)
 	}
 	visible := append([]string(nil), logLines[start:min(len(logLines), start+logHeight)]...)
+	viewport := serviceStatusViewport{top: len(menuRows) + 1}
+	viewport.MaxScroll = maxScroll
+	if output != "" && common.ClipboardAvailable() {
+		viewport.TextViewport = s.selectableServiceStatus(logLines, visible, logWidth, start, maxScroll)
+	}
 	for len(visible) < logHeight {
 		visible = append(visible, "")
 	}
@@ -517,7 +524,7 @@ func (s State) systemdPanel(width, availHeight int) (string, []releaseControl, i
 		}
 	}
 	rows := append(menuRows, visible...)
-	return panel(i18n.T("settings.sys_status.panel_title"), strings.Join(rows, "\n"), width), controls, maxScroll
+	return panel(i18n.T("settings.sys_status.panel_title"), strings.Join(rows, "\n"), width), controls, viewport
 }
 
 type coreTabItem struct {

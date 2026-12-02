@@ -18,6 +18,7 @@ import (
 
 type State struct {
 	serviceLog          messages.CoreServiceLogMsg
+	serviceSelection    serviceStatusSelection
 	doctor              doctorState
 	serviceScroll       int
 	serviceFocus        bool
@@ -350,6 +351,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		s.connectionChecked = true
 		return s, nil
 	case messages.CoreStatusMsg:
+		if s.Status.ServiceUnit != msg.Status.ServiceUnit {
+			s.serviceSelection = serviceStatusSelection{}
+		}
 		s.Status = msg.Status
 		if s.tab == 4 && s.pendingServiceFocus && s.hasServiceCard() {
 			s.serviceFocus = true
@@ -366,6 +370,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		return s, nil
 	case messages.CoreServiceLogMsg:
 		msg.Output = cleanServiceStatus(msg.Output)
+		if msg.Unit != s.serviceLog.Unit || msg.Output != s.serviceLog.Output {
+			s.serviceSelection = serviceStatusSelection{}
+		}
 		s.serviceLog = msg
 		return s, nil
 	case messages.CoreGeoDataMsg:
@@ -423,7 +430,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			}
 		}
 		return s, s.Refresh()
+	case messages.PageMouseDragMsg:
+		return s.dragServiceStatus(msg)
 	case messages.PageMouseClickMsg:
+		s.serviceSelection = serviceStatusSelection{}
 		if s.doctor.open {
 			return s.clickDoctor(msg)
 		}
@@ -489,6 +499,14 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				}
 			}
 			if s.hasServiceCard() && y >= page.systemdY {
+				viewport := page.serviceStatus
+				if !s.editor.IsEditing() {
+					if start, end, ok := viewport.CellAt(msg.X-2, y-viewport.top); ok && start < end {
+						s.serviceSelection = serviceStatusSelection{
+							text: viewport.Text, anchor: [2]int{start, end}, dragging: true,
+						}
+					}
+				}
 				s.editor = s.editor.CancelEdit()
 				s.serviceFocus = true
 				s.pendingServiceFocus = false
@@ -582,12 +600,12 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 					s.scroll = min(overflow, s.scroll+1)
 					return s, nil
 				}
-				current := max(0, min(s.serviceScroll, page.serviceMaxScroll))
+				current := max(0, min(s.serviceScroll, page.serviceStatus.MaxScroll))
 				if msg.Up && current == 0 && s.scroll > 0 {
 					s.scroll = max(0, s.scroll-1)
 					return s, nil
 				}
-				s.serviceScroll = max(0, min(current+delta, page.serviceMaxScroll))
+				s.serviceScroll = max(0, min(current+delta, page.serviceStatus.MaxScroll))
 				return s, nil
 			}
 			if overflow <= 0 {
@@ -769,6 +787,7 @@ func (s State) Leave() State {
 		s = s.closeForm()
 	}
 	s.args = nil
+	s.serviceSelection = serviceStatusSelection{}
 	s.serviceFocus, s.pendingServiceFocus, s.serviceActionIdx = false, false, 0
 	s.editor = s.editor.CancelEdit()
 	return s

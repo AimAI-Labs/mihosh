@@ -531,3 +531,47 @@ func TestCoreServiceQuickMenuMatchesServiceStateAndWraps(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceStatusDragCopiesScrolledPlainText(t *testing.T) {
+	const width, height = 70, 22
+	const unit = "mihosh-example.service"
+	s := State{tab: 4, scroll: 30, serviceScroll: 2, Status: service.CoreStatus{ServiceUnit: unit}}
+	s, _ = s.Update(messages.CoreServiceLogMsg{
+		Unit: unit, Output: "hidden first row\nhidden second row\n\x1b[32m汉👩‍💻 active\x1b[m\nnext event\nlast row\nextra row",
+	})
+	view := s.RenderPage(width, height)
+	startX, startY, endX, endY := -1, -1, -1, -1
+	for y, line := range strings.Split(ansi.Strip(view), "\n") {
+		if x := strings.Index(line, "汉👩‍💻 active"); x >= 0 {
+			startX, startY = ansi.StringWidth(line[:x])+1, y
+		}
+		if x := strings.Index(line, "next event"); x >= 0 {
+			endX, endY = ansi.StringWidth(line[:x])+len("next")-1, y
+		}
+	}
+	if startX < 0 || endX < 0 || endY != startY+1 || !strings.Contains(view, "\x1b[32m") {
+		t.Fatalf("missing visible colored log rows: %q", view)
+	}
+	click := messages.PageMouseClickMsg{X: startX, Y: startY, Width: width, Height: height}
+	next, cmd := s.Update(click)
+	if cmd != nil || !next.serviceSelection.dragging {
+		t.Fatal("pressing log text should start a selection")
+	}
+	next, cmd = next.Update(messages.PageMouseDragMsg{X: endX, Y: endY, Width: width, Height: height})
+	if cmd != nil {
+		t.Fatal("drag motion copied before release")
+	}
+	release := messages.PageMouseDragMsg{X: -1, Y: -1, Width: width, Height: height, Release: true}
+	next, cmd = next.Update(release)
+	selected := next.serviceSelection
+	if got := selected.text[selected.span[0]:selected.span[1]]; got != "汉👩‍💻 active\nnext" || cmd == nil || selected.dragging {
+		t.Fatalf("unexpected copied selection: %q", got)
+	}
+
+	next, _ = s.Update(click)
+	next, _ = next.Update(messages.CoreServiceLogMsg{Unit: unit, Output: "new status"})
+	next, cmd = next.Update(release)
+	if cmd != nil || next.serviceSelection.dragging || next.serviceSelection.text != "" {
+		t.Fatal("refreshing service output should discard an old selection")
+	}
+}

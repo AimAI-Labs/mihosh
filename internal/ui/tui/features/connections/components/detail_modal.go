@@ -2,6 +2,7 @@ package components
 
 import (
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -16,8 +17,8 @@ type detailPanelBounds struct {
 type ConnectionDetailLayout struct {
 	Content  string
 	panels   [2]detailPanelBounds
-	overview detailTextViewport
-	json     detailTextViewport
+	overview common.TextViewport
+	json     common.TextViewport
 }
 
 type ConnectionDetailSelection struct {
@@ -27,10 +28,10 @@ type ConnectionDetailSelection struct {
 }
 
 func (l ConnectionDetailLayout) MaxScroll(panel int) int {
-	return l.textViewport(panel).maxScroll
+	return l.textViewport(panel).MaxScroll
 }
 
-func (l ConnectionDetailLayout) textViewport(panel int) detailTextViewport {
+func (l ConnectionDetailLayout) textViewport(panel int) common.TextViewport {
 	if panel == 0 {
 		return l.overview
 	}
@@ -38,7 +39,7 @@ func (l ConnectionDetailLayout) textViewport(panel int) detailTextViewport {
 }
 
 func (l ConnectionDetailLayout) Text(panel int) string {
-	return l.textViewport(panel).text
+	return l.textViewport(panel).Text
 }
 
 // TextCellAt returns the panel and the byte range under a rendered body cell.
@@ -46,7 +47,7 @@ func (l ConnectionDetailLayout) TextCellAt(x, y int) (panel, start, end int, ok 
 	panel = l.PanelAt(x, y)
 	if panel >= 0 {
 		bounds := l.panels[panel]
-		start, end, ok = l.textViewport(panel).cellAt(x-bounds.x-2, y-bounds.y-1)
+		start, end, ok = l.textViewport(panel).CellAt(x-bounds.x-2, y-bounds.y-1)
 	}
 	return panel, start, end, ok
 }

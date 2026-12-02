@@ -62,6 +62,17 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	page := m.mainPageLayout()
 	capture := m.pageInputCapture()
+	if (m.currentPage == layout.PageConnections && m.connsState.DetailMode()) ||
+		(m.currentPage == layout.PageCore && m.coreState.IsMihomoPage()) {
+		release := msg.Action == tea.MouseActionRelease && (msg.Button == tea.MouseButtonLeft || msg.Button == tea.MouseButtonNone)
+		if release || msg.Action == tea.MouseActionMotion && msg.Button == tea.MouseButtonLeft {
+			pageX, pageY, pageWidth, pageHeight, ok := page.resolveMainPageMouseHit(msg.X, msg.Y)
+			if !ok || pageY >= pageHeight-1 {
+				pageX, pageY = -1, -1
+			}
+			return m.dispatchToPage(messages.PageMouseDragMsg{X: pageX, Y: pageY, Width: pageWidth, Height: pageHeight, Release: release})
+		}
+	}
 	if msg.Y == page.noticeRow() && !capture.Modal {
 		if isMouseLeftPress(msg) {
 			if m.notice.Message.Text == "" && m.currentPage == layout.PageNodes && !m.nodesState.Testing &&
@@ -74,15 +85,6 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	if capture.Active {
 		pageX, pageY, pageWidth, pageHeight, ok := page.resolveMainPageMouseHit(msg.X, msg.Y)
-		if m.currentPage == layout.PageConnections && m.connsState.DetailMode() {
-			release := msg.Action == tea.MouseActionRelease && (msg.Button == tea.MouseButtonLeft || msg.Button == tea.MouseButtonNone)
-			if release || msg.Action == tea.MouseActionMotion && msg.Button == tea.MouseButtonLeft {
-				if !ok || pageY >= pageHeight-1 {
-					pageX, pageY = -1, -1
-				}
-				return m.dispatchToPage(messages.PageMouseDragMsg{X: pageX, Y: pageY, Width: pageWidth, Height: pageHeight, Release: release})
-			}
-		}
 		if !ok {
 			if (capture.Modal || m.currentPage == layout.PageCore) && isMouseLeftPress(msg) {
 				return m.dispatchToPage(messages.PageMouseClickMsg{X: -1, Y: -1, Width: page.width, Height: page.height})

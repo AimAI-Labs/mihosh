@@ -23,7 +23,7 @@ func RenderDetailModalLeft(conn *model.Connection, ipInfo *model.IPInfo, width, 
 	return panel
 }
 
-func layoutDetailOverview(conn *model.Connection, geo ConnectionGeoDetail, width, height, scrollTop int, isFocused bool, duration string, selection ConnectionDetailSelection) (string, detailTextViewport) {
+func layoutDetailOverview(conn *model.Connection, geo ConnectionGeoDetail, width, height, scrollTop int, isFocused bool, duration string, selection ConnectionDetailSelection) (string, common.TextViewport) {
 	viewHeight := max(1, height-2)
 	contentWidth := max(5, width) - 4
 	if duration == "" {
@@ -40,30 +40,26 @@ func layoutDetailOverview(conn *model.Connection, geo ConnectionGeoDetail, width
 		lines[i] = ansi.Truncate(line, contentWidth, "")
 		plainLines[i] = ansi.Strip(lines[i])
 	}
-	viewport := detailTextViewport{
-		text: strings.Join(plainLines, "\n"), width: contentWidth,
-		maxScroll: max(0, len(lines)-viewHeight),
+	viewport := common.TextViewport{
+		Text: strings.Join(plainLines, "\n"), Width: contentWidth,
+		MaxScroll: max(0, len(lines)-viewHeight),
 	}
-	scrollTop = min(max(0, scrollTop), viewport.maxScroll)
+	scrollTop = min(max(0, scrollTop), viewport.MaxScroll)
 	visible := make([]string, viewHeight)
 	offset := 0
 	for _, line := range plainLines[:scrollTop] {
 		offset += len(line) + 1
 	}
 	var span [2]int
-	if selection.Panel == 0 && selection.Text == viewport.text {
+	if selection.Panel == 0 && selection.Text == viewport.Text {
 		span = selection.Span
 	}
 	selectedStyle := lipgloss.NewStyle().Foreground(common.TokyoForeground()).Reverse(true)
 	for row := scrollTop; row < min(len(lines), scrollTop+viewHeight); row++ {
 		plain, styled := plainLines[row], lines[row]
-		viewport.rows = append(viewport.rows, detailTextRow{text: plain, visible: plain, offset: offset})
-		start, end := max(0, span[0]-offset), min(len(plain), span[1]-offset)
-		if start < end {
-			startX, endX := ansi.StringWidth(plain[:start]), ansi.StringWidth(plain[:end])
-			styled = ansi.Cut(styled, 0, startX) + selectedStyle.Render(plain[start:end]) + ansi.Cut(styled, endX, contentWidth)
-		}
-		visible[row-scrollTop] = styled
+		textRow := common.TextRow{Text: plain, Visible: plain, Offset: offset}
+		viewport.Rows = append(viewport.Rows, textRow)
+		visible[row-scrollTop] = textRow.Highlight(styled, span, selectedStyle)
 		offset += len(plain) + 1
 	}
 	body := strings.Join(visible, "\n")
