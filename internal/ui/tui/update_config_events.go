@@ -111,7 +111,7 @@ func (m Model) applyConfigEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 			targetCmd = m.syncAppliedCore(msg.Restarted, msg.NeedsRestart, false)
 		}
 		if msg.Applied && !msg.Restarted && m.client != nil {
-			return m, tea.Batch(targetCmd, nodes.FetchGroups(m.client), nodes.FetchProxies(m.client)), true
+			return m, tea.Batch(targetCmd, nodes.FetchSnapshot(m.client, false)), true
 		}
 		return m, targetCmd, true
 

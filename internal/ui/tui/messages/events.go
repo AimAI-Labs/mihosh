@@ -305,6 +305,12 @@ type AutoRefreshResult struct {
 	Mode         string
 }
 
+type NodeSnapshotMsg struct {
+	Result              AutoRefreshResult
+	HasProxies, HasMode bool
+	Err                 error
+}
+
 // AutoRefreshMsg is sent after a periodic auto-refresh fetch completes.
 type AutoRefreshMsg struct {
 	Result  AutoRefreshResult

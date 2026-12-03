@@ -237,7 +237,7 @@ func TestSavedControllerSwitchingIsolationAndReadOnly(t *testing.T) {
 	require.Len(t, m.connsState.ClosedConnections(), 1)
 
 	// Capture an in-flight local request before switching so we can verify stale drops.
-	staleLocalGroups := nodes.FetchGroups(m.client)
+	staleLocalGroups := nodes.FetchSnapshot(m.client, false)
 	staleWSGen := m.wsClient.Generation()
 
 	// Open controllers switcher via Alt+C.

@@ -10,6 +10,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/nodes"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/rules"
@@ -17,6 +18,54 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/require"
 )
+
+func TestManualNodesRefreshUsesOneProxySnapshot(t *testing.T) {
+	var proxies, configs atomic.Int32
+	var failMode atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/proxies":
+			proxies.Add(1)
+			_, _ = w.Write([]byte(`{"proxies":{"GLOBAL":{"all":["Zulu","Alpha"]},"Alpha":{"all":["a"],"now":"a"},"Zulu":{"all":["z"],"now":"z"},"a":{"name":"a"},"z":{"name":"z"}}}`))
+		case "/configs":
+			configs.Add(1)
+			if failMode.Load() {
+				http.Error(w, "mode unavailable", http.StatusBadGateway)
+				return
+			}
+			_, _ = w.Write([]byte(`{"mode":"rule"}`))
+		}
+	}))
+	defer server.Close()
+	m, _ := targetTestModel(t)
+	m.client = api.NewClient(config.MihomoEndpoint{ExternalController: server.URL}, 1000)
+	m.currentPage = layout.PageNodes
+	m.nodesState = m.nodesState.ApplyGroups(map[string]model.Group{"Alpha": {All: []string{"a"}}}, []string{"Alpha"})
+	cmd := m.refreshMenu()
+	require.NotNil(t, cmd)
+	updated, _ := m.Update(cmd())
+	m = updated.(Model)
+	require.Equal(t, int32(1), proxies.Load())
+	require.Equal(t, int32(1), configs.Load())
+	require.Equal(t, []string{"Zulu", "Alpha", "GLOBAL"}, m.nodesState.GroupNames)
+	require.Equal(t, "Alpha", m.nodesState.GroupNames[m.nodesState.SelectedGroup])
+	require.Equal(t, "a", m.nodesState.CurrentProxies[m.nodesState.SelectedProxy])
+	require.Equal(t, "rule", m.nodesState.Mode)
+	require.Contains(t, m.nodesState.Proxies, "a")
+
+	failMode.Store(true)
+	updated, _ = m.Update(m.refreshCurrentPage()())
+	m = updated.(Model)
+	require.Equal(t, int32(2), proxies.Load())
+	require.Equal(t, int32(2), configs.Load())
+	require.Equal(t, "rule", m.nodesState.Mode)
+	require.Contains(t, m.notice.Message.Detail, "mode unavailable")
+
+	late := m.refreshMenu()
+	m.updateCoreTarget(config.MihomoTarget{Endpoint: config.MihomoEndpoint{ExternalController: "127.0.0.1:1"}}, coreTargetSwitch)
+	updated, _ = m.Update(late())
+	require.Empty(t, updated.(Model).nodesState.GroupNames)
+}
 
 func TestLateHTTPCompletionsCannotAffectCurrentTarget(t *testing.T) {
 	for _, payload := range []tea.Msg{
@@ -110,7 +159,7 @@ func TestControllerReadCommandsBindTargetBeforeExecution(t *testing.T) {
 		name string
 		make func(*api.Client) tea.Cmd
 	}{
-		{"groups", nodes.FetchGroups}, {"proxies", nodes.FetchProxies}, {"mode", nodes.FetchConfigMode},
+		{"nodes", func(c *api.Client) tea.Cmd { return nodes.FetchSnapshot(c, true) }},
 		{"connections", connections.FetchConnections}, {"rules", rules.FetchRules},
 		{"memory", fetchMemory},
 		{"auto-refresh", func(c *api.Client) tea.Cmd { return fetchAutoRefresh(c, nodes.State{}) }},
@@ -215,12 +264,14 @@ func TestBatchResultsKeepTargetOwnershipAcrossReconnects(t *testing.T) {
 
 func TestSelectProxyRefreshesNodesForCurrentTarget(t *testing.T) {
 	var selected atomic.Bool
+	var snapshots atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPut && r.URL.Path == "/proxies/group":
 			selected.Store(true)
 			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodGet && r.URL.Path == "/proxies" && selected.Load():
+			snapshots.Add(1)
 			_, _ = w.Write([]byte(`{"proxies":{"group":{"name":"group","type":"Selector","all":["node"],"now":"node"},"node":{"name":"node","type":"Direct"}}}`))
 		default:
 			http.NotFound(w, r)
@@ -232,16 +283,10 @@ func TestSelectProxyRefreshesNodesForCurrentTarget(t *testing.T) {
 	m.client = api.NewClient(config.MihomoEndpoint{ExternalController: server.URL}, 1000)
 	completion := nodes.SelectProxy(m.client, "group", "node")()
 	require.True(t, selected.Load())
-	_, refresh := m.Update(completion)
-	require.NotNil(t, refresh)
-	batch, ok := refresh().(tea.BatchMsg)
-	require.True(t, ok)
-	require.Len(t, batch, 2)
-
-	for _, cmd := range batch {
-		updated, _ := m.Update(cmd())
-		m = updated.(Model)
-	}
+	updated, refresh := m.Update(completion)
+	require.Nil(t, refresh)
+	require.Equal(t, int32(1), snapshots.Load())
+	m = updated.(Model)
 	require.Equal(t, "node", m.nodesState.Groups["group"].Now)
 	require.Contains(t, m.nodesState.Proxies, "node")
 

@@ -732,6 +732,11 @@ func (s State) ApplyProxies(Proxies map[string]model.Proxy) State {
 	return s
 }
 
+func (s State) ApplySnapshot(snapshot messages.AutoRefreshResult) State {
+	s.Proxies = snapshot.Proxies
+	return s.ApplyGroups(snapshot.Groups, snapshot.OrderedNames)
+}
+
 func (s State) SetTestLifetime(ctx context.Context) State {
 	s.testLifetime = ctx
 	return s
@@ -750,7 +755,7 @@ func (s State) CompleteTest(msg messages.TestDoneMsg) (State, tea.Cmd) {
 	if s.testBatch.Active() {
 		return s.LaunchBatchTests()
 	}
-	return s.ResetTesting(), FetchProxies(s.client)
+	return s.ResetTesting(), FetchSnapshot(s.client, false)
 }
 
 // ResetTesting invalidates queued work and any completion already in flight.

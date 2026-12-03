@@ -5,7 +5,6 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/preferences"
-	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/nodes"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/rules"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -188,9 +187,7 @@ func (m Model) applyCoreEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.publishNotice(msg.Action+" "+i18n.T("settings.action.success"), messages.NoticeSuccess)
 		if msg.NeedReloadAll {
 			cmds := []tea.Cmd{
-				nodes.FetchGroups(m.client),
-				nodes.FetchProxies(m.client),
-				nodes.FetchConfigMode(m.client),
+				m.fetchNodes(),
 				rules.FetchRules(m.client),
 				preferences.FetchMihomoOverrides(m.configSvc),
 			}

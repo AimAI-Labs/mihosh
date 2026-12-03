@@ -1,10 +1,9 @@
 package tui
 
 import (
-	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"reflect"
 
-	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/nodes"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	tea "github.com/charmbracelet/bubbletea"
@@ -12,22 +11,11 @@ import (
 
 func fetchAutoRefresh(client *service.Client, current nodes.State) tea.Cmd {
 	return messages.CoreRequest(client, func(client *service.Client) tea.Msg {
-		proxies, err := client.GetProxies()
-		if err != nil {
-			return messages.ErrMsg{Err: err}
+		snapshot := nodes.ReadSnapshot(client, true)
+		if snapshot.Err != nil {
+			return messages.ErrMsg{Err: snapshot.Err}
 		}
-		configs, err := client.GetConfigs()
-		if err != nil {
-			return messages.ErrMsg{Err: err}
-		}
-		groups, orderedNames := model.ProxySnapshot(proxies).Groups()
-		result := messages.AutoRefreshResult{
-			Groups:       groups,
-			OrderedNames: orderedNames,
-			Proxies:      proxies,
-			Mode:         configs.Mode,
-		}
-		return messages.AutoRefreshMsg{Result: result, Changed: detectAutoRefreshChange(current, result)}
+		return messages.AutoRefreshMsg{Result: snapshot.Result, Changed: detectAutoRefreshChange(current, snapshot.Result)}
 	})
 }
 

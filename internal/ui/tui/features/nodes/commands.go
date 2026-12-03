@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -10,24 +11,35 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-func FetchGroups(client *service.Client) tea.Cmd {
-	return messages.CoreRequest(client, func(client *service.Client) tea.Msg {
-		groups, orderedNames, err := client.GetGroups()
-		if err != nil {
-			return messages.ErrMsg{Err: err}
+func ReadSnapshot(client *service.Client, withMode bool) messages.NodeSnapshotMsg {
+	if client == nil {
+		return messages.NodeSnapshotMsg{Err: errors.New("client is nil")}
+	}
+	var snapshot messages.NodeSnapshotMsg
+	proxies, proxyErr := client.GetProxies()
+	if proxyErr == nil {
+		snapshot.HasProxies = true
+		snapshot.Result.Proxies = proxies
+		snapshot.Result.Groups, snapshot.Result.OrderedNames = model.ProxySnapshot(proxies).Groups()
+	}
+	var modeErr error
+	if withMode {
+		var config *model.ConfigsResponse
+		config, modeErr = client.GetConfigs()
+		if modeErr == nil {
+			snapshot.HasMode = true
+			snapshot.Result.Mode = config.Mode
 		}
-		return messages.GroupsMsg{Groups: groups, OrderedNames: orderedNames}
-	})
+	}
+	snapshot.Err = errors.Join(proxyErr, modeErr)
+	return snapshot
 }
 
-func FetchProxies(client *service.Client) tea.Cmd {
-	return messages.CoreRequest(client, func(client *service.Client) tea.Msg {
-		proxies, err := client.GetProxies()
-		if err != nil {
-			return messages.ErrMsg{Err: err}
-		}
-		return messages.ProxiesMsg(proxies)
-	})
+func FetchSnapshot(client *service.Client, withMode bool) tea.Cmd {
+	if client == nil {
+		return nil
+	}
+	return messages.CoreRequest(client, func(client *service.Client) tea.Msg { return ReadSnapshot(client, withMode) })
 }
 
 func SelectProxy(client *service.Client, group, proxy string) tea.Cmd {
@@ -38,7 +50,7 @@ func SelectProxy(client *service.Client, group, proxy string) tea.Cmd {
 		if err := client.SelectProxy(group, proxy); err != nil {
 			return messages.ErrMsg{Err: err}
 		}
-		return tea.Batch(FetchGroups(client), FetchProxies(client))()
+		return ReadSnapshot(client, false)
 	})
 }
 
@@ -61,16 +73,6 @@ func TestProxy(ctx context.Context, client *service.Client, task service.TestTas
 			result.Delay = -1
 		}
 		return
-	})
-}
-
-func FetchConfigMode(client *service.Client) tea.Cmd {
-	return messages.CoreRequest(client, func(client *service.Client) tea.Msg {
-		configs, err := client.GetConfigs()
-		if err != nil {
-			return messages.ErrMsg{Err: err}
-		}
-		return messages.ConfigModeMsg{Mode: configs.Mode}
 	})
 }
 

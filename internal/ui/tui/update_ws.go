@@ -118,6 +118,21 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 			m.notice.Record(messages.NoticeMsg{Text: i18n.Tf("statusbar.mode_changed", layout.StatusModeLabel(msg.Mode)), Level: messages.NoticeSuccess})
 		}
 
+	case messages.NodeSnapshotMsg:
+		prevProxy, _, _ := m.nodesState.GetActiveProxyAndDelay()
+		previousMode := m.nodesState.Mode
+		if msg.HasProxies {
+			m.nodesState = m.nodesState.ApplySnapshot(msg.Result)
+		}
+		if msg.HasMode {
+			m.nodesState = m.nodesState.ApplyConfigMode(msg.Result.Mode)
+		}
+		nextProxy, _, _ := m.nodesState.GetActiveProxyAndDelay()
+		if prevProxy != "" && nextProxy != prevProxy || !strings.EqualFold(previousMode, m.nodesState.Mode) {
+			m.connsState = m.connsState.MarkCurrentIPStale()
+		}
+		m.publishError(msg.Err)
+
 	case messages.ConnectionsMsg:
 		m.connsState = m.connsState.ApplyConnections(msg.Resp)
 		if msg.Resp != nil && m.chartData != nil {
@@ -234,8 +249,7 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		return m, sysStatus
 
 	case messages.AutoRefreshMsg:
-		m.nodesState = m.nodesState.ApplyGroups(msg.Result.Groups, msg.Result.OrderedNames)
-		m.nodesState = m.nodesState.ApplyProxies(msg.Result.Proxies)
+		m.nodesState = m.nodesState.ApplySnapshot(msg.Result)
 		m.nodesState = m.nodesState.ApplyConfigMode(msg.Result.Mode)
 		m.autoRefreshSynced = true
 		m.autoRefreshSyncedTTL = autoRefreshSyncedTicks
@@ -328,11 +342,7 @@ func (m *Model) autoRefreshInterval() int {
 
 // fetchNodes 批量拉取节点信息（用于端点切换后刷新）。
 func (m *Model) fetchNodes() tea.Cmd {
-	return tea.Batch(
-		nodes.FetchGroups(m.client),
-		nodes.FetchProxies(m.client),
-		nodes.FetchConfigMode(m.client),
-	)
+	return nodes.FetchSnapshot(m.client, true)
 }
 
 // refreshOnConnect 每次连接就绪进入界面时自动触发一次全量刷新，避免部分页面或状态栏信息未及时展示。

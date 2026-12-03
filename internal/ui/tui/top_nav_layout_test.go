@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
@@ -104,11 +105,25 @@ func TestMouseClickTopNavDoesNotActivateTopNavBorder(t *testing.T) {
 }
 
 func TestClickingCurrentNodesMenuRefreshesNodes(t *testing.T) {
+	var proxies, configs atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/proxies":
+			proxies.Add(1)
+			_, _ = w.Write([]byte(`{"proxies":{}}`))
+		case "/configs":
+			configs.Add(1)
+			_, _ = w.Write([]byte(`{"mode":"rule"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
 	m := Model{
 		currentPage:       layout.PageNodes,
 		width:             100,
 		height:            30,
-		client:            api.NewClient(config.MihomoEndpoint{ExternalController: "127.0.0.1:9090"}, 1000),
+		client:            api.NewClient(config.MihomoEndpoint{ExternalController: server.URL}, 1000),
 		connectionChecked: true,
 		connectionReady:   true,
 	}
@@ -116,9 +131,10 @@ func TestClickingCurrentNodesMenuRefreshesNodes(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("clicking the current Nodes menu should request updated data")
 	}
-	batch, ok := cmd().(tea.BatchMsg)
-	if !ok || len(batch) != 3 {
-		t.Fatalf("expected groups, proxies, and mode refresh, got %v", batch)
+	completion := cmd().(messages.CoreHTTPMsg)
+	snapshot, ok := completion.Payload.(messages.NodeSnapshotMsg)
+	if !ok || snapshot.Err != nil || !snapshot.HasProxies || !snapshot.HasMode || proxies.Load() != 1 || configs.Load() != 1 {
+		t.Fatalf("expected one proxy snapshot and one mode read, got %+v and counts %d/%d", completion.Payload, proxies.Load(), configs.Load())
 	}
 }
 
