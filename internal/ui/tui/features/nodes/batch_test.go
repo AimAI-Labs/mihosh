@@ -1,6 +1,8 @@
 package nodes
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +17,71 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/stretchr/testify/require"
 )
+
+func TestNodeDelayCancellationReachesControllerOnRetestSwitchAndExit(t *testing.T) {
+	started, canceled := make(chan string, 4), make(chan string, 4)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started <- r.URL.Path
+		if strings.Contains(r.URL.Path, "/done/") {
+			_, _ = fmt.Fprint(w, `{"delay":42}`)
+			return
+		}
+		<-r.Context().Done()
+		canceled <- r.URL.Path
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	client := api.NewClient(config.MihomoEndpoint{ExternalController: server.URL}, 15000)
+	state := NewState(client, "https://example.invalid", 15000).SetTestLifetime(ctx)
+	await := func(events <-chan string) string {
+		t.Helper()
+		select {
+		case event := <-events:
+			return event
+		case <-time.After(2 * time.Second):
+			t.Fatal("delay request did not reach the expected state")
+			return ""
+		}
+	}
+	results := make(chan messages.TestDoneMsg, 4)
+	launch := func(cmd tea.Cmd) {
+		go func() { results <- cmd().(messages.CoreHTTPMsg).Payload.(messages.TestDoneMsg) }()
+	}
+	state, both := state.startBatchTest([]string{"done", "retest"})
+	for _, cmd := range both().(tea.BatchMsg) {
+		launch(cmd)
+	}
+	await(started)
+	await(started)
+	state, _ = state.CompleteTest(<-results)
+	done, total := state.testBatch.Progress()
+	require.Equal(t, 1, done)
+	require.Equal(t, 2, total)
+
+	state, cmd := state.StartSingleTest("switch")
+	require.Equal(t, "/proxies/retest/delay", await(canceled))
+	late := <-results
+	require.True(t, errors.Is(late.Err, context.Canceled))
+	state, follow := state.CompleteTest(late)
+	require.Nil(t, follow)
+	require.Equal(t, "switch", state.TestingTarget)
+	launch(cmd)
+	require.Equal(t, "/proxies/switch/delay", await(started))
+	state, _ = state.Update(messages.CoreTargetChangedMsg{Reset: true, Invalidate: true})
+	require.Equal(t, "/proxies/switch/delay", await(canceled))
+	require.False(t, state.Testing)
+	require.ErrorIs(t, (<-results).Err, context.Canceled)
+
+	state, cmd = state.StartSingleTest("exit")
+	launch(cmd)
+	require.Equal(t, "/proxies/exit/delay", await(started))
+	cancel()
+	require.Equal(t, "/proxies/exit/delay", await(canceled))
+	require.ErrorIs(t, (<-results).Err, context.Canceled)
+}
 
 func TestNodeResultsReuseSortAndRefreshNoticeAfterLanguageChange(t *testing.T) {
 	i18n.Init()

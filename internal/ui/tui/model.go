@@ -123,7 +123,7 @@ func NewModel(app *bootstrap.App) Model {
 		wsInbox:              newWSInbox(),
 		wsCtx:                wsCtx,
 		wsCancel:             wsCancel,
-		nodesState:           nodes.NewState(client, testURL, timeout).SetServices(app.ConfigSvc, app.CoreSvc),
+		nodesState:           nodes.NewState(client, testURL, timeout).SetServices(app.ConfigSvc, app.CoreSvc).SetTestLifetime(wsCtx),
 		connsState:           connections.NewState(service.MixedPortToProxyURL(app.Target.Endpoint.MixedPort), model.DefaultSiteTests(), client, timeout, chartData),
 		logsState:            logs.NewState(app.IPResolver),
 		rulesState:           rules.NewState(client, app.ConfigSvc, app.CoreSvc).SetConfigPath(app.Target.ConfigPath),

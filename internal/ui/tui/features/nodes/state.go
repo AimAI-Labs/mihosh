@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"slices"
 	"sort"
 	"strings"
@@ -91,6 +92,9 @@ type State struct {
 	Testing        bool
 	TestingTarget  string
 	testBatch      service.TestBatch
+	testLifetime   context.Context
+	testContext    context.Context
+	testCancel     context.CancelFunc
 	batchMode      bool
 	// Ring Buffer for test results (success + failure)
 	TestResultsArr   []TestResultEntry
@@ -292,7 +296,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		return s, nil
 	case messages.CoreTargetChangedMsg:
 		if msg.Reset {
-			next := NewState(s.client, s.testURL, s.timeout).SetServices(s.configSvc, s.coreSvc)
+			s = s.ResetTesting()
+			next := NewState(s.client, s.testURL, s.timeout).SetServices(s.configSvc, s.coreSvc).SetTestLifetime(s.testLifetime)
 			next.Layout = s.Layout
 			next.readOnly = msg.ReadOnly
 			if msg.ReadOnly {
@@ -727,6 +732,11 @@ func (s State) ApplyProxies(Proxies map[string]model.Proxy) State {
 	return s
 }
 
+func (s State) SetTestLifetime(ctx context.Context) State {
+	s.testLifetime = ctx
+	return s
+}
+
 // CompleteTest applies one owned result and fills only the newly available slots.
 func (s State) CompleteTest(msg messages.TestDoneMsg) (State, tea.Cmd) {
 	if !s.testBatch.Complete(msg.BatchID, msg.TaskID) {
@@ -740,15 +750,15 @@ func (s State) CompleteTest(msg messages.TestDoneMsg) (State, tea.Cmd) {
 	if s.testBatch.Active() {
 		return s.LaunchBatchTests()
 	}
-	s.testBatch.Cancel()
-	s.Testing = false
-	s.TestingTarget = ""
-	s.batchMode = false
-	return s, FetchProxies(s.client)
+	return s.ResetTesting(), FetchProxies(s.client)
 }
 
 // ResetTesting invalidates queued work and any completion already in flight.
 func (s State) ResetTesting() State {
+	if s.testCancel != nil {
+		s.testCancel()
+		s.testContext, s.testCancel = nil, nil
+	}
 	s.Testing = false
 	s.TestingTarget = ""
 	s.testBatch.Cancel()
@@ -759,7 +769,14 @@ func (s State) ResetTesting() State {
 func (s State) LaunchBatchTests() (State, tea.Cmd) {
 	var cmds []tea.Cmd
 	for _, task := range s.testBatch.Take() {
-		cmds = append(cmds, TestProxy(s.client, task, s.testURL, s.timeout))
+		if s.testContext == nil {
+			parent := s.testLifetime
+			if parent == nil {
+				parent = context.Background()
+			}
+			s.testContext, s.testCancel = context.WithCancel(parent)
+		}
+		cmds = append(cmds, TestProxy(s.testContext, s.client, task, s.testURL, s.timeout))
 	}
 	s.Testing = s.testBatch.Active()
 	s.TestingTarget = s.testBatch.Current()

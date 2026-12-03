@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -41,7 +42,7 @@ func SelectProxy(client *service.Client, group, proxy string) tea.Cmd {
 	})
 }
 
-func TestProxy(client *service.Client, task service.TestTask, testURL string, timeout int) tea.Cmd {
+func TestProxy(ctx context.Context, client *service.Client, task service.TestTask, testURL string, timeout int) tea.Cmd {
 	return messages.CoreRequest(client, func(client *service.Client) (msg tea.Msg) {
 		result := messages.TestDoneMsg{Name: task.Name, Delay: -1, TestURL: testURL, BatchID: task.BatchID, TaskID: task.Index}
 		defer func() {
@@ -55,7 +56,7 @@ func TestProxy(client *service.Client, task service.TestTask, testURL string, ti
 			result.Err = fmt.Errorf("client is nil")
 			return
 		}
-		result.Delay, result.Err = client.TestProxyDelay(task.Name, testURL, timeout)
+		result.Delay, result.Err = client.TestProxyDelayContext(ctx, task.Name, testURL, timeout)
 		if result.Err != nil {
 			result.Delay = -1
 		}

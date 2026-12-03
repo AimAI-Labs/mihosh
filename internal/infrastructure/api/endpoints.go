@@ -55,9 +55,13 @@ func (c *Client) SelectProxy(group, proxy string) error {
 
 // TestProxyDelay 测试单个代理延迟
 func (c *Client) TestProxyDelay(name, testURL string, timeout int) (int, error) {
+	return c.TestProxyDelayContext(context.Background(), name, testURL, timeout)
+}
+
+func (c *Client) TestProxyDelayContext(ctx context.Context, name, testURL string, timeout int) (int, error) {
 	path := fmt.Sprintf("/proxies/%s/delay?url=%s&timeout=%d",
 		url.PathEscape(name), url.QueryEscape(testURL), timeout)
-	data, err := c.requestDelay(path, timeout)
+	data, err := c.requestDelay(ctx, path, timeout)
 	if err != nil {
 		return 0, err
 	}
@@ -74,11 +78,11 @@ func (c *Client) TestProxyDelay(name, testURL string, timeout int) (int, error) 
 func (c *Client) TestGroupDelay(group, testURL string, timeout int) error {
 	path := fmt.Sprintf("/group/%s/delay?url=%s&timeout=%d",
 		url.PathEscape(group), url.QueryEscape(testURL), timeout)
-	_, err := c.requestDelay(path, timeout)
+	_, err := c.requestDelay(context.Background(), path, timeout)
 	return err
 }
 
-func (c *Client) requestDelay(path string, timeout int) ([]byte, error) {
+func (c *Client) requestDelay(ctx context.Context, path string, timeout int) ([]byte, error) {
 	snapshot := c.Snapshot()
 	client := *snapshot.httpClient
 	budget := time.Duration(timeout)*time.Millisecond + 2*time.Second
@@ -86,7 +90,7 @@ func (c *Client) requestDelay(path string, timeout int) ([]byte, error) {
 		client.Timeout = budget
 	}
 	snapshot.httpClient = &client
-	return snapshot.DoRequest("GET", path, nil)
+	return snapshot.doRequest(ctx, "GET", path, nil)
 }
 
 // GetGroups 获取所有策略组，返回策略组map和按配置文件顺序排列的组名列表

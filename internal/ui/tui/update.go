@@ -99,6 +99,7 @@ func (m Model) Close() {
 		m.wsClient.Stop()
 	}
 	m.connsState.CancelTest()
+	m.nodesState.ResetTesting()
 	m.coreState.Close()
 	if m.coreSvc != nil {
 		m.coreSvc.Close()
