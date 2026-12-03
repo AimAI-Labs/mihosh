@@ -76,11 +76,26 @@ func (s *StatusSpan) appendTo(line *string, label string) {
 	s.End = s.Start + lipgloss.Width(label)
 }
 
+type StatusMetricSpan struct {
+	Key  string
+	Span StatusSpan
+}
+
 type StatusBarLayout struct {
 	Text              string
 	Mode, Node, Delay StatusSpan
 	Metrics, History  StatusSpan
 	Instance          StatusSpan
+	MetricItems       []StatusMetricSpan
+}
+
+func (b StatusBarLayout) MetricAt(x int) (StatusMetricSpan, bool) {
+	for _, item := range b.MetricItems {
+		if item.Span.Contains(x) {
+			return item, true
+		}
+	}
+	return StatusMetricSpan{}, false
 }
 
 // LayoutStatusBar keeps controls visible and drops whole metric segments under width pressure.
@@ -154,27 +169,48 @@ func LayoutStatusBar(width int, data StatusBarData) StatusBarLayout {
 		line += dim.Render(" · " + ansi.Truncate(data.LinkStatus, room-3, "…"))
 	}
 
-	right := ""
+	type metricItem struct {
+		key, text string
+	}
 	separator := dim.Render(" │ ")
-	for _, value := range values {
-		segment := separator + value
-		if lipgloss.Width(line+right+segment)+controlsWidth+1 <= width {
-			right += segment
+	sepWidth := lipgloss.Width(separator)
+	lineWidth := lipgloss.Width(line)
+	fitted := make([]metricItem, 0, len(values))
+	fittedWidth := 0
+	for i, value := range values {
+		segWidth := sepWidth + lipgloss.Width(value)
+		if lineWidth+fittedWidth+segWidth+controlsWidth+1 <= width {
+			key := ""
+			if i < len(data.Metrics) {
+				key = data.Metrics[i]
+			}
+			fitted = append(fitted, metricItem{key: key, text: value})
+			fittedWidth += segWidth
 		}
 	}
-	leading := 0
-	if right != "" {
-		leading = lipgloss.Width(separator)
-	} else if lipgloss.Width(line)+controlsWidth+2 <= width {
-		right = dim.Render("—")
-	}
-	gap := width - lipgloss.Width(line+right) - controlsWidth
-	if right != "" {
+	if len(fitted) > 0 {
+		gap := width - lineWidth - fittedWidth - controlsWidth
 		line += strings.Repeat(" ", gap-1)
-		bar.Metrics.appendTo(&line, right)
-		bar.Metrics.Start += leading
+		bar.MetricItems = make([]StatusMetricSpan, 0, len(fitted))
+		for _, item := range fitted {
+			line += separator
+			var span StatusSpan
+			span.appendTo(&line, item.text)
+			bar.MetricItems = append(bar.MetricItems, StatusMetricSpan{Key: item.key, Span: span})
+		}
+		bar.Metrics = StatusSpan{
+			Start: bar.MetricItems[0].Span.Start,
+			End:   bar.MetricItems[len(bar.MetricItems)-1].Span.End,
+		}
+		line += " "
+	} else if lineWidth+controlsWidth+2 <= width {
+		placeholder := dim.Render("—")
+		gap := width - lipgloss.Width(line+placeholder) - controlsWidth
+		line += strings.Repeat(" ", gap-1)
+		bar.Metrics.appendTo(&line, placeholder)
 		line += " "
 	} else {
+		gap := width - lineWidth - controlsWidth
 		line += strings.Repeat(" ", gap)
 	}
 	bar.History.appendTo(&line, accent.Render(history))

@@ -267,7 +267,8 @@ type CoreActionErrorMsg struct {
 // ========= WebSocket Streaming Messages =========
 
 type MemoryWSMsg struct {
-	Memory int64
+	Memory  int64
+	OSLimit int64
 }
 
 type TrafficWSMsg struct {

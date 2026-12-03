@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -29,6 +30,16 @@ import (
 func clickStatusMenu(m Model, x, y int) (Model, tea.Cmd) {
 	next, cmd := m.update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	return next.(Model), cmd
+}
+
+func setStatusMenuClock(m *Model, now *time.Time) {
+	m.statusMenu.now = func() time.Time { return *now }
+}
+
+func doubleClickStatusMenu(m Model, now *time.Time, x, y int) (Model, tea.Cmd) {
+	m, _ = clickStatusMenu(m, x, y)
+	*now = now.Add(150 * time.Millisecond)
+	return clickStatusMenu(m, x, y)
 }
 
 func TestStatusBarModeMenuAndNodeLocation(t *testing.T) {
@@ -95,17 +106,36 @@ func TestStatusBarMetricMenuPersistsSelectionAndOrder(t *testing.T) {
 	i18n.Init()
 	svc := service.NewConfigService()
 	m := Model{width: 100, height: 24, configSvc: svc, currentPage: layout.PageNodes}
+	now := time.Unix(1700000000, 0)
+	setStatusMenuClock(&m, &now)
 	bar := m.statusBar()
 	_, line, _ := strings.Cut(ansi.Strip(bar.Text), "\n")
-	for _, value := range []string{"↑-- ↓--", "Σ ↑-- ↓--", "MEM --"} {
-		start := strings.Index(line, value)
+	row := m.mainPageLayout().statusRow() + 1
+
+	wantMetrics := []struct {
+		text, key string
+	}{
+		{"↑-- ↓--", "speed"},
+		{"Σ ↑-- ↓--", "total"},
+		{"MEM --", "core_memory"},
+	}
+	for _, want := range wantMetrics {
+		start := strings.Index(line, want.text)
 		require.NotEqual(t, -1, start)
 		x := lipgloss.Width(line[:start])
-		opened, _ := clickStatusMenu(m, x, m.mainPageLayout().statusRow()+1)
-		require.Equal(t, statusMenuMetrics, opened.statusMenu.kind)
+		opened, _ := clickStatusMenu(m, x, row)
+		require.Equal(t, statusMenuMetricDetail, opened.statusMenu.kind)
+		require.Equal(t, want.key, opened.statusMenu.metric)
 		require.Equal(t, x, opened.statusMenu.anchor)
+
+		now = now.Add(time.Second)
+		picker, _ := doubleClickStatusMenu(m, &now, x, row)
+		require.Equal(t, statusMenuMetrics, picker.statusMenu.kind)
+		require.Equal(t, x, picker.statusMenu.anchor)
 	}
-	m, _ = clickStatusMenu(m, bar.Metrics.End-1, m.mainPageLayout().statusRow()+1)
+
+	now = now.Add(time.Second)
+	m, _ = doubleClickStatusMenu(m, &now, bar.Metrics.End-1, row)
 	require.Equal(t, statusMenuMetrics, m.statusMenu.kind)
 	left, top, right, _ := m.statusMenuLayout().popup.Bounds()
 
@@ -135,7 +165,11 @@ func TestStatusBarMetricMenuPersistsSelectionAndOrder(t *testing.T) {
 	require.Empty(t, layout.StatusMetrics(cfg.StatusBarMetrics))
 	m.config = cfg
 	bar = m.statusBar()
-	m, _ = clickStatusMenu(m, bar.Metrics.Start, m.mainPageLayout().statusRow()+1)
+	now = now.Add(time.Second)
+	m, _ = clickStatusMenu(m, bar.Metrics.Start, row)
+	require.Equal(t, statusMenuClosed, m.statusMenu.kind)
+	now = now.Add(150 * time.Millisecond)
+	m, _ = clickStatusMenu(m, bar.Metrics.Start, row)
 	require.Equal(t, statusMenuMetrics, m.statusMenu.kind)
 	require.Empty(t, m.statusMenu.draft)
 }
@@ -145,8 +179,10 @@ func TestStatusBarMetricMenuScrollKeepsValidTextAndBounds(t *testing.T) {
 	i18n.SetLanguageOverride("zh-CN")
 	t.Cleanup(func() { i18n.SetLanguageOverride("") })
 	m := Model{width: 42, height: 11, currentPage: layout.PageNodes}
+	now := time.Unix(1700000000, 0)
+	setStatusMenuClock(&m, &now)
 	bar := m.statusBar()
-	m, _ = clickStatusMenu(m, bar.Metrics.Start, m.mainPageLayout().statusRow()+1)
+	m, _ = doubleClickStatusMenu(m, &now, bar.Metrics.Start, m.mainPageLayout().statusRow()+1)
 	require.Equal(t, statusMenuMetrics, m.statusMenu.kind)
 	left, top, right, bottom := m.statusMenuLayout().popup.Bounds()
 	scrolled := false
@@ -265,4 +301,233 @@ func TestStatusBarHistoryRestoresNoticeSummariesAfterRestart(t *testing.T) {
 	require.Equal(t, "Fetch [URL] failed", reopened.notice.HistoryAt(2).Text)
 	reopened, _ = clickStatusMenu(reopened, reopened.statusBar().History.Start, reopened.mainPageLayout().statusRow()+1)
 	require.Contains(t, ansi.Strip(reopened.View()), "Fetch [URL] failed")
+}
+
+func TestStatusBarMetricDetailClickSwitchSlowCloseAndDoubleClickUpgrade(t *testing.T) {
+	i18n.Init()
+	m := Model{width: 110, height: 24, currentPage: layout.PageNodes}
+	now := time.Unix(1700000000, 0)
+	setStatusMenuClock(&m, &now)
+	bar := m.statusBar()
+	require.Len(t, bar.MetricItems, 3)
+	row := m.mainPageLayout().statusRow() + 1
+
+	// Single-click speed -> opens speed detail.
+	m, _ = clickStatusMenu(m, bar.MetricItems[0].Span.Start, row)
+	require.Equal(t, statusMenuMetricDetail, m.statusMenu.kind)
+	require.Equal(t, "speed", m.statusMenu.metric)
+
+	// Click core_memory while speed detail is open -> switches directly to core_memory detail.
+	m, _ = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	require.Equal(t, statusMenuMetricDetail, m.statusMenu.kind)
+	require.Equal(t, "core_memory", m.statusMenu.metric)
+
+	// Advance clock past double-click threshold and click core_memory again -> closes popup.
+	now = now.Add(500 * time.Millisecond)
+	m, _ = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	require.Equal(t, statusMenuClosed, m.statusMenu.kind)
+
+	// Click core_memory then click again within 150ms -> upgrades directly to statusMenuMetrics.
+	m, _ = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	require.Equal(t, statusMenuMetricDetail, m.statusMenu.kind)
+	now = now.Add(150 * time.Millisecond)
+	m, _ = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	require.Equal(t, statusMenuMetrics, m.statusMenu.kind)
+}
+
+func TestStatusBarMetricDetailViewsAllSixMetrics(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+
+	chart := model.NewChartData(20)
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.Local)
+	chart.AddSpeedDataAt(1024, 4096, t0)
+	chart.AddSpeedDataAt(2048, 8192, t0.Add(time.Second))
+	chart.AddSpeedDataAt(512, 2048, t0.Add(2*time.Second))
+	chart.AddMemorySample(10<<20, 64<<20)
+	chart.AddMemorySample(16<<20, 64<<20)
+	chart.AddConnCountData(2)
+	chart.AddConnCountData(3)
+
+	conns := &model.ConnectionsResponse{
+		UploadTotal:   30720,
+		DownloadTotal: 102400,
+		Connections: []model.Connection{
+			{
+				ID:            "c1",
+				Metadata:      model.Metadata{Network: "tcp", Host: "api.example.com", Process: "curl"},
+				Upload:        10240,
+				Download:      40960,
+				UploadSpeed:   1024,
+				DownloadSpeed: 4096,
+				Chains:        []string{"HK-01", "Proxy"},
+			},
+			{
+				ID:            "c2",
+				Metadata:      model.Metadata{Network: "udp", DestinationIP: "1.1.1.1"},
+				Upload:        5120,
+				Download:      20480,
+				UploadSpeed:   512,
+				DownloadSpeed: 2048,
+				Chains:        []string{"DIRECT"},
+			},
+			{
+				ID:       "c3",
+				Metadata: model.Metadata{Network: "tcp", Host: "idle.example.com"},
+				Upload:   1024,
+				Download: 2048,
+				Chains:   []string{"HK-01"},
+			},
+		},
+	}
+
+	m := Model{
+		width:           100,
+		height:          24,
+		currentPage:     layout.PageNodes,
+		chartData:       chart,
+		connectionReady: true,
+	}
+	m.connsState.Connections = conns
+	m.nodesState = m.nodesState.ApplyConfigMode("rule")
+
+	expectedSnippets := map[string][]string{
+		"speed":       {"api.example.com", "↑", "↓"},
+		"total":       {"api.example.com", "100.0 KB", "30.0 KB"},
+		"core_memory": {"16.0 MB", "64.0 MB", "Rule"},
+		"connections": {"HK-01", "TCP 2 · UDP 1"},
+		"app_memory":  {"B"},
+		"peak":        {"8.0 KB/s", "2.0 KB/s"},
+	}
+
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
+		for _, metric := range layout.StatusMetricKeys() {
+			m.openMetricDetail(metric, 20)
+			rendered := m.View()
+			stripped := ansi.Strip(rendered)
+			require.True(t, utf8.ValidString(rendered), "%s/%s invalid UTF-8", lang, metric)
+			require.NotContains(t, rendered, string(utf8.RuneError))
+			require.Contains(t, stripped, i18n.T("statusbar.metric."+metric))
+			if metric == "app_memory" {
+				require.Contains(t, stripped, i18n.T("statusbar.detail.go_net"))
+				require.Contains(t, stripped, i18n.T("statusbar.detail.go_heap_live"))
+			}
+			for _, snippet := range expectedSnippets[metric] {
+				require.Contains(t, stripped, snippet, "%s/%s missing %q", lang, metric, snippet)
+			}
+			lines := strings.Split(stripped, "\n")
+			require.Len(t, lines, m.height)
+			for _, line := range lines {
+				require.LessOrEqual(t, lipgloss.Width(line), m.width)
+			}
+		}
+	}
+
+	// Offline/disconnected state renders cleanly and still shows live Go runtime stats for app_memory.
+	m.connectionChecked = true
+	m.connectionReady = false
+	for _, metric := range layout.StatusMetricKeys() {
+		m.openMetricDetail(metric, 20)
+		popupText := ansi.Strip(m.statusMenuLayout().popup.View())
+		if metric == "app_memory" {
+			require.NotContains(t, popupText, i18n.T("statusbar.disconnected"))
+			require.Contains(t, popupText, i18n.T("statusbar.detail.go_net"))
+		} else {
+			require.Contains(t, popupText, i18n.T("statusbar.disconnected"))
+		}
+	}
+}
+
+func TestStatusBarMetricDetailKeyboardAndNarrowScroll(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("zh-CN")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+
+	chart := model.NewChartData(10)
+	chart.AddSpeedData(1024, 2048)
+	chart.AddMemorySample(12<<20, 64<<20)
+	m := Model{
+		width:           120,
+		height:          24,
+		currentPage:     layout.PageNodes,
+		chartData:       chart,
+		connectionReady: true,
+	}
+	m.connsState.Connections = &model.ConnectionsResponse{
+		UploadTotal:   2048,
+		DownloadTotal: 4096,
+		Connections: []model.Connection{
+			{ID: "1", Metadata: model.Metadata{Network: "tcp", Host: "a.test"}, UploadSpeed: 100, DownloadSpeed: 200},
+		},
+	}
+
+	bar := m.statusBar()
+	m, _ = clickStatusMenu(m, bar.MetricItems[0].Span.Start, m.mainPageLayout().statusRow()+1)
+	require.Equal(t, statusMenuMetricDetail, m.statusMenu.kind)
+	require.Equal(t, "speed", m.statusMenu.metric)
+
+	next, _ := m.update(tea.KeyMsg{Type: tea.KeyRight})
+	m = next.(Model)
+	require.Equal(t, "total", m.statusMenu.metric)
+
+	next, _ = m.update(tea.KeyMsg{Type: tea.KeyLeft})
+	m = next.(Model)
+	require.Equal(t, "speed", m.statusMenu.metric)
+
+	// Narrow viewport scrolling stays within terminal bounds and valid UTF-8.
+	m.width, m.height = 42, 11
+	view := m.statusMenuLayout()
+	require.Greater(t, view.count, view.visible)
+	for _, input := range []tea.Msg{
+		tea.KeyMsg{Type: tea.KeyDown},
+		tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress},
+		tea.KeyMsg{Type: tea.KeyUp},
+		tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress},
+	} {
+		next, _ = m.update(input)
+		m = next.(Model)
+		rendered := m.View()
+		require.True(t, utf8.ValidString(rendered))
+		require.NotContains(t, rendered, string(utf8.RuneError))
+		lines := strings.Split(ansi.Strip(rendered), "\n")
+		require.Len(t, lines, m.height)
+		for _, line := range lines {
+			require.LessOrEqual(t, lipgloss.Width(line), m.width)
+		}
+	}
+
+	// Alt+I switches to the metrics picker; Esc closes.
+	next, _ = m.update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}, Alt: true})
+	m = next.(Model)
+	require.Equal(t, statusMenuMetrics, m.statusMenu.kind)
+
+	next, _ = m.update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = next.(Model)
+	require.Equal(t, statusMenuClosed, m.statusMenu.kind)
+}
+
+func TestMemoryWSMsgPropagatesOSLimit(t *testing.T) {
+	i18n.Init()
+	ws := api.NewWSClient("127.0.0.1:9090", "")
+	m := Model{
+		width:           100,
+		height:          24,
+		currentPage:     layout.PageNodes,
+		wsClient:        ws,
+		chartData:       model.NewChartData(10),
+		connectionReady: true,
+	}
+	next, _ := m.handleWSMessages(messages.CoreWSBatchMsg{
+		Generation: ws.Generation(),
+		Memory:     &messages.MemoryWSMsg{Memory: 16 << 20, OSLimit: 128 << 20},
+	})
+	m = next.(Model)
+	require.Equal(t, []int64{16 << 20}, m.chartData.MemoryHistory)
+	require.Equal(t, int64(128<<20), m.chartData.MemoryOSLimit)
+
+	m.openMetricDetail("core_memory", 20)
+	stripped := ansi.Strip(m.View())
+	require.Contains(t, stripped, "16.0 MB")
+	require.Contains(t, stripped, "128.0 MB")
 }

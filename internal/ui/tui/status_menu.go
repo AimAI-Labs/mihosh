@@ -1,9 +1,9 @@
 package tui
 
 import (
-	"runtime/metrics"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/ui/styles"
@@ -26,6 +26,7 @@ const (
 	statusMenuClosed statusMenuKind = iota
 	statusMenuMode
 	statusMenuMetrics
+	statusMenuMetricDetail
 	statusMenuHistory
 )
 
@@ -33,9 +34,19 @@ var statusModes = [...]string{"rule", "global", "direct"}
 
 type statusMenuState struct {
 	kind                  statusMenuKind
+	metric                string
 	anchor, focus, offset int
 	draft                 []string
 	saving                bool
+	metricClicks          common.DoubleClickDetector[string]
+	now                   func() time.Time
+}
+
+func (s statusMenuState) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
 }
 
 type statusMetricsSavedMsg struct {
@@ -54,11 +65,7 @@ func (m Model) statusBar() layout.StatusBarLayout {
 	data := layout.StatusBarData{
 		Chart: m.chartData, Connections: m.connsState.Connections, Metrics: m.selectedStatusMetrics(),
 		Mode: m.nodesState.Mode, Instance: m.controllers.Label(), ReadOnly: m.usingSavedController(),
-	}
-	if m.connectionChecking || !m.connectionChecked && m.client != nil {
-		data.LinkStatus = i18n.T("statusbar.connecting")
-	} else if m.connectionChecked && !m.connectionReady {
-		data.LinkStatus = i18n.T("statusbar.disconnected")
+		LinkStatus: m.linkStatusText(),
 	}
 	if data.LinkStatus == "" {
 		data.Node, data.Delay, _ = m.nodesState.GetActiveProxyAndDelay()
@@ -67,18 +74,34 @@ func (m Model) statusBar() layout.StatusBarLayout {
 		}
 	}
 	if slices.Contains(data.Metrics, "app_memory") {
-		samples := [2]metrics.Sample{
-			{Name: "/memory/classes/total:bytes"},
-			{Name: "/memory/classes/heap/released:bytes"},
-		}
-		metrics.Read(samples[:])
-		data.AppMemory = max(0, int64(samples[0].Value.Uint64())-int64(samples[1].Value.Uint64()))
+		data.AppMemory = readAppMemoryStats().Net
 	}
 	return layout.LayoutStatusBar(m.width, data)
 }
 
+func (m *Model) closeStatusMenu(resetClicks bool) {
+	clicks := m.statusMenu.metricClicks
+	if resetClicks {
+		clicks = common.DoubleClickDetector[string]{}
+	}
+	m.statusMenu = statusMenuState{
+		metricClicks: clicks,
+		now:          m.statusMenu.now,
+	}
+}
+
+func (m *Model) openMetricDetail(metric string, anchor int) {
+	m.statusMenu = statusMenuState{
+		kind:         statusMenuMetricDetail,
+		metric:       metric,
+		anchor:       anchor,
+		metricClicks: m.statusMenu.metricClicks,
+		now:          m.statusMenu.now,
+	}
+}
+
 func (m *Model) openStatusMenu(kind statusMenuKind, anchor int) {
-	menu := statusMenuState{kind: kind, anchor: anchor}
+	menu := statusMenuState{kind: kind, anchor: anchor, now: m.statusMenu.now}
 	switch kind {
 	case statusMenuMode:
 		if !m.connectionReady || m.client == nil || m.usingSavedController() {
@@ -116,6 +139,8 @@ func (m Model) statusMenuLayout() statusMenuView {
 		if s.saving {
 			footer = i18n.T("statusbar.saving")
 		}
+	case statusMenuMetricDetail:
+		title, footer, width = i18n.T("statusbar.metric."+s.metric), i18n.T("statusbar.metric_detail_help"), 56
 	case statusMenuHistory:
 		footer, width = i18n.T("statusbar.history_help"), 72
 	}
@@ -150,6 +175,8 @@ func (m Model) statusMenuLayout() statusMenuView {
 			}
 			rows = append(rows, label)
 		}
+	case statusMenuMetricDetail:
+		rows = m.metricDetailRows(s.metric, inner)
 	}
 	count := len(rows)
 	if s.kind == statusMenuHistory {
@@ -160,9 +187,10 @@ func (m Model) statusMenuLayout() statusMenuView {
 	if title != "" {
 		rowTop++
 	}
+	scrollable := s.kind == statusMenuHistory || s.kind == statusMenuMetricDetail
 	visible := min(count, max(0, barTop-rowTop-2))
 	first := max(0, min(s.offset, count-visible))
-	if s.kind != statusMenuHistory {
+	if !scrollable {
 		first = max(0, min(first, s.focus))
 		first = max(first, s.focus-visible+1)
 	}
@@ -173,7 +201,9 @@ func (m Model) statusMenuLayout() statusMenuView {
 	border := palette.Primary
 	if title != "" {
 		lines = append(lines, focusStyle.Render(title))
-		border = palette.Border
+		if s.kind == statusMenuMetrics {
+			border = palette.Border
+		}
 	}
 	for i := first; i < first+visible; i++ {
 		if s.kind == statusMenuHistory {
@@ -185,7 +215,7 @@ func (m Model) statusMenuLayout() statusMenuView {
 				msg := messages.NoticeMsg{Text: entry.Text, Level: messages.NoticeLevel(entry.Level)}
 				lines = append(lines, stamp+notice.Render(msg, max(1, inner-len(stamp))))
 			}
-		} else if i == s.focus {
+		} else if !scrollable && i == s.focus {
 			lines = append(lines, focusStyle.Render(rows[i]))
 		} else {
 			lines = append(lines, rows[i])
@@ -200,9 +230,35 @@ func (m Model) handleStatusMenuKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if s.saving {
 		return m, nil
 	}
+	if s.kind == statusMenuMetricDetail {
+		switch msg.String() {
+		case "esc", "q", "alt+m", "alt+n":
+			m.closeStatusMenu(true)
+		case "alt+i":
+			m.openStatusMenu(statusMenuMetrics, m.statusBar().Metrics.Start)
+		case "alt+c":
+			return m.openControllers()
+		case "left", "h":
+			m.switchMetricDetail(-1)
+		case "right", "l":
+			m.switchMetricDetail(1)
+		case "up", "k":
+			m.moveStatusMenu(-1)
+		case "down", "j":
+			m.moveStatusMenu(1)
+		case "pgup":
+			m.moveStatusMenu(-m.statusMenuLayout().visible)
+		case "pgdown":
+			m.moveStatusMenu(m.statusMenuLayout().visible)
+		case "ctrl+c":
+			m.onAppQuit()
+			return m, tea.Quit
+		}
+		return m, nil
+	}
 	switch msg.String() {
 	case "esc", "q", "alt+m", "alt+i", "alt+n":
-		m.statusMenu = statusMenuState{}
+		m.closeStatusMenu(true)
 	case "alt+c":
 		return m.openControllers()
 	case "up", "k":
@@ -228,9 +284,27 @@ func (m Model) handleStatusMenuKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m *Model) switchMetricDetail(delta int) {
+	items := m.statusBar().MetricItems
+	if len(items) <= 1 {
+		return
+	}
+	idx := 0
+	for i, item := range items {
+		if item.Key == m.statusMenu.metric {
+			idx = i
+			break
+		}
+	}
+	next := items[(idx+delta+len(items))%len(items)]
+	m.statusMenu.metric = next.Key
+	m.statusMenu.anchor = next.Span.Start
+	m.statusMenu.offset = 0
+}
+
 func (m *Model) moveStatusMenu(delta int) {
 	view := m.statusMenuLayout()
-	if m.statusMenu.kind == statusMenuHistory {
+	if m.statusMenu.kind == statusMenuHistory || m.statusMenu.kind == statusMenuMetricDetail {
 		m.statusMenu.offset = max(0, min(view.first+delta, view.count-view.visible))
 	} else {
 		m.statusMenu.focus = max(0, min(m.statusMenu.focus+delta, view.count-1))
@@ -251,7 +325,21 @@ func (m Model) handleStatusMenuMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		m.moveStatusMenu(1)
 	case isMouseLeftPress(msg):
 		if msg.X < left || msg.X >= right || msg.Y < top || msg.Y >= bottom {
-			m.statusMenu = statusMenuState{}
+			if s.kind == statusMenuMetricDetail && msg.Y == m.mainPageLayout().statusRow()+1 {
+				bar := m.statusBar()
+				if item, ok := bar.MetricAt(msg.X); ok {
+					m.handleStatusMetricClick(item.Key, msg.X, item.Span.Start)
+					return m, nil
+				}
+				if bar.Metrics.Contains(msg.X) {
+					m.handleStatusMetricsAreaClick(msg.X)
+					return m, nil
+				}
+			}
+			m.closeStatusMenu(true)
+			return m, nil
+		}
+		if s.kind == statusMenuMetricDetail {
 			return m, nil
 		}
 		row := msg.Y - top - view.rowTop
@@ -280,7 +368,7 @@ func (m Model) changeStatusMenu(direction int) (tea.Model, tea.Cmd) {
 	case statusMenuMode:
 		if direction == 0 {
 			mode := statusModes[s.focus]
-			m.statusMenu = statusMenuState{}
+			m.closeStatusMenu(true)
 			if m.connectionReady && !strings.EqualFold(mode, m.nodesState.Mode) {
 				return m, nodes.UpdateConfigMode(m.client, mode)
 			}
@@ -309,7 +397,7 @@ func (m Model) saveStatusMenu() (tea.Model, tea.Cmd) {
 	}
 	selection := m.statusMenu.draft
 	if slices.Equal(selection, m.selectedStatusMetrics()) {
-		m.statusMenu = statusMenuState{}
+		m.closeStatusMenu(true)
 		return m, nil
 	}
 	m.statusMenu.saving = true
@@ -318,15 +406,46 @@ func (m Model) saveStatusMenu() (tea.Model, tea.Cmd) {
 	}
 }
 
+func (m *Model) handleStatusMetricClick(metric string, clickX, spanStart int) {
+	now := m.statusMenu.clock()
+	if m.statusMenu.metricClicks.IsDoubleClick(metric, 0, now) {
+		m.openStatusMenu(statusMenuMetrics, clickX)
+		return
+	}
+	if m.statusMenu.kind == statusMenuMetricDetail && m.statusMenu.metric == metric {
+		m.closeStatusMenu(true)
+		return
+	}
+	m.openMetricDetail(metric, spanStart)
+}
+
+func (m *Model) handleStatusMetricsAreaClick(clickX int) {
+	now := m.statusMenu.clock()
+	if m.statusMenu.metricClicks.IsDoubleClick("_metrics", 0, now) {
+		m.openStatusMenu(statusMenuMetrics, clickX)
+		return
+	}
+	if m.statusMenu.kind == statusMenuMetricDetail {
+		m.closeStatusMenu(false)
+	}
+}
+
 func (m Model) handleStatusBarClick(x int) (tea.Model, tea.Cmd) {
 	bar := m.statusBar()
+	if item, ok := bar.MetricAt(x); ok {
+		m.handleStatusMetricClick(item.Key, x, item.Span.Start)
+		return m, nil
+	}
+	if bar.Metrics.Contains(x) {
+		m.handleStatusMetricsAreaClick(x)
+		return m, nil
+	}
+	m.statusMenu.metricClicks = common.DoubleClickDetector[string]{}
 	switch {
 	case bar.Instance.Contains(x):
 		return m.openControllers()
 	case bar.Mode.Contains(x):
 		m.openStatusMenu(statusMenuMode, bar.Mode.Start)
-	case bar.Metrics.Contains(x):
-		m.openStatusMenu(statusMenuMetrics, x)
 	case bar.History.Contains(x):
 		m.openStatusMenu(statusMenuHistory, bar.History.Start)
 	case bar.Node.Contains(x) && m.connectionReady:
@@ -351,7 +470,7 @@ func (m Model) handleStatusBarClick(x int) (tea.Model, tea.Cmd) {
 func (m Model) applyStatusMetricsSaved(msg statusMetricsSavedMsg) (tea.Model, tea.Cmd) {
 	m.statusMenu.saving = false
 	if msg.err != nil {
-		m.statusMenu = statusMenuState{}
+		m.closeStatusMenu(true)
 		return m.handleWSMessages(messages.ErrMsg{Err: msg.err})
 	}
 	cfg := service.Config{}
@@ -361,6 +480,6 @@ func (m Model) applyStatusMetricsSaved(msg statusMetricsSavedMsg) (tea.Model, te
 	cfg.StatusBarMetrics = msg.selection
 	m.storedConfigRequest++
 	m.config = &cfg
-	m.statusMenu = statusMenuState{}
+	m.closeStatusMenu(true)
 	return m, nil
 }

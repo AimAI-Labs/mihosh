@@ -17,7 +17,7 @@ func fetchMemory(client *service.Client) tea.Cmd {
 			// 内存获取失败不报错，返回0
 			return messages.MemoryWSMsg{Memory: 0}
 		}
-		return messages.MemoryWSMsg{Memory: mem.Inuse}
+		return messages.MemoryWSMsg{Memory: mem.Inuse, OSLimit: mem.OSLimit}
 	})
 }
 
@@ -28,7 +28,7 @@ func startWSStreams(ctx context.Context, wsClient *service.WSClient, inbox *wsIn
 			return nil
 		}
 		wsClient.SetMemoryHandler(func(data service.MemoryData) {
-			inbox.publish(data.Generation, messages.MemoryWSMsg{Memory: data.Inuse})
+			inbox.publish(data.Generation, messages.MemoryWSMsg{Memory: data.Inuse, OSLimit: data.OSLimit})
 		})
 		wsClient.SetTrafficHandler(func(data service.TrafficData) {
 			inbox.publish(data.Generation, messages.TrafficWSMsg{Up: data.Up, Down: data.Down})

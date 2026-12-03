@@ -145,3 +145,80 @@ func TestStatusBarInstanceAndReadOnlySpans(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusBarMetricItemsAndHitTesting(t *testing.T) {
+	i18n.Init()
+	chart := model.NewChartData(10)
+	chart.AddSpeedData(1024, 2048)
+	chart.AddMemoryData(4096)
+	conns := &model.ConnectionsResponse{
+		UploadTotal:   10240,
+		DownloadTotal: 20480,
+		Connections:   make([]model.Connection, 3),
+	}
+
+	bar := LayoutStatusBar(140, StatusBarData{
+		Chart:       chart,
+		Connections: conns,
+		Mode:        "rule",
+		Metrics:     []string{"connections", "peak", "app_memory"},
+		AppMemory:   8192,
+	})
+	_, line, _ := strings.Cut(ansi.Strip(bar.Text), "\n")
+	require.Len(t, bar.MetricItems, 3)
+	require.Equal(t, bar.MetricItems[0].Span.Start, bar.Metrics.Start)
+	require.Equal(t, bar.MetricItems[2].Span.End, bar.Metrics.End)
+	for i, wantKey := range []string{"connections", "peak", "app_memory"} {
+		item := bar.MetricItems[i]
+		require.Equal(t, wantKey, item.Key)
+		text := ansi.Cut(line, item.Span.Start, item.Span.End)
+		require.NotEmpty(t, text)
+		hit, ok := bar.MetricAt(item.Span.Start)
+		require.True(t, ok)
+		require.Equal(t, wantKey, hit.Key)
+		hitEnd, ok := bar.MetricAt(item.Span.End - 1)
+		require.True(t, ok)
+		require.Equal(t, wantKey, hitEnd.Key)
+	}
+	// Separators between items should not match any individual metric item.
+	sepX := bar.MetricItems[0].Span.End + 1
+	_, ok := bar.MetricAt(sepX)
+	require.False(t, ok)
+	require.True(t, bar.Metrics.Contains(sepX))
+
+	// Narrow width drops whole trailing metrics without leaving stale spans.
+	narrow := LayoutStatusBar(40, StatusBarData{
+		Chart:       chart,
+		Connections: conns,
+		Mode:        "rule",
+		Node:        "HK-01",
+		Delay:       50,
+		Metrics:     []string{"speed", "total", "core_memory"},
+	})
+	_, narrowLine, _ := strings.Cut(ansi.Strip(narrow.Text), "\n")
+	require.LessOrEqual(t, len(narrow.MetricItems), 3)
+	for _, item := range narrow.MetricItems {
+		require.NotEmpty(t, strings.TrimSpace(ansi.Cut(narrowLine, item.Span.Start, item.Span.End)))
+		hit, ok := narrow.MetricAt(item.Span.Start)
+		require.True(t, ok)
+		require.Equal(t, item.Key, hit.Key)
+	}
+
+	// Offline state keeps metric spans aligned to placeholder text.
+	offline := LayoutStatusBar(120, StatusBarData{
+		Mode:       "direct",
+		LinkStatus: i18n.T("statusbar.disconnected"),
+		Metrics:    []string{"speed", "core_memory"},
+	})
+	_, offlineLine, _ := strings.Cut(ansi.Strip(offline.Text), "\n")
+	require.Len(t, offline.MetricItems, 2)
+	require.Equal(t, "↑-- ↓--", ansi.Cut(offlineLine, offline.MetricItems[0].Span.Start, offline.MetricItems[0].Span.End))
+	require.Equal(t, "MEM --", ansi.Cut(offlineLine, offline.MetricItems[1].Span.Start, offline.MetricItems[1].Span.End))
+
+	// Empty metrics selection renders "—" in bar.Metrics with empty MetricItems.
+	empty := LayoutStatusBar(100, StatusBarData{Mode: "rule", Metrics: []string{}})
+	require.Empty(t, empty.MetricItems)
+	require.Positive(t, empty.Metrics.End-empty.Metrics.Start)
+	_, ok = empty.MetricAt(empty.Metrics.Start)
+	require.False(t, ok)
+}

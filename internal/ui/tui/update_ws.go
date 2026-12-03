@@ -287,7 +287,7 @@ func (m *Model) applyStreamBatch(msg messages.CoreWSBatchMsg) {
 		}
 	}
 	if msg.Memory != nil && m.chartData != nil {
-		m.chartData.AddMemoryData(msg.Memory.Memory)
+		m.chartData.AddMemorySample(msg.Memory.Memory, msg.Memory.OSLimit)
 	}
 	if msg.Traffic != nil && m.chartData != nil {
 		m.chartData.AddSpeedData(msg.Traffic.Up, msg.Traffic.Down)

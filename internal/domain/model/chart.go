@@ -8,6 +8,7 @@ type ChartData struct {
 	SpeedDownHistory []int64     // 下载速度历史 (bytes/s)
 	SpeedTimestamps  []time.Time // 速度采样时间戳（与上传/下载序列对齐）
 	MemoryHistory    []int64     // 内存使用历史 (bytes)
+	MemoryOSLimit    int64       // 内存系统限制 (bytes)
 	ConnCountHistory []int       // 连接数历史
 	MaxPoints        int         // 最大数据点数量
 }
@@ -42,6 +43,12 @@ func (c *ChartData) AddSpeedDataAt(upload, download int64, at time.Time) {
 // AddMemoryData 添加内存数据点
 func (c *ChartData) AddMemoryData(memory int64) {
 	c.MemoryHistory = appendWithLimit(c.MemoryHistory, memory, c.MaxPoints)
+}
+
+// AddMemorySample 添加内存使用与系统限制采样。
+func (c *ChartData) AddMemorySample(memory, osLimit int64) {
+	c.AddMemoryData(memory)
+	c.MemoryOSLimit = osLimit
 }
 
 // AddConnCountData 添加连接数数据点
