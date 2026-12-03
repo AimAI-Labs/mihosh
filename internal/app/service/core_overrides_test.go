@@ -3,9 +3,11 @@
 package service
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,8 +15,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
@@ -473,6 +477,123 @@ func TestLocalExternalOverridesApplyReloadRestartAndRollback(t *testing.T) {
 		require.True(t, res.Restarted)
 		require.False(t, res.NeedsRestart)
 	})
+}
+
+func TestLocalExternalOverrideWaitsForActivationRollbackAcrossProcesses(t *testing.T) {
+	svc := newIsolatedService(t)
+	link, err := config.GetMihomoConfigPath()
+	require.NoError(t, err)
+	actual := filepath.Join(t.TempDir(), "external.yaml")
+	const old = "mode: direct\nlog-level: info\n"
+	require.NoError(t, os.WriteFile(actual, []byte(old), 0640))
+	require.NoError(t, os.Remove(link))
+	if err := os.Symlink(actual, link); err != nil {
+		t.Skipf("creating a symlink: %v", err)
+	}
+	p, err := svc.AddProfile("test", profile.SubSource{Kind: profile.SourceRemote, URL: "https://example.invalid/test"})
+	require.NoError(t, err)
+	const candidate = "mode: rule\nproxies: []\nrules: ['MATCH,REJECT']\n"
+	require.NoError(t, config.UpdateSubscription("", func(cfg *config.Config) ([]profile.RawFileUpdate, error) {
+		file, err := profile.PreparePendingUpdate(p, 1, []byte(candidate))
+		cfg.Subs[0].Update.AttemptAt = 1
+		cfg.Subs[0].Update.Fetch = profile.FetchPending
+		return []profile.RawFileUpdate{file}, err
+	}))
+
+	entered, release := make(chan struct{}), make(chan struct{})
+	var allowRollback sync.Once
+	unblock := func() { allowRollback.Do(func() { close(release) }) }
+	var reloads atomic.Int32
+	endpoint := attachProfileController(t, svc, func(w http.ResponseWriter, r *http.Request) {
+		if reloads.Add(1) == 1 {
+			close(entered)
+			<-release
+			http.Error(w, "candidate rejected", http.StatusBadRequest)
+			return
+		}
+		data, err := os.ReadFile(actual)
+		if err != nil || !strings.Contains(string(data), "mode: direct") || !strings.Contains(string(data), "log-level: debug") {
+			t.Error("override did not start from the restored configuration")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	defer unblock()
+	type activation struct {
+		result ActivateResult
+		err    error
+	}
+	activated := make(chan activation, 1)
+	go func() {
+		result, err := svc.Activate(p.UID)
+		activated <- activation{result, err}
+	}()
+	select {
+	case <-entered:
+	case res := <-activated:
+		t.Fatalf("activation ended before reloading: %v", res.err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("activation never reached reload")
+	}
+
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	root, err := config.GetConfigDir()
+	require.NoError(t, err)
+	child := exec.CommandContext(t.Context(), exe, "-test.run=^TestLocalExternalOverrideProcessHelper$")
+	child.Env = append(os.Environ(), "MIHOSH_TEST_EXTERNAL_CONFIG="+actual,
+		"MIHOSH_TEST_EXTERNAL_ROOT="+root, "MIHOSH_TEST_EXTERNAL_ENDPOINT="+endpoint)
+	stdout, err := child.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, child.Start())
+	t.Cleanup(func() { _ = child.Process.Kill() })
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	require.NoError(t, err)
+	require.Equal(t, "override starting\n", line)
+	// The lock covers the reload, including the time spent waiting for the controller.
+	time.Sleep(100 * time.Millisecond)
+	require.Equal(t, int32(1), reloads.Load())
+	data, err := os.ReadFile(actual)
+	require.NoError(t, err)
+	require.Contains(t, string(data), "MATCH,REJECT")
+	unblock()
+	res := <-activated
+	require.Error(t, res.err)
+	require.False(t, res.result.ConfigWritten)
+	require.NoError(t, child.Wait())
+	require.Equal(t, int32(2), reloads.Load())
+	info, err := os.Stat(actual)
+	require.NoError(t, err)
+	if runtime.GOOS != "windows" {
+		require.Equal(t, os.FileMode(0640), info.Mode().Perm())
+	}
+	resolved, err := os.Readlink(link)
+	require.NoError(t, err)
+	require.Equal(t, actual, resolved)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	require.Empty(t, cfg.ActiveSub)
+	require.Equal(t, profile.FetchPending, cfg.Subs[0].Update.Fetch)
+	require.Equal(t, profile.ApplyFailed, cfg.Subs[0].Update.Apply)
+}
+
+func TestLocalExternalOverrideProcessHelper(t *testing.T) {
+	path, root, endpoint := os.Getenv("MIHOSH_TEST_EXTERNAL_CONFIG"), os.Getenv("MIHOSH_TEST_EXTERNAL_ROOT"), os.Getenv("MIHOSH_TEST_EXTERNAL_ENDPOINT")
+	if path == "" || root == "" || endpoint == "" {
+		return
+	}
+	for _, candidate := range []string{path, root} {
+		rel, err := filepath.Rel(os.TempDir(), candidate)
+		require.NoError(t, err)
+		require.True(t, filepath.IsLocal(rel) && rel != ".")
+	}
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+	svc := NewConfigService()
+	svc.localExternalPath = func() (string, error) { return path, nil }
+	client := api.NewClient(config.MihomoEndpoint{ExternalController: endpoint}, 2000)
+	fmt.Println("override starting")
+	res := svc.ApplyMihomoOverrides(t.Context(), nil, client, map[string]string{"log-level": "debug"})
+	require.NoError(t, res.Err)
+	require.True(t, res.Applied)
 }
 
 func TestRemoteOnlyExternalOverridesPayloadPatchAndRollback(t *testing.T) {

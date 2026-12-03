@@ -516,6 +516,21 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 	if err != nil {
 		return ActivateResult{}, err
 	}
+	if !remote {
+		resolved, unlock, err := lockExternalConfig(ctx, path)
+		if err != nil {
+			return ActivateResult{}, err
+		}
+		defer unlock()
+		path = resolved
+		latest, err := loadCoreConfig()
+		if err != nil {
+			return ActivateResult{}, err
+		}
+		if latest.Core.Mode == "managed" || latest.Core.ExternalController != "" {
+			return ActivateResult{}, errors.New(i18n.T("sub.err.activation_target_changed"))
+		}
+	}
 	generated, err := profile.GenerateFromSnapshot(snapshot.raw, path, cleared, false)
 	if err != nil {
 		return ActivateResult{}, err
@@ -530,8 +545,8 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 	target := profileApplyTarget{path: path, digest: sha256.Sum256(generated.Data), generation: generation}
 	identityChanged := false
 	unchanged := remote
-	var undoCandidate func() error
-	if len(snapshot.candidate) > 0 && client == nil {
+	var written *externalConfigChange
+	if client == nil && (remote || len(snapshot.candidate) > 0) {
 		return result, errors.New(i18n.T("sub.err.activation_no_client"))
 	}
 	if remote {
@@ -539,51 +554,38 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 			result.NeedsRestart = identityRequestedForRemote(overrides, cfg.Core.ExternalController, cfg.Core.ExternalSecret)
 		}
 	} else {
-		existing, readErr := os.ReadFile(path)
-		identityChanged = readErr == nil && localControllerIdentityChanged(existing, generated.Data, client)
-		unchanged = readErr == nil && bytes.Equal(existing, generated.Data)
+		existing, existed, err := readOptionalFile(path)
+		if err != nil {
+			return result, err
+		}
+		identityChanged = existed && localControllerIdentityChanged(existing, generated.Data, client)
+		unchanged = existed && bytes.Equal(existing, generated.Data)
 		if !unchanged {
 			s.applied = nil
-			backup, err := profile.BackupConfig(path)
+			change := &externalConfigChange{path, existing, existed, generated.Data}
+			backup, err := change.write()
 			if err != nil {
-				return result, fmt.Errorf("备份配置失败: %w", err)
-			}
-			result.BackupName = backup
-			if err := profile.WriteFinal(path, generated.Data); err != nil {
 				return result, fmt.Errorf("写入最终配置失败: %w", err)
 			}
-			if len(snapshot.candidate) > 0 && readErr == nil {
-				undoCandidate = func() error {
-					current, err := os.ReadFile(path)
-					if err != nil {
-						return err
-					}
-					if !bytes.Equal(current, generated.Data) {
-						return errors.New(i18n.T("sub.update.superseded"))
-					}
-					return profile.WriteFinal(path, existing)
-				}
-			}
+			result.BackupName = backup
+			written = change
 		}
 		result.ConfigWritten = true
 	}
-	if client == nil {
-		return result, errors.New(i18n.T("sub.err.activation_no_client"))
-	}
 	if unchanged && s.applied != nil && s.applied.target == target {
+		result.CoreApplied = true
 		result.Restarted = s.applied.result.Restarted && !s.applied.result.ActiveSaved
 		result.NeedsRestart = s.applied.result.NeedsRestart
 	} else {
 		s.applied = nil
 		var reloadErr error
-		switch {
-		case remote:
+		if remote {
 			reloadErr = client.ReloadConfigPayload(generated.Data)
-		case identityChanged && config.RestartMihomoService() == nil:
-			result.Restarted = true
-		default:
-			reloadErr = client.ReloadConfig(path)
-			result.NeedsRestart = identityChanged && reloadErr == nil
+			result.CoreApplied = reloadErr == nil
+		} else {
+			var reload externalReloadResult
+			reload, reloadErr = reloadExternalConfig(client, path, identityChanged, len(snapshot.candidate) == 0, config.RestartMihomoService)
+			result.CoreApplied, result.Restarted, result.NeedsRestart = reload.applied, reload.restarted, reload.needsRestart
 		}
 		if reloadErr != nil {
 			var apiErr *api.APIError
@@ -592,8 +594,8 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 				redacted.Body = profileValidationOutput(apiErr.Body, generated.Data)
 				reloadErr = &redacted
 			}
-			if undoCandidate != nil {
-				restoreErr := undoCandidate()
+			if written != nil {
+				restoreErr := written.restore()
 				result.ConfigWritten = restoreErr != nil
 				reloadErr = errors.Join(reloadErr, restoreErr)
 			}
@@ -604,16 +606,17 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 			return result, fmt.Errorf("%s: %w", i18n.T(key), reloadErr)
 		}
 	}
-	result.CoreApplied = true
-	if s.client.Generation() != generation {
+	if s.client != nil && s.client.Generation() != generation {
 		return result, errors.New(i18n.T("sub.err.activation_target_changed"))
 	}
-	s.applied = &confirmedProfileApply{target: target, result: result}
-	if err := commitProfileActivation(p, snapshot, true, ""); err != nil {
+	if result.CoreApplied {
+		s.applied = &confirmedProfileApply{target: target, result: result}
+	}
+	if err := commitProfileActivation(p, snapshot, result.CoreApplied, ""); err != nil {
 		return result, fmt.Errorf("%s: %w", i18n.T("sub.err.activation_metadata"), err)
 	}
 	result.ActiveSaved = true
-	if remote {
+	if remote || !result.CoreApplied {
 		s.applied = nil
 	} else {
 		s.applied.result.ActiveSaved = true

@@ -111,11 +111,13 @@ func TestOverrideResultsKeepLiveTargetUntilManualRefresh(t *testing.T) {
 	}{
 		{"partial", messages.MihomoOverridesSavedMsg{WriteOK: true, Applied: true, EndpointChanged: true, NeedsRestart: true},
 			true, "settings.toast.mihomo_override_needs_restart_partial"},
+		{"saved-offline", messages.MihomoOverridesSavedMsg{WriteOK: true, EndpointChanged: true, NeedsRestart: true},
+			true, "settings.toast.mihomo_override_needs_restart"},
 		{"remote", messages.MihomoOverridesSavedMsg{WriteOK: true, Applied: true, EndpointChanged: true, Remote: true, RemoteNotPersisted: true},
 			false, "settings.toast.mihomo_override_remote_applied"},
 		{"rollback", messages.MihomoOverridesSavedMsg{EndpointChanged: true, Restored: true, Err: errors.New("reload rejected")},
 			false, ""},
-		{"merge-partial", messages.SubMergeAppliedMsg{NeedsRestart: true},
+		{"merge-partial", messages.SubMergeAppliedMsg{NeedsRestart: true, CoreApplied: true},
 			true, "settings.toast.mihomo_override_needs_restart_partial"},
 	} {
 		t.Run(entry.name, func(t *testing.T) {

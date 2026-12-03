@@ -163,6 +163,8 @@ func newSubscriptionCommand() *cobra.Command {
 			stage := "waiting"
 			if applyErr != nil {
 				stage = "failed"
+			} else if result.NeedsRestart {
+				stage = "needs_restart"
 			} else if result.CoreApplied {
 				stage = "applied"
 			}

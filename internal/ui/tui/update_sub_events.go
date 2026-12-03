@@ -101,7 +101,7 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 			}
 			return m, sub.FetchSubs(m.profileSvc), true
 		}
-		cmd := m.finishSubConfigApply(msg.MergeErr, msg.Restarted, msg.NeedsRestart, msg.Remote,
+		cmd := m.finishSubConfigApply(msg.MergeErr, msg.CoreApplied, msg.Restarted, msg.NeedsRestart, msg.Remote,
 			"sub.activated_toast", "sub.activated_merge_warn_toast")
 		return m, cmd, true
 
@@ -182,7 +182,7 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 			m.publishError(msg.Err)
 			return m, preferences.FetchMihomoOverrides(m.configSvc), true
 		}
-		cmd := m.finishSubConfigApply(msg.MergeErr, msg.Restarted, msg.NeedsRestart, msg.Remote,
+		cmd := m.finishSubConfigApply(msg.MergeErr, msg.CoreApplied, msg.Restarted, msg.NeedsRestart, msg.Remote,
 			"sub.merge_applied_toast", "sub.merge_applied_warn_toast")
 		return m, tea.Batch(cmd, preferences.FetchMihomoOverrides(m.configSvc)), true
 
@@ -221,8 +221,13 @@ func subscriptionBatchNotice(msg messages.SubBatchFetchDoneMsg) messages.NoticeM
 	return messages.NoticeMsg{Text: text, Detail: strings.Join(details, "\n"), Level: level}
 }
 
-func (m *Model) finishSubConfigApply(mergeErr error, restarted, needsRestart, remote bool, successKey, warningKey string) tea.Cmd {
+func (m *Model) finishSubConfigApply(mergeErr error, applied, restarted, needsRestart, remote bool, successKey, warningKey string) tea.Cmd {
 	m.clearErrorNotice()
+	if needsRestart && !applied && !remote {
+		result := messages.MihomoOverridesSavedMsg{NeedsRestart: true}
+		m.publishNotice(i18n.T(mihomoOverrideNotice(result)), messages.NoticeWarning)
+		return sub.FetchSubs(m.profileSvc)
+	}
 	if mergeErr != nil {
 		m.publishNotice(i18n.T(warningKey), messages.NoticeWarning)
 	} else if restarted || needsRestart || remote {

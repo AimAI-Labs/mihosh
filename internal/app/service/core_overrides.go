@@ -101,7 +101,7 @@ func (s *ConfigService) applyMergeMutation(ctx context.Context, coreSvc *CoreSer
 	if cfg.Core.ExternalController != "" {
 		return s.applyRemoteExternalOverrides(cfg, client, change)
 	}
-	return s.applyLocalExternalOverrides(cfg, client, change)
+	return s.applyLocalExternalOverrides(ctx, cfg, client, change)
 }
 
 // ApplyOverrides updates merge.yaml and applies regenerated configuration for a managed core,
@@ -280,7 +280,7 @@ func (s *CoreService) applyMergeMutation(ctx context.Context, mutation mergeMuta
 	}, nil
 }
 
-func (s *ConfigService) applyLocalExternalOverrides(cfg *config.Config, client *api.Client, mutation mergeMutation) MihomoOverridesSaveResult {
+func (s *ConfigService) applyLocalExternalOverrides(ctx context.Context, cfg *config.Config, client *api.Client, mutation mergeMutation) MihomoOverridesSaveResult {
 	selected := activeProfile(cfg)
 	pathFn := s.localExternalPath
 	if pathFn == nil {
@@ -292,6 +292,22 @@ func (s *ConfigService) applyLocalExternalOverrides(cfg *config.Config, client *
 	}
 	if pathErr != nil && (mutation.snapshotID == nil || selected.UID != "") {
 		return MihomoOverridesSaveResult{Err: pathErr}
+	}
+	if pathErr == nil {
+		resolved, unlock, err := lockExternalConfig(ctx, path)
+		if err != nil {
+			return MihomoOverridesSaveResult{Err: err}
+		}
+		defer unlock()
+		path = resolved
+		latest, err := loadCoreConfig()
+		if err != nil {
+			return MihomoOverridesSaveResult{Err: err}
+		}
+		if latest.Core.Mode == "managed" || latest.Core.ExternalController != "" {
+			return MihomoOverridesSaveResult{Err: errors.New("core target changed while waiting to save overrides")}
+		}
+		selected = activeProfile(latest)
 	}
 
 	mergePath, err := profile.MergePath()
@@ -328,91 +344,34 @@ func (s *ConfigService) applyLocalExternalOverrides(cfg *config.Config, client *
 	identityChanged := localControllerIdentityChanged(oldConfig, data, client)
 	portChanged := configExisted && mixedPortChanged(oldConfig, data)
 
-	var backup string
-	if configExisted {
-		backup, err = profile.BackupConfig(path)
-		if err != nil {
-			return MihomoOverridesSaveResult{Err: fmt.Errorf("backup external config failed: %w", err)}
-		}
-	}
-	restoreAll := func(cause error) MihomoOverridesSaveResult {
-		restoreCfgErr := restoreConfigFile(path, configExisted, oldConfig)
-		restoreMergeErr := next.restore(mergePath, mergeExisted, oldMerge)
-		joined := errors.Join(cause, restoreCfgErr, restoreMergeErr)
-		return MihomoOverridesSaveResult{
-			Restored: restoreCfgErr == nil && restoreMergeErr == nil,
-			Err:      joined,
-		}
-	}
-
+	change := externalConfigChange{path, oldConfig, configExisted, data}
 	if err = next.write(); err != nil {
 		return MihomoOverridesSaveResult{Err: err}
 	}
-	if err = profile.WriteFinal(path, data); err != nil {
+	backup, err := change.write()
+	if err != nil {
 		restoreMergeErr := next.restore(mergePath, mergeExisted, oldMerge)
 		return MihomoOverridesSaveResult{
 			Restored: restoreMergeErr == nil,
 			Err:      errors.Join(fmt.Errorf("write external config failed: %w", err), restoreMergeErr),
 		}
 	}
-
-	if client == nil {
+	reload, err := reloadExternalConfig(client, path, identityChanged, true, s.restartMihomo)
+	if err != nil {
+		restoreCfgErr := change.restore()
+		restoreMergeErr := next.restore(mergePath, mergeExisted, oldMerge)
 		return MihomoOverridesSaveResult{
-			Overrides:       savedOverrides,
-			WriteOK:         true,
-			Applied:         false,
-			NeedsRestart:    identityChanged,
-			EndpointChanged: identityChanged || portChanged,
-			BackupName:      backup,
+			Restored: restoreCfgErr == nil && restoreMergeErr == nil,
+			Err:      errors.Join(fmt.Errorf("external reload failed: %w", err), restoreCfgErr, restoreMergeErr),
 		}
-	}
-
-	if identityChanged {
-		if s.restartMihomo != nil && s.restartMihomo() == nil {
-			return MihomoOverridesSaveResult{
-				Overrides:       savedOverrides,
-				WriteOK:         true,
-				Applied:         true,
-				Restarted:       true,
-				EndpointChanged: true,
-				BackupName:      backup,
-			}
-		}
-		// Automatic service restart unavailable: hot-reload other fields if the old controller is reachable.
-		reloadErr := client.ReloadConfig(path)
-		if reloadErr != nil {
-			var apiErr *api.APIError
-			if errors.As(reloadErr, &apiErr) {
-				return restoreAll(fmt.Errorf("external reload rejected configuration: %w", reloadErr))
-			}
-			// Core unreachable/stopped: keep written files so manual start/restart applies them.
-			return MihomoOverridesSaveResult{
-				Overrides:       savedOverrides,
-				WriteOK:         true,
-				Applied:         false,
-				NeedsRestart:    true,
-				EndpointChanged: true,
-				BackupName:      backup,
-			}
-		}
-		return MihomoOverridesSaveResult{
-			Overrides:       savedOverrides,
-			WriteOK:         true,
-			Applied:         true,
-			NeedsRestart:    true,
-			EndpointChanged: true,
-			BackupName:      backup,
-		}
-	}
-
-	if reloadErr := client.ReloadConfig(path); reloadErr != nil {
-		return restoreAll(fmt.Errorf("external reload failed: %w", reloadErr))
 	}
 	return MihomoOverridesSaveResult{
 		Overrides:       savedOverrides,
 		WriteOK:         true,
-		Applied:         true,
-		EndpointChanged: portChanged,
+		Applied:         reload.applied,
+		Restarted:       reload.restarted,
+		NeedsRestart:    reload.needsRestart,
+		EndpointChanged: portChanged || identityChanged,
 		BackupName:      backup,
 	}
 }

@@ -444,6 +444,7 @@ type MergeEditFinishedMsg struct {
 // Err != nil 表示生成/备份/写入/重载中某步失败；
 // MergeErr != nil 表示 merge.yaml 语法错误（已降级忽略覆写，非致命）。
 type SubMergeAppliedMsg struct {
+	CoreApplied  bool
 	UID          string
 	BackupName   string
 	Err          error

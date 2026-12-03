@@ -335,8 +335,8 @@ func TestProfileServiceRetriesReloadUntilConfirmed(t *testing.T) {
 	require.NoError(t, profile.WriteRaw(p.UID, []byte("mode: rule\nproxies: []\n")))
 
 	first, err := s.Activate(p.UID)
-	require.ErrorContains(t, err, i18n.T("sub.err.activation_reload_written"))
-	require.True(t, first.ConfigWritten)
+	require.ErrorContains(t, err, i18n.T("sub.err.activation_reload"))
+	require.False(t, first.ConfigWritten)
 	require.False(t, first.CoreApplied)
 	require.False(t, first.ActiveSaved)
 	cfg, err := config.Load()
@@ -347,7 +347,7 @@ func TestProfileServiceRetriesReloadUntilConfirmed(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, second.CoreApplied)
 	require.True(t, second.ActiveSaved)
-	require.Empty(t, second.BackupName, "retry must not rewrite identical config bytes")
+	require.NotEmpty(t, second.BackupName, "retry writes over the restored configuration")
 	require.Equal(t, int32(2), reloads.Load())
 
 	third, err := s.Activate(p.UID)
@@ -410,9 +410,7 @@ func attachProfileController(t *testing.T, s *ProfileService, handler http.Handl
 	return server.URL
 }
 
-// TestProfileService_ActivateRewritesWhenConfigChanged 验证：当生成的配置与
-// mihomo 当前配置不同时，Activate 走完整流程（此处因 client==nil 在重载阶段报错，
-// 但能证明未跳过——跳过分支不会报 client 错误）。
+// TestProfileService_ActivateRewritesWhenConfigChanged 验证离线保存与待重启状态。
 func TestProfileService_ActivateRewritesWhenConfigChanged(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -441,10 +439,16 @@ func TestProfileService_ActivateRewritesWhenConfigChanged(t *testing.T) {
 	mihomoPath := filepath.Join(mihomoDir, "config.yaml")
 	require.NoError(t, os.WriteFile(mihomoPath, []byte("mode: direct\n"), 0644))
 
-	// 配置不同 → 不跳过 → 走到重载阶段 → client==nil 报错。
-	_, err = s.Activate(p.UID)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), i18n.T("sub.err.activation_no_client"))
+	res, err := s.Activate(p.UID)
+	require.NoError(t, err)
+	require.True(t, res.ConfigWritten)
+	require.True(t, res.NeedsRestart)
+	require.True(t, res.ActiveSaved)
+	require.False(t, res.CoreApplied)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	require.Equal(t, p.UID, cfg.ActiveSub)
+	require.Equal(t, profile.ApplyWaiting, cfg.Subs[0].Update.Apply)
 }
 
 // TestProfileService_ActivatePreservesManagedFields 验证：当订阅 S 与 merge M 都未提供
@@ -490,10 +494,9 @@ func TestProfileService_ActivatePreservesManagedFields(t *testing.T) {
 		"log-level: debug\n"+
 		"mode: global\n"), 0644))
 
-	// client==nil：会在写入后进入重载阶段报错，但足以验证最终 O 已被正确写回。
-	_, err = s.Activate(p.UID)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), i18n.T("sub.err.activation_no_client"))
+	res, err := s.Activate(p.UID)
+	require.NoError(t, err)
+	require.True(t, res.NeedsRestart)
 
 	written, err := os.ReadFile(mihomoPath)
 	require.NoError(t, err)
@@ -547,9 +550,9 @@ func TestProfileService_ActivateManagedFieldsOverrideSubscription(t *testing.T) 
 		"secret: xxxxx\n"+
 		"mode: global\n"), 0644))
 
-	_, err = s.Activate(p.UID)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), i18n.T("sub.err.activation_no_client"))
+	res, err := s.Activate(p.UID)
+	require.NoError(t, err)
+	require.True(t, res.NeedsRestart)
 
 	written, err := os.ReadFile(mihomoPath)
 	require.NoError(t, err)

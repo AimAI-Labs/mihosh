@@ -191,6 +191,7 @@ func ApplyActiveMergeCmd(svc *service.ProfileService, uid string, cleared []stri
 			Restarted:    res.Restarted,
 			NeedsRestart: res.NeedsRestart,
 			Remote:       res.Remote,
+			CoreApplied:  res.CoreApplied,
 		}
 	}
 }

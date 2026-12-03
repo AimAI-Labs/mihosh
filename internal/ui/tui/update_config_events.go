@@ -98,7 +98,7 @@ func (m Model) applyConfigEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.publishNotice(noticeText, overrideNoticeLevel(msg.Applied, msg.NeedsRestart))
 		var targetCmd tea.Cmd
 		if !msg.Remote && (msg.Restarted || msg.EndpointChanged) {
-			targetCmd = m.syncAppliedCore(msg.Restarted, msg.NeedsRestart && msg.Applied, false)
+			targetCmd = m.syncAppliedCore(msg.Restarted, msg.NeedsRestart, false)
 		}
 		if msg.Applied && !msg.Restarted && m.client != nil {
 			return m, tea.Batch(targetCmd, nodes.FetchGroups(m.client), nodes.FetchProxies(m.client)), true
@@ -122,7 +122,7 @@ func (m Model) applyConfigEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.publishNotice(i18n.T(notice), overrideNoticeLevel(msg.Applied, msg.NeedsRestart))
 		var targetCmd tea.Cmd
 		if !msg.Remote && (msg.Restarted || msg.EndpointChanged) {
-			targetCmd = m.syncAppliedCore(msg.Restarted, msg.NeedsRestart && msg.Applied, false)
+			targetCmd = m.syncAppliedCore(msg.Restarted, msg.NeedsRestart, false)
 		}
 		if msg.Applied && !msg.Restarted && m.client != nil {
 			return m, tea.Batch(targetCmd, rules.FetchRules(m.client)), true
@@ -171,7 +171,7 @@ func (m Model) applyConfigEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.publishNotice(i18n.T(mihomoOverrideNotice(msg)), overrideNoticeLevel(msg.Applied, msg.NeedsRestart))
 		var targetCmd tea.Cmd
 		if !msg.Remote && (msg.Restarted || msg.EndpointChanged || msg.NeedsRestart && !msg.Applied) {
-			targetCmd = m.syncAppliedCore(msg.Restarted, msg.NeedsRestart && msg.Applied, msg.Applied && m.connectionReady)
+			targetCmd = m.syncAppliedCore(msg.Restarted, msg.NeedsRestart, msg.Applied && m.connectionReady)
 		}
 		if targetCmd == nil && msg.Applied && m.connectionReady {
 			return m, m.refreshOnConnect(), true
