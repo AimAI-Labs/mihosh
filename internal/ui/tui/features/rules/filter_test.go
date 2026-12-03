@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
-	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -116,20 +115,19 @@ func TestTypeFilterColorsMatchRuleList(t *testing.T) {
 		{"PROCESS-NAME", "ProcessName", common.Bright()},
 	} {
 		style := lipgloss.NewStyle().Foreground(tc.color)
-		require.Contains(t, view, style.Render(" "+tc.label+" "))
+		require.Contains(t, view, style.Render(tc.label))
 		require.Contains(t, view, style.Bold(true).Width(16).Render(tc.ruleType))
 	}
-	require.Contains(t, view, common.MutedStyle().Render(" GEOSITE "))
+	require.Contains(t, view, common.MutedStyle().Render("GEOSITE"))
 
 	page.SelectedTypes = []string{"DOMAIN-KEYWORD"}
 	rows, _ := typeFilterLayout(page)
 	style := lipgloss.NewStyle().Foreground(common.Info()).Bold(true)
-	frame := theme.Frame()
 	view = strings.Join(rows, "\n")
 	require.Contains(t, view, style.Render("DOMAIN-KEYWORD"))
-	require.Contains(t, ansi.Strip(view), frame.TopLeft+strings.Repeat(frame.Top, len("DOMAIN-KEYWORD"))+frame.TopRight)
-	require.Contains(t, ansi.Strip(view), frame.Left+"DOMAIN-KEYWORD"+frame.Right)
-	require.Contains(t, ansi.Strip(view), frame.BottomLeft+strings.Repeat(frame.Bottom, len("DOMAIN-KEYWORD"))+frame.BottomRight)
+	require.Contains(t, ansi.Strip(view), " "+strings.Repeat(typeFilterBorderTop, len("DOMAIN-KEYWORD")))
+	require.Contains(t, ansi.Strip(view), typeFilterBorderLeft+"DOMAIN-KEYWORD"+typeFilterBorderRight)
+	require.Contains(t, ansi.Strip(view), " "+strings.Repeat(typeFilterBorderBottom, len("DOMAIN-KEYWORD")))
 }
 
 func TestTypeFilterShowsWholeFocusedBorderWhenScrolled(t *testing.T) {
@@ -156,7 +154,7 @@ func TestTypeFilterClickKeepsScrolledPage(t *testing.T) {
 	rows, hits := typeFilterLayout(s.ToPageState(width, height))
 	require.NotEmpty(t, hits)
 	first := hits[0]
-	require.Equal(t, "DOMAIN-WILDCARD", first.name)
+	require.Equal(t, "DOMAIN-REGEX", first.name)
 	s, _ = s.HandleMouseLeft(first.x, first.y, width, height)
 	require.Equal(t, []string{first.name}, s.selectedTypes)
 	selectedRows, selectedHits := typeFilterLayout(s.ToPageState(width, height))
@@ -186,4 +184,74 @@ func TestRulesClickSearchBarFocusesAndOutsideExits(t *testing.T) {
 	require.True(t, s.ruleFilterMode)
 	s, _ = s.HandleMouseLeft(4, rulesHeaderHeight+1, 80, 24)
 	require.False(t, s.ruleFilterMode)
+}
+
+func TestTypeFilterUniformCompactSpacing(t *testing.T) {
+	page := PageState{
+		ShowTypeFilter: true,
+		AvailableTypes: []string{"DOMAIN", "PROCESS-PATH"},
+		Width:          80,
+		Height:         40,
+	}
+	rows, hits := typeFilterLayout(page)
+	require.NotEmpty(t, hits)
+
+	var rowYs []int
+	for _, hit := range hits {
+		if len(rowYs) == 0 || rowYs[len(rowYs)-1] != hit.y {
+			rowYs = append(rowYs, hit.y)
+		}
+	}
+	require.GreaterOrEqual(t, len(rowYs), 3)
+	for i := 1; i < len(rowYs); i++ {
+		require.Equal(t, 2, rowYs[i]-rowYs[i-1])
+	}
+	require.Len(t, rows, 2*len(rowYs)+1)
+
+	firstTextRow := ansi.Strip(rows[1])
+	require.Contains(t, firstTextRow, "DOMAIN  DOMAIN-SUFFIX")
+	require.NotContains(t, firstTextRow, "DOMAIN   DOMAIN-SUFFIX")
+}
+
+func TestTypeFilterSharedBorderTrackOverlap(t *testing.T) {
+	base := PageState{
+		ShowTypeFilter: true,
+		AvailableTypes: []string{"DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD"},
+		Width:          28,
+		Height:         30,
+	}
+	unselectedRows, _ := typeFilterLayout(base)
+
+	selected := base
+	selected.SelectedTypes = []string{"DOMAIN-SUFFIX", "DOMAIN-KEYWORD"}
+	rows, _ := typeFilterLayout(selected)
+	require.Len(t, rows, len(unselectedRows))
+	for _, row := range rows {
+		require.LessOrEqual(t, lipgloss.Width(row), selected.Width)
+	}
+
+	shared := ansi.Strip(rows[2])
+	expected := " " +
+		strings.Repeat(typeFilterBorderTop, 8) +
+		strings.Repeat(typeFilterBorderBoth, 6) +
+		strings.Repeat(typeFilterBorderBottom, 7)
+	require.Equal(t, expected, shared)
+}
+
+func TestTypeFilterFocusUnderlineOnlyCoversKeyword(t *testing.T) {
+	profile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+
+	page := PageState{
+		ShowTypeFilter:   true,
+		AvailableTypes:   []string{"DOMAIN", "DOMAIN-SUFFIX"},
+		TypeFilterCursor: 0,
+		Width:            80,
+		Height:           24,
+	}
+	rows, _ := typeFilterLayout(page)
+	color := getAdjustedRuleTypeColor("DOMAIN", detectAndAdjustDomainColors(0, 0))
+	focused := lipgloss.NewStyle().Foreground(color).Underline(true).Render("DOMAIN")
+	require.Contains(t, rows[1], " "+focused+" ")
 }

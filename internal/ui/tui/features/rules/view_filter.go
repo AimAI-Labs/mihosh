@@ -4,10 +4,17 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+)
+
+const (
+	typeFilterBorderTop    = "▁"
+	typeFilterBorderBottom = "▔"
+	typeFilterBorderLeft   = "▕"
+	typeFilterBorderRight  = "▏"
+	typeFilterBorderBoth   = "═"
 )
 
 // Built-in Mihomo routing types, plus any additional types advertised by the controller.
@@ -57,90 +64,233 @@ type typeFilterHit struct {
 	enabled                    bool
 }
 
+type typeFilterItem struct {
+	name       string
+	label      string
+	index      int
+	x          int
+	labelWidth int
+	span       int
+	present    bool
+	selected   bool
+	focused    bool
+	color      lipgloss.Color
+}
+
+type typeFilterBorderCell struct {
+	glyph string
+	color lipgloss.Color
+}
+
 func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
 	if !state.ShowTypeFilter {
 		return nil, nil
 	}
-	var rows []string
-	var hits []typeFilterHit
-	var row []string
-	x, focusRow := 0, 0
 	width := max(1, state.Width)
+	bordered := width >= 3
 	adjustedColors := detectAndAdjustDomainColors(state.ColorAdjustLight, state.ColorAdjustDark)
-	frame := theme.Frame()
+
+	var logicalRows [][]typeFilterItem
+	var row []typeFilterItem
+	x, focusRow := 0, 0
+
 	for i, name := range ruleFilterTypes(state.AvailableTypes) {
 		present := slices.Contains(state.AvailableTypes, name)
 		selected := present && slices.Contains(state.SelectedTypes, name)
-		style := common.MutedStyle()
 		color := common.Muted()
 		if present {
 			color = getAdjustedRuleTypeColor(name, adjustedColors)
-			style = style.Foreground(color).Bold(selected)
 		}
 		focused := i == state.TypeFilterCursor
-		style = style.Underline(focused)
+
 		var label string
-		hitHeight := 1
-		if width >= 3 {
+		var labelWidth, span int
+		if bordered {
 			label = ansi.Truncate(name, width-2, "…")
-			if selected {
-				style = style.Border(frame).BorderForeground(color)
-				hitHeight = 3
-			} else {
-				label = " " + label + " "
-				if present {
-					// Reserve the border rows so toggling this type never moves its neighbors.
-					style = style.Margin(1, 0)
-				}
+			labelWidth = lipgloss.Width(label)
+			span = labelWidth + 2
+			if x > 0 && x+span > width {
+				logicalRows = append(logicalRows, row)
+				row, x = nil, 0
 			}
 		} else {
 			label = ansi.Truncate(name, width, "…")
-		}
-		chip := style.Render(label)
-		span := lipgloss.Width(chip)
-		if x > 0 && x+1+span > width {
-			rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Center, row...))
-			row, x = row[:0], 0
-		}
-		if x > 0 {
-			row = append(row, " ")
-			x++
+			labelWidth = lipgloss.Width(label)
+			span = labelWidth
+			if x > 0 && x+1+span > width {
+				logicalRows = append(logicalRows, row)
+				row, x = nil, 0
+			}
+			if x > 0 {
+				x++
+			}
 		}
 		if focused {
-			focusRow = len(rows)
+			focusRow = len(logicalRows)
 		}
-		hits = append(hits, typeFilterHit{name: name, index: i, x: x, y: len(rows), width: span, height: hitHeight, enabled: present})
-		row = append(row, chip)
+		row = append(row, typeFilterItem{
+			name:       name,
+			label:      label,
+			index:      i,
+			x:          x,
+			labelWidth: labelWidth,
+			span:       span,
+			present:    present,
+			selected:   selected,
+			focused:    focused,
+			color:      color,
+		})
 		x += span
 	}
-	rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Center, row...))
-	offsets := make([]int, len(rows)+1)
-	for i, row := range rows {
-		offsets[i+1] = offsets[i] + lipgloss.Height(row)
+	if len(row) > 0 {
+		logicalRows = append(logicalRows, row)
 	}
-	height := max(1, state.Height-rulesFixedLines-rulesMinHeight)
-	if width >= 3 && len(state.AvailableTypes) > 0 {
-		height = max(3, height)
+
+	budget := max(1, state.Height-rulesFixedLines-rulesMinHeight)
+	var rowsPerPage int
+	if bordered {
+		budget = max(3, budget)
+		rowsPerPage = max(1, (budget-1)/2)
+	} else {
+		rowsPerPage = budget
 	}
 	// Break pages at fixed row boundaries so clicking a visible type keeps the same page.
-	start, end := 0, len(rows)
-	for i := range rows {
-		if offsets[i+1]-offsets[start] <= height {
+	page := focusRow / rowsPerPage
+	start := page * rowsPerPage
+	end := min(len(logicalRows), start+rowsPerPage)
+
+	var hits []typeFilterHit
+	if !bordered {
+		lines := make([]string, 0, end-start)
+		for r := start; r < end; r++ {
+			var sb strings.Builder
+			for idx, it := range logicalRows[r] {
+				if idx > 0 {
+					sb.WriteByte(' ')
+				}
+				sb.WriteString(typeFilterTextStyle(it).Render(it.label))
+				hits = append(hits, typeFilterHit{
+					name:    it.name,
+					index:   it.index,
+					x:       it.x,
+					y:       rulesHeaderHeight + (r - start),
+					width:   it.span,
+					height:  1,
+					enabled: it.present,
+				})
+			}
+			lines = append(lines, sb.String())
+		}
+		return lines, hits
+	}
+
+	lines := make([]string, 0, 2*(end-start)+1)
+	lines = append(lines, renderTypeFilterBorderRow(nil, logicalRows[start]))
+	for r := start; r < end; r++ {
+		lines = append(lines, renderTypeFilterTextRow(logicalRows[r]))
+		rowOffset := 2 * (r - start)
+		for _, it := range logicalRows[r] {
+			hitY := rulesHeaderHeight + rowOffset + 1
+			hitHeight := 1
+			if it.selected {
+				hitY = rulesHeaderHeight + rowOffset
+				hitHeight = 3
+			}
+			hits = append(hits, typeFilterHit{
+				name:    it.name,
+				index:   it.index,
+				x:       it.x,
+				y:       hitY,
+				width:   it.span,
+				height:  hitHeight,
+				enabled: it.present,
+			})
+		}
+		var nextRow []typeFilterItem
+		if r+1 < end {
+			nextRow = logicalRows[r+1]
+		}
+		lines = append(lines, renderTypeFilterBorderRow(logicalRows[r], nextRow))
+	}
+	return lines, hits
+}
+
+func typeFilterTextStyle(it typeFilterItem) lipgloss.Style {
+	style := common.MutedStyle()
+	if it.present {
+		style = lipgloss.NewStyle().Foreground(it.color).Bold(it.selected)
+	}
+	return style.Underline(it.focused)
+}
+
+func renderTypeFilterTextRow(items []typeFilterItem) string {
+	var sb strings.Builder
+	for _, it := range items {
+		text := typeFilterTextStyle(it).Render(it.label)
+		if it.selected {
+			borderStyle := lipgloss.NewStyle().Foreground(it.color)
+			sb.WriteString(borderStyle.Render(typeFilterBorderLeft))
+			sb.WriteString(text)
+			sb.WriteString(borderStyle.Render(typeFilterBorderRight))
+		} else {
+			sb.WriteByte(' ')
+			sb.WriteString(text)
+			sb.WriteByte(' ')
+		}
+	}
+	return sb.String()
+}
+
+func renderTypeFilterBorderRow(upper, lower []typeFilterItem) string {
+	maxCol := 0
+	for _, it := range upper {
+		if it.selected {
+			maxCol = max(maxCol, it.x+1+it.labelWidth)
+		}
+	}
+	for _, it := range lower {
+		if it.selected {
+			maxCol = max(maxCol, it.x+1+it.labelWidth)
+		}
+	}
+	if maxCol == 0 {
+		return ""
+	}
+	cells := make([]typeFilterBorderCell, maxCol)
+	for _, it := range upper {
+		if !it.selected {
 			continue
 		}
-		if i > focusRow {
-			end = i
-			break
-		}
-		start = i
-	}
-	visible := hits[:0]
-	for _, hit := range hits {
-		if hit.y >= start && hit.y < end {
-			rowHeight := offsets[hit.y+1] - offsets[hit.y]
-			hit.y = rulesHeaderHeight + offsets[hit.y] - offsets[start] + (rowHeight-hit.height)/2
-			visible = append(visible, hit)
+		for col := it.x + 1; col < it.x+1+it.labelWidth; col++ {
+			cells[col] = typeFilterBorderCell{glyph: typeFilterBorderBottom, color: it.color}
 		}
 	}
-	return strings.Split(strings.Join(rows[start:end], "\n"), "\n"), visible
+	for _, it := range lower {
+		if !it.selected {
+			continue
+		}
+		for col := it.x + 1; col < it.x+1+it.labelWidth; col++ {
+			if cells[col].glyph != "" {
+				cells[col] = typeFilterBorderCell{glyph: typeFilterBorderBoth, color: it.color}
+			} else {
+				cells[col] = typeFilterBorderCell{glyph: typeFilterBorderTop, color: it.color}
+			}
+		}
+	}
+	var sb strings.Builder
+	for i := 0; i < len(cells); {
+		cell := cells[i]
+		j := i + 1
+		for j < len(cells) && cells[j] == cell {
+			j++
+		}
+		runLen := j - i
+		if cell.glyph == "" {
+			sb.WriteString(strings.Repeat(" ", runLen))
+		} else {
+			sb.WriteString(lipgloss.NewStyle().Foreground(cell.color).Render(strings.Repeat(cell.glyph, runLen)))
+		}
+		i = j
+	}
+	return sb.String()
 }
