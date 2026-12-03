@@ -5,8 +5,12 @@ import (
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/require"
 )
 
@@ -54,8 +58,20 @@ func TestTypeFiltersShareLayoutWithTheRuleList(t *testing.T) {
 		require.Equal(t, 0, ResolveMouseHit(page, firstRule))
 		for _, hit := range hits {
 			if hit.name == "DOMAIN" {
-				selected, _ := s.HandleMouseLeft(hit.x, hit.y, width, 28)
+				searching, _ := s.Update(keyMsg('/'))
+				selected, _ := searching.HandleMouseLeft(hit.x, hit.y, width, 28)
+				require.False(t, selected.ruleFilterMode)
 				require.Equal(t, []int{0}, selected.filteredRuleIndices)
+				selectedPage := selected.ToPageState(width, 28)
+				selectedRows, selectedHits := typeFilterLayout(selectedPage)
+				selectedHit := selectedHits[0]
+				require.Equal(t, hit.x, selectedHit.x)
+				require.Equal(t, hit.width, selectedHit.width)
+				require.Equal(t, 3, selectedHit.height)
+				require.Equal(t, 0, ResolveMouseHit(selectedPage, rulesHeaderHeight+len(selectedRows)+1))
+				cleared, _ := selected.HandleMouseLeft(selectedHit.x+selectedHit.width-1, selectedHit.y+2, width, 28)
+				require.Empty(t, cleared.selectedTypes)
+				require.Equal(t, []int{0, 1}, cleared.filteredRuleIndices)
 			}
 			if hit.name == "DOMAIN-SUFFIX" {
 				require.False(t, hit.enabled)
@@ -73,6 +89,61 @@ func TestTypeFiltersShareLayoutWithTheRuleList(t *testing.T) {
 	s, _ = s.Update(pressKey("esc"))
 	require.Empty(t, s.selectedTypes)
 	require.Len(t, s.filteredRuleIndices, 2)
+}
+
+func TestTypeFilterColorsMatchRuleList(t *testing.T) {
+	profile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+
+	s := State{}.ApplyRules([]model.Rule{
+		{Type: "DomainKeyword", Payload: "example"},
+		{Type: "IPCIDR6", Payload: "2001:db8::/32"},
+		{Type: "ProcessName", Payload: "curl"},
+	})
+	s, _ = s.Update(keyMsg('t'))
+	page := s.ToPageState(120, 28)
+	view := RenderRulesPage(page)
+	for _, tc := range []struct {
+		label, ruleType string
+		color           lipgloss.Color
+	}{
+		{"DOMAIN-KEYWORD", "DomainKeyword", common.Info()},
+		{"IP-CIDR", "IPCIDR6", common.Purple()},
+		{"PROCESS-NAME", "ProcessName", common.Bright()},
+	} {
+		style := lipgloss.NewStyle().Foreground(tc.color)
+		require.Contains(t, view, style.Render(" "+tc.label+" "))
+		require.Contains(t, view, style.Bold(true).Width(16).Render(tc.ruleType))
+	}
+	require.Contains(t, view, common.MutedStyle().Render(" GEOSITE "))
+
+	page.SelectedTypes = []string{"DOMAIN-KEYWORD"}
+	rows, _ := typeFilterLayout(page)
+	style := lipgloss.NewStyle().Foreground(common.Info()).Bold(true)
+	frame := theme.Frame()
+	view = strings.Join(rows, "\n")
+	require.Contains(t, view, style.Render("DOMAIN-KEYWORD"))
+	require.Contains(t, ansi.Strip(view), frame.TopLeft+strings.Repeat(frame.Top, len("DOMAIN-KEYWORD"))+frame.TopRight)
+	require.Contains(t, ansi.Strip(view), frame.BottomLeft+strings.Repeat(frame.Bottom, len("DOMAIN-KEYWORD"))+frame.BottomRight)
+}
+
+func TestTypeFilterShowsWholeFocusedBorderWhenScrolled(t *testing.T) {
+	name := "自定义规则类型示例"
+	page := PageState{
+		ShowTypeFilter:   true,
+		AvailableTypes:   []string{name},
+		SelectedTypes:    []string{name},
+		TypeFilterCursor: len(builtinFilterTypes),
+		Width:            12,
+		Height:           rulesFixedLines + rulesMinHeight + 3,
+	}
+	rows, hits := typeFilterLayout(page)
+	require.Len(t, rows, 3)
+	require.Equal(t, []typeFilterHit{{name: name, index: page.TypeFilterCursor, y: rulesHeaderHeight, width: 11, height: 3, enabled: true}}, hits)
+	for _, row := range rows {
+		require.LessOrEqual(t, lipgloss.Width(row), page.Width)
+	}
 }
 
 func TestTypeFilterUpdatesAvailabilityAndKeepsSearchAvailable(t *testing.T) {

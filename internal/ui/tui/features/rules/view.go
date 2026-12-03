@@ -17,11 +17,6 @@ const (
 	rulesHeaderHeight = 3 // 头部组件边框高度（搜索+统计行 + 上下边框）
 )
 
-var (
-	domainColorKey       = "Domain"
-	domainSuffixColorKey = "DomainSuffix"
-)
-
 // filteredRule 带原始索引的规则
 type filteredRule struct {
 	Index int        // 原始索引

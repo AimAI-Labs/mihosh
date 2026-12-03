@@ -225,6 +225,20 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 		return s, nil
 	}
 
+	if s.showTypeFilter {
+		_, hits := typeFilterLayout(s.ToPageState(pageWidth, pageHeight))
+		for _, h := range hits {
+			if pageY >= h.y && pageY < h.y+h.height && pageX >= h.x && pageX < h.x+h.width {
+				s.ruleFilterMode = false
+				if h.enabled {
+					s.typeFilterCursor = h.index
+					s.toggleType(h.name)
+				}
+				return s, nil
+			}
+		}
+	}
+
 	if s.ruleFilterMode {
 		if pageY >= rulesHeaderHeight {
 			s.ruleFilterMode = false
@@ -235,19 +249,6 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 	if common.HitSearchHeaderBar(pageX, pageY, pageWidth, 0) {
 		s.ruleFilterMode = true
 		return s, nil
-	}
-
-	if s.showTypeFilter {
-		_, hits := typeFilterLayout(s.ToPageState(pageWidth, pageHeight))
-		for _, h := range hits {
-			if pageY == h.y && pageX >= h.x && pageX < h.x+h.width {
-				if h.enabled {
-					s.typeFilterCursor = h.index
-					s.toggleType(h.name)
-				}
-				return s, nil
-			}
-		}
 	}
 
 	// 处理规则列表的单击和双击

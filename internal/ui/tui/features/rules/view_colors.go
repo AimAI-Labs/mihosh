@@ -6,30 +6,23 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+const (
+	domainColorKey       = "DOMAIN"
+	domainSuffixColorKey = "DOMAIN-SUFFIX"
+)
+
 // ruleTypeColors 返回规则类型颜色映射（每次调用动态构建，支持主题热切换）
 func ruleTypeColors() map[string]lipgloss.Color {
 	return map[string]lipgloss.Color{
-		// 标准格式
-		"DOMAIN":         common.Secondary(),
-		"DOMAIN-SUFFIX":  common.Secondary(),
-		"DOMAIN-KEYWORD": common.Info(),
-		"IP-CIDR":        common.Purple(),
-		"IP-CIDR6":       common.Purple(),
-		"GEOIP":          common.Danger(),
-		"GEOSITE":        common.Orange(),
-		"RULE-SET":       common.Success(),
-		"MATCH":          common.Warning(),
-		"DIRECT":         common.Gray(),
-		// Clash Meta 驼峰格式
-		"Domain":        common.Secondary(),
-		"DomainSuffix":  common.Secondary(),
-		"DomainKeyword": common.Info(),
-		"IPCIDR":        common.Purple(),
-		"IPCIDR6":       common.Purple(),
-		"GeoIP":         common.Danger(),
-		"GeoSite":       common.Orange(),
-		"RuleSet":       common.Success(),
-		"Match":         common.Warning(),
+		domainColorKey:       common.Secondary(),
+		domainSuffixColorKey: common.Secondary(),
+		"DOMAIN-KEYWORD":     common.Info(),
+		"IP-CIDR":            common.Purple(),
+		"GEOIP":              common.Danger(),
+		"GEOSITE":            common.Orange(),
+		"RULE-SET":           common.Success(),
+		"MATCH":              common.Warning(),
+		"DIRECT":             common.Gray(),
 	}
 }
 
@@ -70,10 +63,6 @@ func detectAndAdjustDomainColors(colorAdjustLight, colorAdjustDark float64) map[
 		if err == nil {
 			adjusted[domainSuffixColorKey] = lipgloss.Color(darkerHex)
 		}
-
-		// 同时处理大写格式
-		adjusted["DOMAIN"] = adjusted[domainColorKey]
-		adjusted["DOMAIN-SUFFIX"] = adjusted[domainSuffixColorKey]
 	}
 
 	return adjusted
@@ -81,11 +70,12 @@ func detectAndAdjustDomainColors(colorAdjustLight, colorAdjustDark float64) map[
 
 // getAdjustedRuleTypeColor 获取调整后的规则类型颜色
 func getAdjustedRuleTypeColor(ruleType string, adjustedColors map[string]lipgloss.Color) lipgloss.Color {
+	ruleType = filterTypeName(ruleType)
 	if adjustedColor, ok := adjustedColors[ruleType]; ok {
 		return adjustedColor
 	}
 	if baseColor, ok := ruleTypeColors()[ruleType]; ok {
 		return baseColor
 	}
-	return common.Gray()
+	return common.Bright()
 }

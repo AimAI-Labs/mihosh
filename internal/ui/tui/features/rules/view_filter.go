@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -51,9 +52,9 @@ func ruleFilterTypes(present []string) []string {
 }
 
 type typeFilterHit struct {
-	name               string
-	index, x, y, width int
-	enabled            bool
+	name                       string
+	index, x, y, width, height int
+	enabled                    bool
 }
 
 func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
@@ -62,45 +63,70 @@ func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
 	}
 	var rows []string
 	var hits []typeFilterHit
-	var line string
+	var row []string
 	x, focusRow := 0, 0
 	width := max(1, state.Width)
+	adjustedColors := detectAndAdjustDomainColors(state.ColorAdjustLight, state.ColorAdjustDark)
 	for i, name := range ruleFilterTypes(state.AvailableTypes) {
-		label := ansi.Truncate(" "+name+" ", width, "…")
-		span := lipgloss.Width(label)
+		present := slices.Contains(state.AvailableTypes, name)
+		selected := present && slices.Contains(state.SelectedTypes, name)
+		style := common.MutedStyle()
+		color := common.Muted()
+		if present {
+			color = getAdjustedRuleTypeColor(name, adjustedColors)
+			style = style.Foreground(color).Bold(selected)
+		}
+		focused := i == state.TypeFilterCursor
+		style = style.Underline(focused)
+		var label string
+		if width >= 3 {
+			label = ansi.Truncate(name, width-2, "…")
+			if selected {
+				style = style.Border(theme.Frame()).BorderForeground(color)
+			} else {
+				label = " " + label + " "
+			}
+		} else {
+			label = ansi.Truncate(name, width, "…")
+		}
+		chip := style.Render(label)
+		span := lipgloss.Width(chip)
 		if x > 0 && x+1+span > width {
-			rows = append(rows, line)
-			line, x = "", 0
+			rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Center, row...))
+			row, x = row[:0], 0
 		}
 		if x > 0 {
-			line += " "
+			row = append(row, " ")
 			x++
 		}
-		present := slices.Contains(state.AvailableTypes, name)
-		style := common.MutedStyle()
-		if present {
-			style = common.TableHeaderStyle()
-			if slices.Contains(state.SelectedTypes, name) {
-				style = common.SelectedStyle().Bold(true)
-			}
-		}
-		if i == state.TypeFilterCursor {
+		if focused {
 			focusRow = len(rows)
-			style = style.Underline(true)
 		}
-		hits = append(hits, typeFilterHit{name: name, index: i, x: x, y: len(rows), width: span, enabled: present})
-		line += style.Render(label)
+		hits = append(hits, typeFilterHit{name: name, index: i, x: x, y: len(rows), width: span, height: lipgloss.Height(chip), enabled: present})
+		row = append(row, chip)
 		x += span
 	}
-	rows = append(rows, line)
-	count := min(len(rows), max(1, state.Height-rulesFixedLines-rulesMinHeight))
-	start := min(len(rows)-count, max(0, focusRow-count+1))
+	rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Center, row...))
+	// Keep whole rows visible, including the border around the focused type.
+	offsets := make([]int, len(rows)+1)
+	for i, row := range rows {
+		offsets[i+1] = offsets[i] + lipgloss.Height(row)
+	}
+	height := max(offsets[focusRow+1]-offsets[focusRow], state.Height-rulesFixedLines-rulesMinHeight)
+	start, end := 0, focusRow+1
+	for offsets[end]-offsets[start] > height {
+		start++
+	}
+	for end < len(rows) && offsets[end+1]-offsets[start] <= height {
+		end++
+	}
 	visible := hits[:0]
 	for _, hit := range hits {
-		if hit.y >= start && hit.y < start+count {
-			hit.y += rulesHeaderHeight - start
+		if hit.y >= start && hit.y < end {
+			rowHeight := offsets[hit.y+1] - offsets[hit.y]
+			hit.y = rulesHeaderHeight + offsets[hit.y] - offsets[start] + (rowHeight-hit.height)/2
 			visible = append(visible, hit)
 		}
 	}
-	return rows[start : start+count], visible
+	return strings.Split(strings.Join(rows[start:end], "\n"), "\n"), visible
 }
