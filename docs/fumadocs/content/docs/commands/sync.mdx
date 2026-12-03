@@ -3,7 +3,7 @@ title: "mihosh sync"
 description: Export/import local backup archives and synchronize configurations via PostgreSQL.
 ---
 
-The `mihosh sync` command backs up and restores subscription metadata, override configuration (`merge.yaml`), custom rule edits, proxy chains, and application preferences using either local archives (`.tar.gz` / `.zip`) or a PostgreSQL database. Sensitive credentials (such as subscription URLs/tokens, secrets, and DSNs) are automatically redacted by default on export/push and preserved on import/pull.
+The `mihosh sync` command backs up and restores subscription metadata, override configuration (`merge.yaml`), custom rule edits, proxy chains, and application preferences using either local archives (`.tar.gz` / `.zip`) or a PostgreSQL database. Export and push redact credentials in subscription URLs and overlays by default. Controller settings and the PostgreSQL connection DSN stay on the device.
 
 ## Subcommands
 
@@ -19,6 +19,8 @@ Export configuration and metadata to a local `.tar.gz` or `.zip` archive. If `[f
 ### `import <file>`
 
 Restore configuration and metadata from a local `.tar.gz` or `.zip` backup archive as a recoverable atomic bundle.
+
+The restore report lists each subscription and any required action, such as restoring a remote URL or locating a local source file. Subscription downloads and local source files stay on the original device. When the restore changes the active configuration, reapply it to update the running core.
 
 | Option | Shorthand | Default | Description |
 | --- | --- | --- | --- |
@@ -37,12 +39,13 @@ Push the local configuration snapshot to PostgreSQL.
 
 ### `pull`
 
-Pull and restore a configuration snapshot from PostgreSQL.
+Pull and restore a configuration snapshot from PostgreSQL. `--revision N` restores a retained revision locally. The latest revision remains the reference for the next push. Pull shows the same subscription report as import.
 
 | Option | Shorthand | Default | Description |
 | --- | --- | --- | --- |
 | `--dsn` | | *(from env / config)* | PostgreSQL connection DSN |
 | `--key` | | *(from env / config)* | Remote profile key |
+| `--revision` | | `0` | Restore a retained revision by number. Zero selects the latest revision. |
 | `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
 ### `status`
@@ -72,4 +75,5 @@ mihosh sync import ./mihosh-backup.tar.gz --output table
 mihosh sync push --dsn "postgres://user:pass@host/db" --key laptop
 mihosh sync status --key laptop --output json
 mihosh sync pull --dsn "postgres://user:pass@host/db" --key laptop
+mihosh sync pull --key laptop --revision 2 --output json
 ```

@@ -1085,7 +1085,8 @@ func (s State) ClearActionStates() State {
 
 // InputCapture declares which input belongs to the current page mode.
 func (s State) InputCapture() common.InputCapture {
-	textInput := s.editMode || (s.syncModal.Open && s.syncModal.Mode != syncModeMenu)
+	syncInput := s.syncModal.Mode == syncModeExportPath || s.syncModal.Mode == syncModeImportPath || s.syncModal.Mode == syncModePGConfig
+	textInput := s.editMode || (s.syncModal.Open && syncInput)
 	return common.InputCapture{
 		Active:    s.editMode || s.syncModal.Open || s.themeModal.Open || s.uninstallModal.Open,
 		Help:      textInput || s.uninstallModal.Open,

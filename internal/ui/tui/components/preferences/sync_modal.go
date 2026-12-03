@@ -22,18 +22,21 @@ const (
 	syncModeExportPath
 	syncModeImportPath
 	syncModePGConfig
+	syncModeRestoreReport
 )
 
 const syncMenuItemCount = 6
 
 // SyncModalState holds page-local state for Settings -> Backup & Cloud Sync modal.
 type SyncModalState struct {
-	Open       bool
-	Mode       syncModalMode
-	Cursor     int
-	Busy       bool
-	StatusText string
-	StatusErr  bool
+	Open         bool
+	Mode         syncModalMode
+	Cursor       int
+	Busy         bool
+	StatusText   string
+	StatusErr    bool
+	Report       []string
+	ReportOffset int
 
 	// Single-line path input (export/import)
 	InputValue  string
@@ -88,6 +91,19 @@ func (s State) handleSyncModalKey(msg tea.KeyMsg) (State, tea.Cmd) {
 		return s.handleSyncPathKey(msg)
 	case syncModePGConfig:
 		return s.handleSyncPGConfigKey(msg)
+	case syncModeRestoreReport:
+		switch {
+		case key.Matches(msg, common.Keys.Escape, common.Keys.Enter), msg.String() == "q":
+			m.Mode, m.Report, m.ReportOffset = syncModeMenu, nil, 0
+		case key.Matches(msg, common.Keys.Up):
+			return s.handleSyncModalScroll(true), nil
+		case key.Matches(msg, common.Keys.Down):
+			return s.handleSyncModalScroll(false), nil
+		case key.Matches(msg, common.Keys.Home):
+			m.ReportOffset = 0
+		case key.Matches(msg, common.Keys.End):
+			m.ReportOffset = max(0, len(m.Report)-1)
+		}
 	}
 	return s, nil
 }
@@ -274,7 +290,18 @@ func editTextInput(val *string, cursor *int, msg tea.KeyMsg) {
 }
 
 func (s State) handleSyncModalScroll(up bool) State {
-	if s.syncModal.Busy || s.syncModal.Mode != syncModeMenu {
+	if s.syncModal.Busy {
+		return s
+	}
+	if s.syncModal.Mode == syncModeRestoreReport {
+		delta := 1
+		if up {
+			delta = -1
+		}
+		s.syncModal.ReportOffset = max(0, min(len(s.syncModal.Report)-1, s.syncModal.ReportOffset+delta))
+		return s
+	}
+	if s.syncModal.Mode != syncModeMenu {
 		return s
 	}
 	if up && s.syncModal.Cursor > 0 {
@@ -383,6 +410,10 @@ func (s State) CompleteSync(msg messages.SyncDoneMsg) State {
 	} else {
 		s.syncModal.StatusText = msg.Summary
 		s.syncModal.StatusErr = false
+		if len(msg.RestoreDetails) > 0 {
+			s.syncModal.Mode = syncModeRestoreReport
+			s.syncModal.Report, s.syncModal.ReportOffset = msg.RestoreDetails, 0
+		}
 	}
 	return s
 }
@@ -416,7 +447,9 @@ func runSyncImportCmd(svc *service.SyncService, sourcePath string) tea.Cmd {
 			return messages.SyncDoneMsg{Action: "import", Err: err}
 		}
 		summary := i18n.Tf("settings.sync.import_done", res.SubsCount, res.PreservedSecrets)
-		return syncDoneWithConfig("import", summary, true)
+		done := syncDoneWithConfig("import", summary, true)
+		done.RestoreDetails = res.DetailLines()
+		return done
 	}
 }
 
@@ -442,7 +475,9 @@ func runSyncPullCmd(svc *service.SyncService) tea.Cmd {
 			return messages.SyncDoneMsg{Action: "pull", Err: err}
 		}
 		summary := i18n.Tf("settings.sync.pull_done", res.ProfileKey, res.SubsCount, res.PreservedSecrets)
-		return syncDoneWithConfig("pull", summary, true)
+		done := syncDoneWithConfig("pull", summary, true)
+		done.RestoreDetails = res.DetailLines()
+		return done
 	}
 }
 

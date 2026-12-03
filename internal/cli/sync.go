@@ -100,7 +100,7 @@ func newSyncCommandWithFactory(factory func() *service.SyncService) *cobra.Comma
 	pullCmd := &cobra.Command{
 		Use:     "pull",
 		Args:    cobra.NoArgs,
-		Example: "  mihosh sync pull --dsn postgres://user:pass@host/db --key laptop\n  mihosh sync pull --output table",
+		Example: "  mihosh sync pull --dsn postgres://user:pass@host/db --key laptop\n  mihosh sync pull --key laptop --revision 2 --output table",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			format, err := parseOutputFormat(pullOutput)
 			if err != nil {
@@ -200,6 +200,13 @@ func renderSyncRestoreResult(w io.Writer, res service.SyncRestoreResult, format 
 		_, _ = fmt.Fprintf(tw, "rules\t%t\n", res.RestoredRules)
 		_, _ = fmt.Fprintf(tw, "chains\t%t\n", res.RestoredChains)
 		_, _ = fmt.Fprintf(tw, "preserved_secrets\t%d\n", res.PreservedSecrets)
+		_, _ = fmt.Fprintf(tw, "core_needs_apply\t%t\n", res.CoreNeedsApply)
+		if res.CoreNeedsApply {
+			_, _ = fmt.Fprintf(tw, "hint\t%s\n", i18n.T("sync.restore.core_needs_apply"))
+		}
+		for _, sub := range res.Subscriptions {
+			_, _ = fmt.Fprintf(tw, "%s\t%s\n", sub.DisplayName(), sub.StatusLabel())
+		}
 		return tw.Flush()
 	case outputFormatPlain:
 		_, _ = fmt.Fprintf(w, "%s: %s (subs=%d, merge=%t, rules=%t, chains=%t, preserved=%d)\n",
@@ -209,6 +216,9 @@ func renderSyncRestoreResult(w io.Writer, res service.SyncRestoreResult, format 
 		}
 		if res.BackupPath != "" {
 			_, _ = fmt.Fprintf(w, "%s: %s\n", i18n.T("cli.sync.backup_path"), res.BackupPath)
+		}
+		for _, line := range res.DetailLines() {
+			_, _ = fmt.Fprintln(w, line)
 		}
 		return nil
 	default:

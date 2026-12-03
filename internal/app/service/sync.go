@@ -14,6 +14,8 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 	syncinfra "github.com/AimAI-Labs/mihosh/internal/infrastructure/sync"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const (
@@ -37,17 +39,45 @@ type SyncExportResult struct {
 
 // SyncRestoreResult summarizes restoring a bundle (from local archive or PG cloud pull).
 type SyncRestoreResult struct {
-	Source           string `json:"source"`
-	ProfileKey       string `json:"profile_key,omitempty"`
-	Device           string `json:"device,omitempty"`
-	SubsCount        int    `json:"subs_count"`
-	RestoredMerge    bool   `json:"restored_merge"`
-	RestoredRules    bool   `json:"restored_rules"`
-	RestoredChains   bool   `json:"restored_chains"`
-	PreservedSecrets int    `json:"preserved_secrets"`
-	Redacted         bool   `json:"redacted"`
-	Revision         int64  `json:"revision,omitempty"`
-	BackupPath       string `json:"backup_path,omitempty"`
+	Source           string                     `json:"source"`
+	ProfileKey       string                     `json:"profile_key,omitempty"`
+	Device           string                     `json:"device,omitempty"`
+	SubsCount        int                        `json:"subs_count"`
+	RestoredMerge    bool                       `json:"restored_merge"`
+	RestoredRules    bool                       `json:"restored_rules"`
+	RestoredChains   bool                       `json:"restored_chains"`
+	PreservedSecrets int                        `json:"preserved_secrets"`
+	Redacted         bool                       `json:"redacted"`
+	Revision         int64                      `json:"revision,omitempty"`
+	BackupPath       string                     `json:"backup_path,omitempty"`
+	Subscriptions    []SyncRestoredSubscription `json:"subscriptions"`
+	CoreNeedsApply   bool                       `json:"core_needs_apply"`
+}
+
+type SyncRestoredSubscription struct {
+	UID    string `json:"uid"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+func (s SyncRestoredSubscription) DisplayName() string {
+	if name := strings.Join(strings.Fields(ansi.Strip(s.Name)), " "); name != "" {
+		return name
+	}
+	return s.UID
+}
+
+func (s SyncRestoredSubscription) StatusLabel() string { return i18n.T("sync.restore." + s.Status) }
+
+func (r SyncRestoreResult) DetailLines() []string {
+	var details []string
+	if r.CoreNeedsApply {
+		details = append(details, i18n.T("sync.restore.core_needs_apply"))
+	}
+	for _, sub := range r.Subscriptions {
+		details = append(details, i18n.Tf("sync.restore.subscription", sub.DisplayName(), sub.StatusLabel()))
+	}
+	return details
 }
 
 // SyncPushResult summarizes a PostgreSQL cloud push operation.
@@ -226,6 +256,8 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 	var files config.ProfileFiles
 	var removed []profile.Profile
 	var localSources []profile.Profile
+	var subscriptions []SyncRestoredSubscription
+	var coreNeedsApply bool
 	err := config.RestoreProfileFiles(func(cfg *config.Config) (config.ProfileFiles, error) {
 		// Keep a private archive of the local values before replacing metadata.
 		local, err := collectSyncRestoreBackup(cfg)
@@ -321,12 +353,20 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 				removed = append(removed, previous)
 			}
 		}
+		previousActive := activeProfile(cfg)
 		cfg.Subs = restoredSubs
-
 		cfg.ActiveSub = ""
 		if _, exists := validUIDs[bundle.Config.ActiveSub]; exists {
 			cfg.ActiveSub = bundle.Config.ActiveSub
 		}
+		subscriptions = make([]SyncRestoredSubscription, 0, len(restoredSubs))
+		for _, sub := range restoredSubs {
+			subscriptions = append(subscriptions, SyncRestoredSubscription{UID: sub.UID, Name: sub.Name, Status: restoredSubscriptionStatus(sub)})
+		}
+		currentActive := activeProfile(cfg)
+		coreNeedsApply = currentActive.UID != previousActive.UID ||
+			(currentActive.UID != "" && (!currentActive.Source.SameOrigin(previousActive.Source) || currentActive.Update.Apply == profile.ApplyWaiting || currentActive.Update.Apply == profile.ApplyFailed)) ||
+			!bytes.Equal(local.MergeYAML, files.Merge) || !bytes.Equal(local.RuleEdits, files.Rules) || !bytes.Equal(local.ChainEdits, files.Chains)
 		root, err := config.GetConfigDir()
 		if err != nil {
 			return config.ProfileFiles{}, err
@@ -347,6 +387,8 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 	res.RestoredMerge = files.Merge != nil
 	res.RestoredRules = files.Rules != nil
 	res.RestoredChains = files.Chains != nil
+	res.Subscriptions = subscriptions
+	res.CoreNeedsApply = coreNeedsApply
 	// Recheck ownership under the config lock after a successful commit. Local
 	// subscriptions can have their only source inside the raw directory.
 	if len(removed) > 0 {
@@ -361,6 +403,34 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 		})
 	}
 	return res, nil
+}
+
+func restoredSubscriptionStatus(sub profile.Profile) string {
+	switch sub.Source.Kind {
+	case profile.SourceRemote:
+		if sub.Source.URL == "" || syncinfra.ContainsRedacted(sub.Source.URL) {
+			return "credentials_required"
+		}
+	case profile.SourceLocal:
+		if info, err := os.Stat(sub.Source.Path); err == nil && info.Mode().IsRegular() {
+			return "available"
+		}
+	}
+	if sub.Update.Fetch == profile.FetchPending {
+		if candidate, err := profile.ReadPendingUpdate(sub); err == nil && len(candidate) > 0 {
+			return "validation_required"
+		}
+	}
+	if _, err := profile.ReadRawForProfile(sub); err == nil {
+		if sub.Source.Kind == profile.SourceLocal {
+			return "cached_only"
+		}
+		return "available"
+	}
+	if sub.Source.Kind == profile.SourceLocal {
+		return "file_required"
+	}
+	return "download_required"
 }
 
 func collectSyncRestoreBackup(cfg *config.Config) (syncinfra.Bundle, error) {

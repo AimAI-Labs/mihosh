@@ -206,6 +206,39 @@ func TestSyncServiceExportImportAndPreserveRedactedSecrets(t *testing.T) {
 	require.Contains(t, string(mergeA), "my-controller-secret")
 }
 
+func TestSyncRestoreReportsAvailabilityOnSameAndNewDevice(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+	const raw = "proxies: []\n"
+	local := profile.Profile{UID: "local", Name: "Local", Source: profile.SubSource{Kind: profile.SourceLocal, Path: filepath.Join(root, "local-profile.yaml")}}
+	require.NoError(t, os.WriteFile(local.Source.Path, []byte(raw), 0600))
+	remote := profile.Profile{UID: "remote", Name: "Remote", Source: profile.SubSource{Kind: profile.SourceRemote, URL: "https://example.invalid/fixture-key"}}
+	remote.Update.Fetch = profile.FetchReady
+	remote.Update.Apply = profile.ApplyApplied
+	require.NoError(t, profile.WriteRawForSource(remote, []byte(raw)))
+	cfg := config.DefaultConfig
+	cfg.Subs = []profile.Profile{remote, local}
+	cfg.ActiveSub = remote.UID
+	require.NoError(t, config.Save(&cfg))
+	svc := NewSyncService()
+	archive := filepath.Join(t.TempDir(), "restore.tar.gz")
+	_, err := svc.ExportArchive(archive, true)
+	require.NoError(t, err)
+	res, err := svc.ImportArchive(archive)
+	require.NoError(t, err)
+	require.False(t, res.CoreNeedsApply)
+	require.Equal(t, []SyncRestoredSubscription{{"remote", "Remote", "available"}, {"local", "Local", "available"}}, res.Subscriptions)
+	require.Equal(t, 1, res.PreservedSecrets)
+
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	res, err = svc.ImportArchive(archive)
+	require.NoError(t, err)
+	require.True(t, res.CoreNeedsApply)
+	require.Equal(t, []SyncRestoredSubscription{{"remote", "Remote", "credentials_required"}, {"local", "Local", "file_required"}}, res.Subscriptions)
+	require.Zero(t, res.PreservedSecrets)
+	require.NotContains(t, res.DetailLines(), remote.Source.URL)
+}
+
 func TestSyncExportAndPushRedactAllOverlayFiles(t *testing.T) {
 	root := t.TempDir()
 	seedSyncDevice(t, root)
@@ -346,6 +379,8 @@ func TestSyncPushRejectsStaleDeviceAndRestoresArchivedRevision(t *testing.T) {
 	restored, err := svc.PullRevision(t.Context(), dsn, key, first.Revision)
 	require.NoError(t, err)
 	require.Equal(t, first.Revision, restored.Revision)
+	require.Len(t, restored.Subscriptions, 1)
+	require.Equal(t, "credentials_required", restored.Subscriptions[0].Status)
 	backup, err := syncinfra.ReadArchiveFile(restored.BackupPath)
 	require.NoError(t, err)
 	require.Equal(t, "gruvbox", backup.Config.Preferences.Theme)

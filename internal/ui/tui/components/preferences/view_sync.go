@@ -44,6 +44,10 @@ func buildSyncModal(state PageState, width, height int) syncDialog {
 	case syncModePGConfig:
 		bodyHeight = 4
 		hints[0].Desc = i18n.T("core.inline.save")
+	case syncModeRestoreReport:
+		bodyHeight = len(m.Report)
+		title = i18n.T("sync.restore.title")
+		hints = []common.InlineHelpHint{{Key: "↑↓", Desc: i18n.T("sync.restore.scroll")}, back}
 	}
 	var status string
 	if m.StatusText != "" {
@@ -132,6 +136,12 @@ func buildSyncModal(state PageState, width, height int) syncDialog {
 		f0 := renderModalInputLine(maskedSyncDSN(m.DSNValue), m.FormCursor, innerWidth, m.PGField == 0)
 		f1 := renderModalInputLine(m.KeyValue, m.FormCursor, innerWidth, m.PGField == 1)
 		sections = append(sections, l0, f0, l1, f1)
+	case syncModeRestoreReport:
+		first := min(m.ReportOffset, len(m.Report))
+		last := min(len(m.Report), first+max(1, available-len(sections)))
+		for _, line := range m.Report[first:last] {
+			sections = append(sections, common.TruncateDisplay(line, innerWidth))
+		}
 	}
 
 	if status != "" {

@@ -55,6 +55,9 @@ func TestSyncCLIExportAndImportFormats(t *testing.T) {
 	require.NoError(t, cmd2.Execute())
 	require.Contains(t, out2.String(), "FIELD")
 	require.Contains(t, out2.String(), archivePath)
+	require.Contains(t, out2.String(), "Sub1")
+	require.Contains(t, out2.String(), i18n.T("sync.restore.credentials_required"))
+	require.NotContains(t, out2.String(), "cli-secret")
 
 	loaded, err := config.Load()
 	require.NoError(t, err)
@@ -68,4 +71,5 @@ func TestSyncCLIExportAndImportFormats(t *testing.T) {
 	cmd3.SetArgs([]string{"import", archivePath, "--output", "plain"})
 	require.NoError(t, cmd3.Execute())
 	require.Contains(t, out3.String(), archivePath)
+	require.Contains(t, out3.String(), i18n.T("sync.restore.credentials_required"))
 }

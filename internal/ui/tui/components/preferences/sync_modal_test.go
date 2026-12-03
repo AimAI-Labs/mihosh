@@ -7,6 +7,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
@@ -14,6 +15,36 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSyncImportDisplaysScrollableRestoreReport(t *testing.T) {
+	i18n.Init()
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	cfg := config.DefaultConfig
+	cfg.Subs = []profile.Profile{{UID: "a", Name: "first", Source: profile.SubSource{Kind: profile.SourceRemote, URL: "https://example.invalid/fixture"}},
+		{UID: "b", Name: "last", Source: profile.SubSource{Kind: profile.SourceLocal, Path: "unavailable-source.yaml"}}}
+	cfg.ActiveSub = "a"
+	require.NoError(t, config.Save(&cfg))
+	svc := service.NewSyncService()
+	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
+	_, err := svc.ExportArchive(archive, true)
+	require.NoError(t, err)
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	msg := runSyncImportCmd(svc, archive)().(messages.SyncDoneMsg)
+	require.NoError(t, msg.Err)
+	require.Len(t, msg.RestoreDetails, 3)
+	var s State
+	s = s.OpenSyncModal().CompleteSync(msg)
+	require.Equal(t, syncModeRestoreReport, s.syncModal.Mode)
+	modal := buildSyncModal(s.ToPageState(s.Config), 100, 24)
+	require.Contains(t, modal.View(), "first")
+	require.Contains(t, modal.View(), "last")
+	s, _ = s.handleSyncModalKey(tea.KeyMsg{Type: tea.KeyEnd})
+	require.Equal(t, 2, s.syncModal.ReportOffset)
+	s = s.handleSyncModalScroll(true)
+	require.Equal(t, 1, s.syncModal.ReportOffset)
+	s, _ = s.handleSyncModalKey(tea.KeyMsg{Type: tea.KeyEscape})
+	require.Equal(t, syncModeMenu, s.syncModal.Mode)
+}
 
 func TestSettingsSyncModalInteractionExportAndPGConfig(t *testing.T) {
 	i18n.Init()

@@ -221,11 +221,12 @@ type ProxyChainAppliedMsg struct {
 }
 
 type SyncDoneMsg struct {
-	Action  string
-	Summary string
-	Config  *service.Config
-	Chains  *service.ChainEdits
-	Err     error
+	Action         string
+	Summary        string
+	Config         *service.Config
+	Chains         *service.ChainEdits
+	RestoreDetails []string
+	Err            error
 }
 
 type SyncSettingsLoadedMsg struct {
