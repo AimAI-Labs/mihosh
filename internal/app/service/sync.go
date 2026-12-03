@@ -414,11 +414,23 @@ func validateSyncSubUID(uid string) error {
 
 func prepareSyncProfileFiles(bundle syncinfra.Bundle) (config.ProfileFiles, int, error) {
 	var files config.ProfileFiles
+	var keptEdits int
 	if len(bytes.TrimSpace(bundle.RuleEdits)) > 0 {
 		if _, err := profile.DecodeRuleEdits(bundle.RuleEdits); err != nil {
 			return files, 0, fmt.Errorf("validate rule-edits.yaml: %w", err)
 		}
 		files.Rules = bundle.RuleEdits
+		if bundle.Manifest.Redacted {
+			previous, err := readOptionalSyncFile(profile.RuleEditsPath)
+			if err != nil {
+				return files, 0, err
+			}
+			updated, kept, err := syncinfra.RestoreRedactedEdits(files.Rules, previous)
+			if err != nil {
+				return files, 0, fmt.Errorf("restore rule-edits.yaml: %w", err)
+			}
+			files.Rules, keptEdits = updated, kept
+		}
 	} else {
 		files.RemoveRules = true
 	}
@@ -427,12 +439,24 @@ func prepareSyncProfileFiles(bundle syncinfra.Bundle) (config.ProfileFiles, int,
 			return files, 0, fmt.Errorf("validate chain-edits.yaml: %w", err)
 		}
 		files.Chains = bundle.ChainEdits
+		if bundle.Manifest.Redacted {
+			previous, err := readOptionalSyncFile(profile.ChainEditsPath)
+			if err != nil {
+				return files, 0, err
+			}
+			updated, kept, err := syncinfra.RestoreRedactedEdits(files.Chains, previous)
+			if err != nil {
+				return files, 0, fmt.Errorf("restore chain-edits.yaml: %w", err)
+			}
+			files.Chains = updated
+			keptEdits += kept
+		}
 	} else {
 		files.RemoveChains = true
 	}
 	if len(bytes.TrimSpace(bundle.MergeYAML)) == 0 {
 		files.RemoveMerge = true
-		return files, 0, nil
+		return files, keptEdits, nil
 	}
 	previous, err := readOptionalSyncFile(profile.MergePath)
 	if err != nil {
@@ -449,7 +473,7 @@ func prepareSyncProfileFiles(bundle syncinfra.Bundle) (config.ProfileFiles, int,
 		return files, 0, err
 	}
 	files.Merge = merged
-	return files, preserved, nil
+	return files, preserved + keptEdits, nil
 }
 
 // Push uploads a compressed (and by default redacted) local snapshot to PostgreSQL.

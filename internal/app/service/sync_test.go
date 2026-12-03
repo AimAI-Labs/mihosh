@@ -206,6 +206,61 @@ func TestSyncServiceExportImportAndPreserveRedactedSecrets(t *testing.T) {
 	require.Contains(t, string(mergeA), "my-controller-secret")
 }
 
+func TestSyncExportAndPushRedactAllOverlayFiles(t *testing.T) {
+	root := t.TempDir()
+	seedSyncDevice(t, root)
+	merge := []byte("# merge-comment-credential\nexternal-ui: &shared alias-credential\nsecret: *shared\n")
+	rules := []byte("# rules-comment-credential\nunknown: dropped-rule-metadata\nlist: &list ['DOMAIN,fixture.test,https://example.invalid/ru1']\nlegacy:\n  prepend-rules: *list\nedits:\n  - rule: 'DOMAIN,fixture.test,https://example.invalid/ru2'\n")
+	chains := []byte("# chains-comment-credential\nunknown: dropped-chain-metadata\nchains:\n  - group: 'https://example.invalid/cha1'\n    nodes: ['https://example.invalid/cha2', DIRECT]\n    enabled: true\n")
+	for name, content := range map[string][]byte{"merge.yaml": merge, "rule-edits.yaml": rules, "chain-edits.yaml": chains} {
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), content, 0600))
+	}
+	store := newMemorySyncStore()
+	svc := NewSyncService()
+	svc.openStore = func(context.Context, string) (syncinfra.Store, error) { return store, nil }
+	archive := filepath.Join(t.TempDir(), "default.tar.gz")
+	_, err := svc.ExportArchive(archive, true)
+	require.NoError(t, err)
+	fromArchive, err := syncinfra.ReadArchiveFile(archive)
+	require.NoError(t, err)
+	_, err = svc.Push(t.Context(), "fixture", "default", true)
+	require.NoError(t, err)
+	snapshot, err := store.Pull(t.Context(), "default")
+	require.NoError(t, err)
+	fromPush, err := syncinfra.DecodeTarGz(snapshot.Payload)
+	require.NoError(t, err)
+	require.Equal(t, fromArchive.MergeYAML, fromPush.MergeYAML)
+	require.Equal(t, fromArchive.RuleEdits, fromPush.RuleEdits)
+	require.Equal(t, fromArchive.ChainEdits, fromPush.ChainEdits)
+	for _, overlay := range [][]byte{fromArchive.MergeYAML, fromArchive.RuleEdits, fromArchive.ChainEdits} {
+		require.Contains(t, string(overlay), syncinfra.RedactedPlaceholder)
+		for _, credential := range []string{"-credential", "dropped-", "/ru1", "/ru2", "/cha1", "/cha2"} {
+			require.NotContains(t, string(overlay), credential)
+		}
+	}
+	_, err = svc.ImportArchive(archive)
+	require.NoError(t, err)
+	_, files, err := config.ReadProfileFiles()
+	require.NoError(t, err)
+	require.Contains(t, string(files.Merge), "alias-credential")
+	require.Contains(t, string(files.Rules), "/ru1")
+	require.Contains(t, string(files.Rules), "/ru2")
+	require.Contains(t, string(files.Chains), "/cha1")
+	require.Contains(t, string(files.Chains), "/cha2")
+
+	// The explicit unredacted archive remains an exact copy of all three overlays.
+	for name, content := range map[string][]byte{"merge.yaml": merge, "rule-edits.yaml": rules, "chain-edits.yaml": chains} {
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), content, 0600))
+	}
+	_, err = svc.ExportArchive(archive, false)
+	require.NoError(t, err)
+	raw, err := syncinfra.ReadArchiveFile(archive)
+	require.NoError(t, err)
+	require.Equal(t, merge, raw.MergeYAML)
+	require.Equal(t, rules, raw.RuleEdits)
+	require.Equal(t, chains, raw.ChainEdits)
+}
+
 func TestSyncServicePostgresPushStatusPull(t *testing.T) {
 	store := newMemorySyncStore()
 	svc := &SyncService{

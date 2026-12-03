@@ -2,6 +2,8 @@ package sync
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"net/url"
 	"path"
 	"regexp"
@@ -20,6 +22,7 @@ var (
 	hexTokenPattern    = regexp.MustCompile(`(?i)^[0-9a-f]{16,}$`)
 	opaqueTokenPattern = regexp.MustCompile(`^[A-Za-z0-9._~-]{24,}$`)
 	dsnKVPassword      = regexp.MustCompile(`(?i)(\b(?:ssl)?password\s*=\s*)('(?:\\'|[^'])*'|"(?:\\"|[^"])*"|\S+)`)
+	embeddedURL        = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s,'"<>]+`)
 )
 
 var sensitiveQueryKeys = []string{
@@ -253,17 +256,28 @@ func isSensitiveYAMLKey(key string) bool {
 
 // RedactYAML parses a YAML document and replaces sensitive credential values with RedactedPlaceholder.
 func RedactYAML(data []byte) ([]byte, int, error) {
+	return redactYAML(data, false)
+}
+
+func redactYAML(data []byte, editFields bool) ([]byte, int, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, 0, nil
 	}
 	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(&doc); errors.Is(err, io.EOF) {
+		return nil, 0, nil // A comments-only overlay has no portable fields.
+	} else if err != nil {
 		return nil, 0, err
 	}
-	count := redactYAMLNode(&doc, false)
-	if count == 0 {
-		return append([]byte(nil), data...), 0, nil
+	if err := decoder.Decode(&yaml.Node{}); err == nil {
+		return nil, 0, errors.New("expected a single YAML document")
+	} else if !errors.Is(err, io.EOF) {
+		return nil, 0, err
 	}
+	sensitive := make(map[*yaml.Node]bool)
+	markSensitiveYAML(&doc, false, make(map[*yaml.Node]bool), sensitive)
+	count := redactYAMLNode(&doc, sensitive, editFields)
 	encoded, err := encodeYAMLNode(&doc)
 	if err != nil {
 		return nil, 0, err
@@ -271,50 +285,85 @@ func RedactYAML(data []byte) ([]byte, int, error) {
 	return encoded, count, nil
 }
 
-func redactYAMLNode(node *yaml.Node, parentSensitive bool) int {
+func markSensitiveYAML(node *yaml.Node, inherited bool, visited, sensitive map[*yaml.Node]bool) {
 	if node == nil {
-		return 0
+		return
 	}
-	count := 0
+	if visited[node] && (!inherited || sensitive[node]) {
+		return
+	}
+	visited[node] = true
+	sensitive[node] = inherited
 	switch node.Kind {
-	case yaml.DocumentNode:
-		for _, child := range node.Content {
-			count += redactYAMLNode(child, parentSensitive)
-		}
+	case yaml.AliasNode:
+		markSensitiveYAML(node.Alias, inherited, visited, sensitive)
 	case yaml.MappingNode:
 		for i := 0; i+1 < len(node.Content); i += 2 {
-			k := node.Content[i]
-			v := node.Content[i+1]
-			sensitive := parentSensitive || (k.Kind == yaml.ScalarNode && isSensitiveYAMLKey(k.Value))
-			count += redactYAMLNode(v, sensitive)
+			key := yamlAliasTarget(node.Content[i])
+			credential := key != nil && key.Kind == yaml.ScalarNode && isSensitiveYAMLKey(key.Value)
+			markSensitiveYAML(node.Content[i+1], inherited || credential, visited, sensitive)
 		}
-	case yaml.SequenceNode:
-		for _, item := range node.Content {
-			count += redactYAMLNode(item, parentSensitive)
-		}
-	case yaml.ScalarNode:
-		if node.ShortTag() == "!!null" || strings.TrimSpace(node.Value) == "" || node.Value == RedactedPlaceholder {
-			return 0
-		}
-		if parentSensitive {
-			node.Tag = "!!str"
-			node.Value = RedactedPlaceholder
-			return 1
-		}
-		if strings.Contains(node.Value, "://") {
-			if cleaned, did := RedactURL(node.Value); did {
-				node.Tag = "!!str"
-				node.Value = cleaned
-				return 1
-			}
+	default:
+		for _, child := range node.Content {
+			markSensitiveYAML(child, inherited, visited, sensitive)
 		}
 	}
+}
+
+func redactYAMLNode(node *yaml.Node, sensitive map[*yaml.Node]bool, editFields bool) int {
+	node.HeadComment, node.LineComment, node.FootComment = "", "", ""
+	if node.Kind == yaml.ScalarNode && node.ShortTag() != "!!null" && strings.TrimSpace(node.Value) != "" {
+		value := node.Value
+		switch {
+		case sensitive[node]:
+			value = RedactedPlaceholder
+		case editFields:
+			value = redactEditURLs(value)
+		default:
+			value, _ = RedactURL(value)
+		}
+		if value != node.Value {
+			node.Tag = "!!str"
+			node.Value = value
+			return 1
+		}
+	}
+	count := 0
+	for _, child := range node.Content {
+		count += redactYAMLNode(child, sensitive, editFields)
+	}
 	return count
+}
+
+func redactEditURLs(value string) string {
+	if match := embeddedURL.FindStringIndex(value); match != nil && match[0] == 0 && !strings.ContainsAny(value, " \t\r\n") {
+		return RedactSubscriptionURL(value)
+	}
+	return embeddedURL.ReplaceAllStringFunc(value, func(raw string) string {
+		url := strings.TrimRight(raw, ")")
+		return RedactSubscriptionURL(url) + raw[len(url):]
+	})
+}
+
+func yamlAliasTarget(n *yaml.Node) *yaml.Node {
+	if n != nil && n.Kind == yaml.AliasNode {
+		return n.Alias
+	}
+	return n
 }
 
 // RestoreRedactedYAML merges incoming YAML with existing local YAML so any field equal to
 // RedactedPlaceholder preserves the existing local non-empty credential when present.
 func RestoreRedactedYAML(incoming, existing []byte) ([]byte, int, error) {
+	return restoreRedactedYAML(incoming, existing, false)
+}
+
+// RestoreRedactedEdits keeps a local value only when it matches the exported form.
+func RestoreRedactedEdits(incoming, existing []byte) ([]byte, int, error) {
+	return restoreRedactedYAML(incoming, existing, true)
+}
+
+func restoreRedactedYAML(incoming, existing []byte, editFields bool) ([]byte, int, error) {
 	if len(bytes.TrimSpace(incoming)) == 0 || len(bytes.TrimSpace(existing)) == 0 {
 		return incoming, 0, nil
 	}
@@ -326,7 +375,7 @@ func RestoreRedactedYAML(incoming, existing []byte) ([]byte, int, error) {
 		// Existing file is unreadable; fall back to incoming verbatim.
 		return incoming, 0, nil
 	}
-	preserved := restoreYAMLNode(&inDoc, &exDoc)
+	preserved := restoreYAMLNode(&inDoc, &exDoc, editFields, make(map[[2]*yaml.Node]bool))
 	if preserved == 0 {
 		return incoming, 0, nil
 	}
@@ -337,15 +386,21 @@ func RestoreRedactedYAML(incoming, existing []byte) ([]byte, int, error) {
 	return encoded, preserved, nil
 }
 
-func restoreYAMLNode(in, ex *yaml.Node) int {
+func restoreYAMLNode(in, ex *yaml.Node, editFields bool, seen map[[2]*yaml.Node]bool) int {
+	in, ex = yamlAliasTarget(in), yamlAliasTarget(ex)
 	if in == nil || ex == nil {
 		return 0
 	}
+	pair := [2]*yaml.Node{in, ex}
+	if seen[pair] {
+		return 0
+	}
+	seen[pair] = true
 	if in.Kind == yaml.DocumentNode && ex.Kind == yaml.DocumentNode && len(in.Content) > 0 && len(ex.Content) > 0 {
-		return restoreYAMLNode(in.Content[0], ex.Content[0])
+		return restoreYAMLNode(in.Content[0], ex.Content[0], editFields, seen)
 	}
 	if in.Kind == yaml.ScalarNode && ex.Kind == yaml.ScalarNode {
-		if ContainsRedacted(in.Value) && ex.Value != "" && !ContainsRedacted(ex.Value) {
+		if ContainsRedacted(in.Value) && ex.Value != "" && !ContainsRedacted(ex.Value) && (!editFields || redactEditURLs(ex.Value) == in.Value) {
 			in.Value = ex.Value
 			in.Tag = ex.Tag
 			return 1
@@ -365,7 +420,7 @@ func restoreYAMLNode(in, ex *yaml.Node) int {
 				continue
 			}
 			if match, ok := exMap[in.Content[i].Value]; ok {
-				preserved += restoreYAMLNode(in.Content[i+1], match)
+				preserved += restoreYAMLNode(in.Content[i+1], match, editFields, seen)
 			}
 		}
 		return preserved
@@ -384,12 +439,12 @@ func restoreYAMLNode(in, ex *yaml.Node) int {
 				// Named entries must never fall back to positional matching,
 				// otherwise a newly inserted proxy would inherit another proxy's credentials.
 				if match, ok := exByName[name]; ok {
-					preserved += restoreYAMLNode(item, match)
+					preserved += restoreYAMLNode(item, match, editFields, seen)
 				}
 				continue
 			}
 			if len(exByName) == 0 && idx < len(ex.Content) {
-				preserved += restoreYAMLNode(item, ex.Content[idx])
+				preserved += restoreYAMLNode(item, ex.Content[idx], editFields, seen)
 			}
 		}
 		return preserved

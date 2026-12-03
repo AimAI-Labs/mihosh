@@ -90,8 +90,8 @@ type Bundle struct {
 }
 
 // BuildBundle constructs a portable Bundle from local Mihosh configuration and overlay files.
-// When redact is true, sensitive credentials in subscription URLs and merge.yaml are replaced
-// with RedactedPlaceholder.
+// When redact is true, portable overlays and subscription URLs use the default
+// credential redaction policy.
 func BuildBundle(cfg *config.Config, mergeYAML, ruleEdits, chainEdits []byte, redact bool) (Bundle, error) {
 	if cfg == nil {
 		c := config.DefaultConfig
@@ -135,33 +135,33 @@ func BuildBundle(cfg *config.Config, mergeYAML, ruleEdits, chainEdits []byte, re
 		subs = append(subs, cloned)
 	}
 
-	var outMerge []byte
-	if len(bytes.TrimSpace(mergeYAML)) > 0 {
-		if redact {
-			cleaned, n, err := RedactYAML(mergeYAML)
-			if err != nil {
-				return Bundle{}, fmt.Errorf("redact merge.yaml: %w", err)
-			}
-			outMerge = cleaned
-			redactedCount += n
-		} else {
-			outMerge = append([]byte(nil), mergeYAML...)
-		}
-	}
-
 	files := []string{entryManifest, entryConfig}
-	if len(bytes.TrimSpace(outMerge)) > 0 {
-		files = append(files, entryMerge)
-	}
-	var outRules []byte
-	if len(bytes.TrimSpace(ruleEdits)) > 0 {
-		outRules = append([]byte(nil), ruleEdits...)
-		files = append(files, entryRuleEdits)
-	}
-	var outChains []byte
-	if len(bytes.TrimSpace(chainEdits)) > 0 {
-		outChains = append([]byte(nil), chainEdits...)
-		files = append(files, entryChainEdits)
+	var outMerge, outRules, outChains []byte
+	for _, overlay := range []struct {
+		name string
+		data []byte
+		out  *[]byte
+	}{
+		{entryMerge, mergeYAML, &outMerge},
+		{entryRuleEdits, ruleEdits, &outRules},
+		{entryChainEdits, chainEdits, &outChains},
+	} {
+		if len(bytes.TrimSpace(overlay.data)) == 0 {
+			continue
+		}
+		if redact {
+			cleaned, count, err := redactBundleOverlay(overlay.name, overlay.data)
+			if err != nil {
+				return Bundle{}, fmt.Errorf("redact %s: %w", overlay.name, err)
+			}
+			*overlay.out = cleaned
+			redactedCount += count
+		} else {
+			*overlay.out = append([]byte(nil), overlay.data...)
+		}
+		if len(*overlay.out) > 0 {
+			files = append(files, overlay.name)
+		}
 	}
 
 	return Bundle{
@@ -183,6 +183,42 @@ func BuildBundle(cfg *config.Config, mergeYAML, ruleEdits, chainEdits []byte, re
 		RuleEdits:  outRules,
 		ChainEdits: outChains,
 	}, nil
+}
+
+func redactBundleOverlay(name string, data []byte) ([]byte, int, error) {
+	var fields any
+	var err error
+	switch name {
+	case entryRuleEdits:
+		var rules profile.RuleEdits
+		rules, err = profile.DecodeRuleEdits(data)
+		if err == nil {
+			// A legacy directive can reference an anchor outside the portable fields.
+			// Resolve each directive independently and preserve their application order.
+			for i := 1; i < len(rules.Legacy.Content); i += 2 {
+				var value any
+				if err := rules.Legacy.Content[i].Decode(&value); err != nil {
+					return nil, 0, errors.New("invalid legacy rule directive")
+				}
+				if err := rules.Legacy.Content[i].Encode(value); err != nil {
+					return nil, 0, err
+				}
+			}
+		}
+		fields = rules
+	case entryChainEdits:
+		fields, err = profile.DecodeChainEdits(data)
+	default:
+		return RedactYAML(data)
+	}
+	if err != nil {
+		return nil, 0, errors.New("invalid overlay fields")
+	}
+	encoded, err := marshalBundleYAML(fields)
+	if err != nil {
+		return nil, 0, err
+	}
+	return redactYAML(encoded, true)
 }
 
 // ContentSHA256 computes a deterministic SHA-256 digest of the bundle's semantic contents
