@@ -49,6 +49,7 @@ type State struct {
 	protoFilter string
 
 	filterList           common.FilterList
+	selectionCleared     bool
 	connDetailMode       bool
 	connDetailSnapshot   *model.Connection
 	routeRequest         uint64
@@ -74,6 +75,7 @@ type State struct {
 	topNModalPanel   common.ScrollablePanel
 
 	doubleClickDetector common.DoubleClickDetector[MouseTarget]
+	lastConnectionClick string
 
 	connGen    uint64
 	topNCache  *topNCache
@@ -182,19 +184,21 @@ func (s State) visibleClosedConnections() []model.Connection {
 
 // TogglePause 切换连接列表实时刷新暂停状态（冻结时复制快照，后台继续接收 WS）
 func (s State) TogglePause() State {
-	s.queryCache.reset()
 	if !s.paused {
+		s.queryCache.reset()
 		s.paused = true
 		s.pausedUpdates = 0
 		s.frozenConnections = cloneConnectionsResponse(s.Connections)
 		s.frozenClosedConns = append([]model.Connection(nil), s.cachedClosedConns...)
 		return s
 	}
+	selected := s.activeSelectionID()
+	s.queryCache.reset()
 	s.paused = false
 	s.frozenConnections = nil
 	s.frozenClosedConns = nil
 	s.pausedUpdates = 0
-	s.filterList.SetItemCount(s.filteredConnCount())
+	s.retainActiveSelection(selected)
 	return s
 }
 
@@ -289,11 +293,15 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 	if detailDuration == "" && s.connDetailSnapshot != nil {
 		detailDuration = utils.FormatDuration(s.connDetailSnapshot.Start)
 	}
+	selected := s.filterList.Cursor
+	if s.selectionCleared {
+		selected = -1
+	}
 	return PageState{
 		Connections:          s.visibleConnections(),
 		Width:                width,
 		Height:               height,
-		SelectedIndex:        s.filterList.Cursor,
+		SelectedIndex:        selected,
 		ScrollTop:            s.filterList.ScrollTop,
 		FilterText:           s.filterList.FilterValue(),
 		FilterInput:          s.filterList.FilterView(),
@@ -427,7 +435,11 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		// 过滤输入模式
 		if s.filterList.FilterMode() {
 			s.filterList.SetItemCount(s.filteredConnCount())
+			before := s.filterList.FilterValue()
 			_, cmd := s.filterList.Update(msg)
+			if s.filterList.FilterValue() != before {
+				s.selectionCleared = false
+			}
 			s.filterList.SetItemCount(s.filteredConnCount()) // Update again after filter string changes
 			return s, cmd
 		}
@@ -506,6 +518,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 
 		case msg.String() == "s":
 			s.sortField = (s.sortField + 1) % connSortFieldCount
+			s.selectionCleared = false
 			s.filterList.SetCursor(0)
 			s.filterList.ScrollTop = 0
 			s.inlineDetailPanel.Reset()
@@ -517,6 +530,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			} else {
 				s.sortDesc = !s.sortDesc
 			}
+			s.selectionCleared = false
 			s.filterList.SetCursor(0)
 			s.filterList.ScrollTop = 0
 			s.inlineDetailPanel.Reset()
@@ -530,6 +544,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			default:
 				s.protoFilter = ""
 			}
+			s.selectionCleared = false
 			s.filterList.SetCursor(0)
 			s.filterList.ScrollTop = 0
 			s.filterList.SetItemCount(s.filteredConnCount())
@@ -537,6 +552,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 
 		case msg.String() == "f":
 			s.filterField = (s.filterField + 1) % connFilterFieldCount
+			s.selectionCleared = false
 			s.filterList.SetCursor(0)
 			s.filterList.ScrollTop = 0
 			s.filterList.SetItemCount(s.filteredConnCount())
@@ -553,23 +569,17 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				}
 			}
 
-		case key.Matches(msg, common.Keys.Up):
+		case key.Matches(msg, common.Keys.Up, common.Keys.Down):
 			if s.inlineDetailFocused {
 				s.inlineDetailPanel.SetMaxScroll(50)
 				s.inlineDetailPanel.Update(msg)
 			} else {
 				s.filterList.SetItemCount(s.filteredConnCount())
-				s.filterList.Update(msg)
-				s.inlineDetailPanel.Reset()
-			}
-
-		case key.Matches(msg, common.Keys.Down):
-			if s.inlineDetailFocused {
-				s.inlineDetailPanel.SetMaxScroll(50)
-				s.inlineDetailPanel.Update(msg)
-			} else {
-				s.filterList.SetItemCount(s.filteredConnCount())
-				s.filterList.Update(msg)
+				if s.selectionCleared {
+					s.selectionCleared = false
+				} else {
+					s.filterList.Update(msg)
+				}
 				s.inlineDetailPanel.Reset()
 			}
 
@@ -579,8 +589,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		case msg.String() == "x":
 			if !s.readOnly && s.connViewMode == ConnViewActive {
 				conn := s.selectedConnection()
-				if conn != nil {
+				if conn != nil && conn.ID != "" {
 					id := conn.ID
+					s.selectionCleared = true
 					s.removeFrozenConnection(id)
 					return s, tea.Sequence(
 						CloseConnection(s.client, id),
@@ -605,6 +616,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 						}
 					}
 					s.removeFrozenConnections(ids)
+					s.selectionCleared = true
 					s.filterList.SetItemCount(s.filteredConnCount())
 					return s, tea.Sequence(
 						CloseConnectionsByIDs(s.client, ids),
@@ -615,6 +627,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 					s.frozenConnections.Connections = nil
 					s.filterList.SetItemCount(0)
 				}
+				s.selectionCleared = true
 				return s, tea.Sequence(
 					CloseAllConnections(s.client),
 					FetchConnections(s.client),
@@ -629,6 +642,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				s.inlineDetailFocused = false
 			} else if s.filterList.FilterValue() != "" || s.protoFilter != "" || s.filterField != ConnFilterAll {
 				s.filterList.ResetFilter()
+				s.selectionCleared = false
 				s.protoFilter = ""
 				s.filterField = ConnFilterAll
 				s.filterList.SetItemCount(s.filteredConnCount())
@@ -660,6 +674,8 @@ func (s *State) setConnViewMode(mode int) {
 		mode = ConnViewTraffic
 	}
 	s.connViewMode = mode
+	s.selectionCleared = false
+	s.lastConnectionClick = ""
 	s.filterList.SetItemCount(s.filteredConnCount())
 	s.filterList.SetCursor(0)
 	s.filterList.ScrollTop = 0
@@ -667,6 +683,9 @@ func (s *State) setConnViewMode(mode int) {
 
 // selectedConnection 获取当前选中的连接（与渲染、鼠标命中共享同一筛选排序结果）
 func (s State) selectedConnection() *model.Connection {
+	if s.selectionCleared {
+		return nil
+	}
 	conns := s.filteredConnections()
 	if s.filterList.Cursor < 0 || s.filterList.Cursor >= len(conns) {
 		return nil

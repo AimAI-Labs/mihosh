@@ -178,14 +178,7 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		m.connsState, cmd = m.connsState.Update(msg)
 		return m, cmd
 
-	case messages.ConnectionClosedMsg:
-		m.connsState = m.connsState.ApplyConnectionClosed()
-
-	case messages.AllConnectionsClosedMsg:
-		m.connsState = m.connsState.ApplyAllConnectionsClosed()
-
 	case messages.FilteredConnectionsClosedMsg:
-		m.connsState = m.connsState.ApplyAllConnectionsClosed()
 		if msg.Failed > 0 {
 			m.publishNotice(i18n.Tf("conns.close_matched_partial", msg.Closed, msg.Failed), messages.NoticeWarning)
 		} else if msg.Closed > 0 {

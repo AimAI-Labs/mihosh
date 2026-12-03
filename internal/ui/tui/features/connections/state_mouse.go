@@ -206,11 +206,18 @@ func (s State) HandleMouseLeft(
 			return s, nil
 		}
 		s.filterList.SetItemCount(s.filteredConnCount())
+		s.selectionCleared = false
 		if s.filterList.Cursor != hit.Index {
 			s.filterList.SetCursor(hit.Index)
 			s.inlineDetailPanel.Reset()
 		}
-		if !s.doubleClickDetector.IsDoubleClick(MouseTargetConnection, hit.Index, now) {
+		conn := s.selectedConnection()
+		if conn == nil {
+			return s, nil
+		}
+		double := s.doubleClickDetector.IsDoubleClick(MouseTargetConnection, 0, now) && s.lastConnectionClick == conn.ID
+		s.lastConnectionClick = conn.ID
+		if !double {
 			return s, nil
 		}
 		return s.openSelectedConnectionDetail()
@@ -301,6 +308,10 @@ func (s State) HandleMouseScroll(up bool, mainX, mainY, mainWidth, mainHeight in
 	s.inlineDetailFocused = false
 
 	s.filterList.SetItemCount(count)
+	if s.selectionCleared && count > 0 {
+		s.selectionCleared = false
+		return s, nil
+	}
 	if up {
 		if s.filterList.Cursor > 0 {
 			s.filterList.SetCursor(s.filterList.Cursor - 1)

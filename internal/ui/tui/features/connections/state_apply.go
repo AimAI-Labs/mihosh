@@ -85,6 +85,10 @@ func (s State) applyWSConnectionsAt(data service.ConnectionsData, now time.Time)
 
 // ApplyConnections 替换活跃连接快照
 func (s State) ApplyConnections(resp *model.ConnectionsResponse) State {
+	var selected string
+	if !s.paused {
+		selected = s.activeSelectionID()
+	}
 	s.connGen++
 	s.Connections = resp
 	// 页面不可见时也要释放缓存对旧快照的引用。
@@ -95,28 +99,36 @@ func (s State) ApplyConnections(resp *model.ConnectionsResponse) State {
 	if s.paused {
 		s.pausedUpdates++
 	} else {
+		s.retainActiveSelection(selected)
+	}
+	return s
+}
+
+func (s State) activeSelectionID() string {
+	if s.connViewMode == ConnViewActive {
+		if selected := s.selectedConnection(); selected != nil {
+			return selected.ID
+		}
+	}
+	return ""
+}
+
+func (s *State) retainActiveSelection(id string) {
+	if id == "" {
 		s.filterList.SetItemCount(s.filteredConnCount())
+		return
 	}
-	return s
-}
-
-// ApplyConnectionClosed 处理单连接关闭后的索引调整
-func (s State) ApplyConnectionClosed() State {
-	if s.filterList.Cursor > 0 {
-		// 临时借用 SetCursor 只更新值，实际限制由随后的 SetItemCount 保证
-		s.filterList.Cursor--
+	visible := s.filteredConnections()
+	s.filterList.SetItemCount(len(visible))
+	for i, conn := range visible {
+		if conn.ID == id {
+			s.filterList.SetCursor(i)
+			return
+		}
 	}
-	// 确保选中索引不超过连接数量上限
-	connCount := s.filteredConnCount()
-	s.filterList.SetItemCount(connCount)
-	return s
-}
-
-// ApplyAllConnectionsClosed 所有连接关闭后重置状态
-func (s State) ApplyAllConnectionsClosed() State {
-	s.filterList.SetCursor(0)
-	s.filterList.ScrollTop = 0
-	return s
+	s.selectionCleared = true
+	s.lastConnectionClick = ""
+	s.inlineDetailPanel.Reset()
 }
 
 // ApplyIPInfoMsg 仅在详情仍打开且请求 ID 匹配时应用异步 GeoIP 结果，防止旧请求覆盖新连接。

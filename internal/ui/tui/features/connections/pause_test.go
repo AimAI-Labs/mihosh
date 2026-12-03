@@ -11,7 +11,49 @@ import (
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/require"
 )
+
+func TestActiveSelectionFollowsIDAcrossRefreshAndPause(t *testing.T) {
+	s := NewState("", nil, nil, 0, nil)
+	s.setConnViewMode(ConnViewActive)
+	s.sortField = ConnSortSpeed
+	snapshot := func(conns ...api.ConnectionData) api.ConnectionsData {
+		return api.ConnectionsData{Connections: conns}
+	}
+	a, b := api.ConnectionData{ID: "alpha", DownloadSpeed: 50}, api.ConnectionData{ID: "beta", DownloadSpeed: 10}
+	s = s.ApplyWSConnections(snapshot(a, b))
+	require.Equal(t, "alpha", s.selectedConnection().ID)
+	a.DownloadSpeed, b.DownloadSpeed = 10, 50
+	s = s.ApplyWSConnections(snapshot(a, b))
+	require.Equal(t, "alpha", s.selectedConnection().ID)
+	require.Equal(t, 1, s.ToPageState(nil, 120, 30).SelectedIndex)
+	detail, _ := s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	require.Equal(t, "alpha", detail.connDetailSnapshot.ID)
+
+	s = s.TogglePause().ApplyWSConnections(snapshot(b))
+	require.Equal(t, "alpha", s.selectedConnection().ID)
+	s = s.TogglePause()
+	require.Nil(t, s.selectedConnection())
+	s.inlineDetailMode = true
+	page := s.ToPageState(nil, 120, 30)
+	require.Equal(t, -1, page.SelectedIndex)
+	_ = RenderConnectionsPage(page)
+	for _, msg := range []tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune("x")}, {Type: tea.KeyEnter}} {
+		next, cmd := s.Update(msg)
+		require.Nil(t, cmd)
+		require.False(t, next.connDetailMode)
+	}
+	s = s.ApplyConnections(&model.ConnectionsResponse{Connections: []model.Connection{{ID: "beta"}, {ID: "gamma"}}})
+	require.Nil(t, s.selectedConnection(), "subsequent snapshots must not select a replacement")
+	next, _ := s.Update(tea.KeyMsg{Type: tea.KeyDown})
+	require.NotNil(t, next.selectedConnection())
+	x, y, ok := findConnMousePoint(s, 120, 30, MouseTargetConnection, 1)
+	require.True(t, ok)
+	next, _ = s.HandleMouseLeft(x, y, 120, 30)
+	require.NotNil(t, next.selectedConnection())
+	require.Equal(t, s.filteredConnections()[1].ID, next.selectedConnection().ID)
+}
 
 func TestConnectionsPauseFreezesActiveAndHistoryWhileContinuingWS(t *testing.T) {
 	i18n.Init()

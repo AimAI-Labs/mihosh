@@ -91,12 +91,19 @@ func resolveConnectionListLayout(state PageState, total int) connectionListLayou
 	}
 	// Keep the existing three-row footer/hint budget and inline split.
 	maxDisplay := max(1, state.Height-layout.rowsY-3)
-	if state.InlineMode && total > 0 {
+	if state.InlineMode && total > 0 && state.SelectedIndex >= 0 {
 		layout.detailHeight = max(5, maxDisplay/2)
 		maxDisplay = max(3, maxDisplay-layout.detailHeight)
 	}
-	window := common.ResolveListWindow(total, state.SelectedIndex, state.ScrollTop, maxDisplay)
+	selected := state.SelectedIndex
+	if selected < 0 {
+		selected = state.ScrollTop
+	}
+	window := common.ResolveListWindow(total, selected, state.ScrollTop, maxDisplay)
 	layout.selected, layout.scrollTop, layout.end = window.Selected, window.Start, window.End
+	if state.SelectedIndex < 0 {
+		layout.selected = -1
+	}
 	layout.dataY = layout.rowsY
 	rowCount := max(1, layout.end-layout.scrollTop)
 	if layout.scrollTop > 0 {
