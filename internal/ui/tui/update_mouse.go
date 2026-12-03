@@ -61,6 +61,9 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m.handleStatusMenuMouse(msg)
 	}
 	page := m.mainPageLayout()
+	if isMouseLeftPress(msg) && msg.Y != page.statusRow()+1 {
+		m.cancelPendingMetricClick()
+	}
 	capture := m.pageInputCapture()
 	if (m.currentPage == layout.PageConnections && m.connsState.DetailMode()) ||
 		(m.currentPage == layout.PageCore && m.coreState.IsMihomoPage()) {

@@ -42,6 +42,14 @@ func doubleClickStatusMenu(m Model, now *time.Time, x, y int) (Model, tea.Cmd) {
 	return clickStatusMenu(m, x, y)
 }
 
+func flushPendingMetricClick(t *testing.T, m Model, cmd tea.Cmd) Model {
+	t.Helper()
+	require.NotNil(t, cmd)
+	require.True(t, m.statusMenu.pending.active)
+	next, _ := m.update(statusMetricClickTimeoutMsg{id: m.statusMenu.pending.id})
+	return next.(Model)
+}
+
 func TestStatusBarModeMenuAndNodeLocation(t *testing.T) {
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
 	i18n.Init()
@@ -123,15 +131,28 @@ func TestStatusBarMetricMenuPersistsSelectionAndOrder(t *testing.T) {
 		start := strings.Index(line, want.text)
 		require.NotEqual(t, -1, start)
 		x := lipgloss.Width(line[:start])
-		opened, _ := clickStatusMenu(m, x, row)
+		pendingModel, cmd := clickStatusMenu(m, x, row)
+		require.Equal(t, statusMenuClosed, pendingModel.statusMenu.kind)
+		require.True(t, pendingModel.statusMenu.pending.active)
+		opened := flushPendingMetricClick(t, pendingModel, cmd)
 		require.Equal(t, statusMenuMetricDetail, opened.statusMenu.kind)
 		require.Equal(t, want.key, opened.statusMenu.metric)
 		require.Equal(t, x, opened.statusMenu.anchor)
 
 		now = now.Add(time.Second)
-		picker, _ := doubleClickStatusMenu(m, &now, x, row)
+		firstClick, firstCmd := clickStatusMenu(m, x, row)
+		require.Equal(t, statusMenuClosed, firstClick.statusMenu.kind)
+		require.NotNil(t, firstCmd)
+		staleID := firstClick.statusMenu.pending.id
+		now = now.Add(150 * time.Millisecond)
+		picker, secondCmd := clickStatusMenu(firstClick, x, row)
+		require.Nil(t, secondCmd)
 		require.Equal(t, statusMenuMetrics, picker.statusMenu.kind)
 		require.Equal(t, x, picker.statusMenu.anchor)
+		require.False(t, picker.statusMenu.pending.active)
+		// Stale timeout from first click must not overwrite the metrics picker.
+		afterStale, _ := picker.update(statusMetricClickTimeoutMsg{id: staleID})
+		require.Equal(t, statusMenuMetrics, afterStale.(Model).statusMenu.kind)
 	}
 
 	now = now.Add(time.Second)
@@ -312,27 +333,90 @@ func TestStatusBarMetricDetailClickSwitchSlowCloseAndDoubleClickUpgrade(t *testi
 	require.Len(t, bar.MetricItems, 3)
 	row := m.mainPageLayout().statusRow() + 1
 
-	// Single-click speed -> opens speed detail.
-	m, _ = clickStatusMenu(m, bar.MetricItems[0].Span.Start, row)
+	// Single-click speed -> waits for double-click window, then opens speed detail.
+	var cmd tea.Cmd
+	m, cmd = clickStatusMenu(m, bar.MetricItems[0].Span.Start, row)
+	require.Equal(t, statusMenuClosed, m.statusMenu.kind)
+	m = flushPendingMetricClick(t, m, cmd)
 	require.Equal(t, statusMenuMetricDetail, m.statusMenu.kind)
 	require.Equal(t, "speed", m.statusMenu.metric)
 
-	// Click core_memory while speed detail is open -> switches directly to core_memory detail.
-	m, _ = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	// Click core_memory while speed detail is open -> deferred until timeout, then switches to core_memory detail.
+	m, cmd = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	require.Equal(t, "speed", m.statusMenu.metric)
+	m = flushPendingMetricClick(t, m, cmd)
 	require.Equal(t, statusMenuMetricDetail, m.statusMenu.kind)
 	require.Equal(t, "core_memory", m.statusMenu.metric)
 
-	// Advance clock past double-click threshold and click core_memory again -> closes popup.
+	// Double-clicking core_memory while speed detail is open goes directly to statusMenuMetrics without flashing core_memory detail.
+	now = now.Add(time.Second)
+	m.openMetricDetail("speed", bar.MetricItems[0].Span.Start)
+	m, cmd = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	require.Equal(t, statusMenuMetricDetail, m.statusMenu.kind)
+	require.Equal(t, "speed", m.statusMenu.metric)
+	require.NotNil(t, cmd)
+	staleID := m.statusMenu.pending.id
+	now = now.Add(150 * time.Millisecond)
+	m, cmd = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	require.Nil(t, cmd)
+	require.Equal(t, statusMenuMetrics, m.statusMenu.kind)
+	nextAfterStale, _ := m.update(statusMetricClickTimeoutMsg{id: staleID})
+	m = nextAfterStale.(Model)
+	require.Equal(t, statusMenuMetrics, m.statusMenu.kind)
+
+	// Close metrics picker, open core_memory detail, then re-click core_memory slowly -> closes immediately,
+	// and a rapid second click within 150ms opens statusMenuMetrics without re-opening detail.
+	m.closeStatusMenu(true)
+	now = now.Add(time.Second)
+	m, cmd = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	m = flushPendingMetricClick(t, m, cmd)
+	require.Equal(t, statusMenuMetricDetail, m.statusMenu.kind)
+	require.Equal(t, "core_memory", m.statusMenu.metric)
+
 	now = now.Add(500 * time.Millisecond)
-	m, _ = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	m, cmd = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	require.Nil(t, cmd)
 	require.Equal(t, statusMenuClosed, m.statusMenu.kind)
 
-	// Click core_memory then click again within 150ms -> upgrades directly to statusMenuMetrics.
-	m, _ = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
-	require.Equal(t, statusMenuMetricDetail, m.statusMenu.kind)
 	now = now.Add(150 * time.Millisecond)
-	m, _ = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	m, cmd = clickStatusMenu(m, bar.MetricItems[2].Span.Start, row)
+	require.Nil(t, cmd)
 	require.Equal(t, statusMenuMetrics, m.statusMenu.kind)
+
+	// Cancelling a pending single click via keypress or non-status-bar click discards the stale timeout.
+	m.closeStatusMenu(true)
+	now = now.Add(time.Second)
+	m, cmd = clickStatusMenu(m, bar.MetricItems[0].Span.Start, row)
+	require.NotNil(t, cmd)
+	cancelledID := m.statusMenu.pending.id
+	nextKey, _ := m.update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = nextKey.(Model)
+	require.False(t, m.statusMenu.pending.active)
+	afterKeyTimeout, _ := m.update(statusMetricClickTimeoutMsg{id: cancelledID})
+	require.Equal(t, statusMenuClosed, afterKeyTimeout.(Model).statusMenu.kind)
+
+	now = now.Add(time.Second)
+	m, cmd = clickStatusMenu(m, bar.MetricItems[0].Span.Start, row)
+	require.NotNil(t, cmd)
+	cancelledClickID := m.statusMenu.pending.id
+	m, _ = clickStatusMenu(m, 5, 5)
+	require.False(t, m.statusMenu.pending.active)
+	afterMouseTimeout, _ := m.update(statusMetricClickTimeoutMsg{id: cancelledClickID})
+	require.Equal(t, statusMenuClosed, afterMouseTimeout.(Model).statusMenu.kind)
+
+	// Real tea.Tick command execution opens the detail popup after clickDelay.
+	m.closeStatusMenu(true)
+	m.statusMenu.clickDelay = time.Millisecond
+	now = now.Add(time.Second)
+	m, cmd = clickStatusMenu(m, bar.MetricItems[1].Span.Start, row)
+	require.NotNil(t, cmd)
+	tickMsg := cmd()
+	timeoutMsg, ok := tickMsg.(statusMetricClickTimeoutMsg)
+	require.True(t, ok)
+	afterTick, _ := m.update(timeoutMsg)
+	m = afterTick.(Model)
+	require.Equal(t, statusMenuMetricDetail, m.statusMenu.kind)
+	require.Equal(t, "total", m.statusMenu.metric)
 }
 
 func TestStatusBarMetricDetailViewsAllSixMetrics(t *testing.T) {
@@ -463,7 +547,9 @@ func TestStatusBarMetricDetailKeyboardAndNarrowScroll(t *testing.T) {
 	}
 
 	bar := m.statusBar()
-	m, _ = clickStatusMenu(m, bar.MetricItems[0].Span.Start, m.mainPageLayout().statusRow()+1)
+	var cmd tea.Cmd
+	m, cmd = clickStatusMenu(m, bar.MetricItems[0].Span.Start, m.mainPageLayout().statusRow()+1)
+	m = flushPendingMetricClick(t, m, cmd)
 	require.Equal(t, statusMenuMetricDetail, m.statusMenu.kind)
 	require.Equal(t, "speed", m.statusMenu.metric)
 

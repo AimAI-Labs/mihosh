@@ -18,7 +18,7 @@ func (m Model) usingSavedController() bool {
 }
 
 func (m Model) openControllers() (tea.Model, tea.Cmd) {
-	m.statusMenu = statusMenuState{}
+	m.closeStatusMenu(true)
 	var cmd tea.Cmd
 	m.controllers, cmd = m.controllers.Show()
 	return m, cmd

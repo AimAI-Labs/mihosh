@@ -32,6 +32,17 @@ const (
 
 var statusModes = [...]string{"rule", "global", "direct"}
 
+type pendingStatusMetricClick struct {
+	id     uint64
+	metric string
+	anchor int
+	active bool
+}
+
+type statusMetricClickTimeoutMsg struct {
+	id uint64
+}
+
 type statusMenuState struct {
 	kind                  statusMenuKind
 	metric                string
@@ -39,7 +50,10 @@ type statusMenuState struct {
 	draft                 []string
 	saving                bool
 	metricClicks          common.DoubleClickDetector[string]
+	pending               pendingStatusMetricClick
+	nextClickID           uint64
 	now                   func() time.Time
+	clickDelay            time.Duration
 }
 
 func (s statusMenuState) clock() time.Time {
@@ -47,6 +61,13 @@ func (s statusMenuState) clock() time.Time {
 		return s.now()
 	}
 	return time.Now()
+}
+
+func (s statusMenuState) singleClickDelay() time.Duration {
+	if s.clickDelay > 0 {
+		return s.clickDelay
+	}
+	return common.DefaultDoubleClickThreshold
 }
 
 type statusMetricsSavedMsg struct {
@@ -79,6 +100,24 @@ func (m Model) statusBar() layout.StatusBarLayout {
 	return layout.LayoutStatusBar(m.width, data)
 }
 
+func (m *Model) cancelPendingMetricClick() {
+	m.statusMenu.pending = pendingStatusMetricClick{}
+}
+
+func (m *Model) scheduleMetricDetail(metric string, anchor int) tea.Cmd {
+	m.statusMenu.nextClickID++
+	id := m.statusMenu.nextClickID
+	m.statusMenu.pending = pendingStatusMetricClick{
+		id:     id,
+		metric: metric,
+		anchor: anchor,
+		active: true,
+	}
+	return tea.Tick(m.statusMenu.singleClickDelay(), func(time.Time) tea.Msg {
+		return statusMetricClickTimeoutMsg{id: id}
+	})
+}
+
 func (m *Model) closeStatusMenu(resetClicks bool) {
 	clicks := m.statusMenu.metricClicks
 	if resetClicks {
@@ -86,7 +125,9 @@ func (m *Model) closeStatusMenu(resetClicks bool) {
 	}
 	m.statusMenu = statusMenuState{
 		metricClicks: clicks,
+		nextClickID:  m.statusMenu.nextClickID,
 		now:          m.statusMenu.now,
+		clickDelay:   m.statusMenu.clickDelay,
 	}
 }
 
@@ -96,12 +137,20 @@ func (m *Model) openMetricDetail(metric string, anchor int) {
 		metric:       metric,
 		anchor:       anchor,
 		metricClicks: m.statusMenu.metricClicks,
+		nextClickID:  m.statusMenu.nextClickID,
 		now:          m.statusMenu.now,
+		clickDelay:   m.statusMenu.clickDelay,
 	}
 }
 
 func (m *Model) openStatusMenu(kind statusMenuKind, anchor int) {
-	menu := statusMenuState{kind: kind, anchor: anchor, now: m.statusMenu.now}
+	menu := statusMenuState{
+		kind:        kind,
+		anchor:      anchor,
+		nextClickID: m.statusMenu.nextClickID,
+		now:         m.statusMenu.now,
+		clickDelay:  m.statusMenu.clickDelay,
+	}
 	switch kind {
 	case statusMenuMode:
 		if !m.connectionReady || m.client == nil || m.usingSavedController() {
@@ -328,8 +377,7 @@ func (m Model) handleStatusMenuMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			if s.kind == statusMenuMetricDetail && msg.Y == m.mainPageLayout().statusRow()+1 {
 				bar := m.statusBar()
 				if item, ok := bar.MetricAt(msg.X); ok {
-					m.handleStatusMetricClick(item.Key, msg.X, item.Span.Start)
-					return m, nil
+					return m, m.handleStatusMetricClick(item.Key, msg.X, item.Span.Start)
 				}
 				if bar.Metrics.Contains(msg.X) {
 					m.handleStatusMetricsAreaClick(msg.X)
@@ -406,22 +454,23 @@ func (m Model) saveStatusMenu() (tea.Model, tea.Cmd) {
 	}
 }
 
-func (m *Model) handleStatusMetricClick(metric string, clickX, spanStart int) {
+func (m *Model) handleStatusMetricClick(metric string, clickX, spanStart int) tea.Cmd {
 	now := m.statusMenu.clock()
-	if m.statusMenu.metricClicks.IsDoubleClick(metric, 0, now) {
+	if m.statusMenu.metricClicks.IsDoubleClickWithThreshold(metric, 0, now, m.statusMenu.singleClickDelay()) {
 		m.openStatusMenu(statusMenuMetrics, clickX)
-		return
+		return nil
 	}
 	if m.statusMenu.kind == statusMenuMetricDetail && m.statusMenu.metric == metric {
-		m.closeStatusMenu(true)
-		return
+		m.closeStatusMenu(false)
+		return nil
 	}
-	m.openMetricDetail(metric, spanStart)
+	return m.scheduleMetricDetail(metric, spanStart)
 }
 
 func (m *Model) handleStatusMetricsAreaClick(clickX int) {
+	m.cancelPendingMetricClick()
 	now := m.statusMenu.clock()
-	if m.statusMenu.metricClicks.IsDoubleClick("_metrics", 0, now) {
+	if m.statusMenu.metricClicks.IsDoubleClickWithThreshold("_metrics", 0, now, m.statusMenu.singleClickDelay()) {
 		m.openStatusMenu(statusMenuMetrics, clickX)
 		return
 	}
@@ -430,16 +479,33 @@ func (m *Model) handleStatusMetricsAreaClick(clickX int) {
 	}
 }
 
+func (m Model) applyStatusMetricClickTimeout(msg statusMetricClickTimeoutMsg) (tea.Model, tea.Cmd) {
+	if !m.statusMenu.pending.active || m.statusMenu.pending.id != msg.id {
+		return m, nil
+	}
+	pending := m.statusMenu.pending
+	m.cancelPendingMetricClick()
+	if m.controllers.Open || m.showHelp || m.notice.DetailsOpen || m.showUpdateDialog || m.guideState.Active {
+		return m, nil
+	}
+	if m.statusMenu.kind != statusMenuClosed && m.statusMenu.kind != statusMenuMetricDetail {
+		return m, nil
+	}
+	m.statusMenu.metricClicks = common.DoubleClickDetector[string]{}
+	m.openMetricDetail(pending.metric, pending.anchor)
+	return m, nil
+}
+
 func (m Model) handleStatusBarClick(x int) (tea.Model, tea.Cmd) {
 	bar := m.statusBar()
 	if item, ok := bar.MetricAt(x); ok {
-		m.handleStatusMetricClick(item.Key, x, item.Span.Start)
-		return m, nil
+		return m, m.handleStatusMetricClick(item.Key, x, item.Span.Start)
 	}
 	if bar.Metrics.Contains(x) {
 		m.handleStatusMetricsAreaClick(x)
 		return m, nil
 	}
+	m.cancelPendingMetricClick()
 	m.statusMenu.metricClicks = common.DoubleClickDetector[string]{}
 	switch {
 	case bar.Instance.Contains(x):

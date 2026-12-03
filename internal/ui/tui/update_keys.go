@@ -14,6 +14,7 @@ import (
 )
 
 func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	m.cancelPendingMetricClick()
 	if m.controllers.Open {
 		if msg.String() == "ctrl+c" {
 			m.onAppQuit()

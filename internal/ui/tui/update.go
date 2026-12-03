@@ -144,6 +144,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case statusMetricsSavedMsg:
 		return m.applyStatusMetricsSaved(msg)
 
+	case statusMetricClickTimeoutMsg:
+		return m.applyStatusMetricClickTimeout(msg)
+
 	default:
 		return m.handleWSMessages(msg)
 	}
