@@ -2,11 +2,22 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
+
+func TestNetworkRecoveryNoticePrintsRetryCommandOnSessionFailure(t *testing.T) {
+	i18n.Init()
+	var stderr bytes.Buffer
+	writeNetworkRecoveryNotice(&stderr, nil)
+	require.Empty(t, stderr.String())
+	writeNetworkRecoveryNotice(&stderr, errors.New("host cleanup failed"))
+	require.Contains(t, stderr.String(), "mihosh core network-recover")
+}
 
 func TestRootRejectsUnknownCommandsWithoutLaunchingTUI(t *testing.T) {
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())

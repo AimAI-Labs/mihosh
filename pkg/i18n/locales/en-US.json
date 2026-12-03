@@ -27,6 +27,7 @@
   "cli.root.long": "A full-featured CLI manager for mihomo.",
   "cli.root.err_load_config": "Failed to load config",
   "cli.root.err_start": "Failed to start",
+  "cli.root.network_recovery": "Could not restore system proxy or TUN settings on exit. Run mihosh core network-recover to retry.",
 
   "cli.proxy.empty_address": "Proxy address is empty. Check the mixed-port in your mihomo config",
   "cli.proxy.invalid_address": "Invalid proxy address: %s",

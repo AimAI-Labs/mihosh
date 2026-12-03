@@ -55,11 +55,20 @@ var rootCmd = &cobra.Command{
 		} else {
 			m.Close()
 		}
+		if app.CoreSvc != nil {
+			writeNetworkRecoveryNotice(cmd.ErrOrStderr(), app.CoreSvc.CloseError())
+		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", i18n.T("cli.root.err_start"), err)
 		}
 		return nil
 	},
+}
+
+func writeNetworkRecoveryNotice(w io.Writer, err error) {
+	if err != nil {
+		_, _ = fmt.Fprintln(w, i18n.T("cli.root.network_recovery"))
+	}
 }
 
 func init() {

@@ -133,11 +133,15 @@ func TestExitedCoreOperationsReturnNetworkRecoveryError(t *testing.T) {
 				err = s.Wait(context.Background())
 			case "close":
 				s.Close()
-				err = s.failure
+				s.Close()
+				err = s.CloseError()
 			}
 			require.ErrorContains(t, err, "desktop temporarily unavailable")
 			_, err = os.Stat(networkJournal(root))
 			require.NoError(t, err, "failed recovery must remain retryable")
+			n.fail = false
+			require.NoError(t, s.RecoverNetwork(context.Background()))
+			require.NoFileExists(t, networkJournal(root))
 		})
 	}
 }

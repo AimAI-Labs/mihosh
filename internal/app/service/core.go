@@ -27,6 +27,7 @@ type CoreService struct {
 	network        host.Network
 	startGuard     func(string) error
 	failure        error
+	closeErr       error
 	endpoint       config.MihomoEndpoint
 	control        *http.Server
 	controlOwner   coreOwner
@@ -246,10 +247,18 @@ func (s *CoreService) Close() {
 	s.mu.Lock()
 	if err := s.stopLocked(); err != nil {
 		s.failure = errors.Join(s.failure, err)
+		s.closeErr = err
 	}
 	cleanup := s.controlCleanup
 	s.mu.Unlock()
 	if cleanup != nil {
 		cleanup()
 	}
+}
+
+// CloseError reports the network cleanup result from the owned session core.
+func (s *CoreService) CloseError() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closeErr
 }

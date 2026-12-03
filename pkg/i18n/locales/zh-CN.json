@@ -27,6 +27,7 @@
   "cli.root.long": "一个功能完整的 mihomo 终端命令行工具，支持节点切换、测速等操作",
   "cli.root.err_load_config": "加载配置失败",
   "cli.root.err_start": "启动失败",
+  "cli.root.network_recovery": "退出时未能恢复系统代理或 TUN 设置。请运行 mihosh core network-recover 重试。",
 
   "cli.proxy.empty_address": "代理地址为空，请检查 mihomo 配置文件的 mixed-port 是否有效",
   "cli.proxy.invalid_address": "代理地址无效: %s",
