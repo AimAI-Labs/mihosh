@@ -56,6 +56,63 @@ detect_system() {
     echo_info "Detected System: $OS_TYPE $ARCH_TYPE"
 }
 
+release_asset_sha256() {
+    # Read only the selected asset object in the release metadata. Quoted JSON
+    # strings must stay intact so release notes cannot look like asset metadata.
+    awk -v wanted_name="$1" -v wanted_url="$2" '
+        {
+            remaining = $0
+            while (match(remaining, /"([^"\\]|\\.)*"|[][{}:,]|[^[:space:]"{}:,\[\]]+/)) {
+                token = substr(remaining, RSTART, RLENGTH)
+                remaining = substr(remaining, RSTART + RLENGTH)
+                if (token == "{" || token == "[") {
+                    if (depth == 1 && token == "[" && key == "\"assets\"" && prev == ":") assets = 1
+                    if (depth == 2 && assets && token == "{") name = link = digest = ""
+                    depth++
+                } else if (token == "}" || token == "]") {
+                    if (depth == 3 && assets && token == "}" && name == wanted_name && link == wanted_url) {
+                        selected = digest
+                        matches++
+                    }
+                    if (depth == 2) assets = 0
+                    depth--
+                } else if (token == ":") {
+                    key = prev
+                } else if (depth == 3 && assets && prev == ":" && token ~ /^"/) {
+                    value = substr(token, 2, length(token) - 2)
+                    if (key == "\"name\"") name = value
+                    if (key == "\"browser_download_url\"") link = value
+                    if (key == "\"digest\"") digest = value
+                }
+                prev = token
+            }
+        }
+        END {
+            if (matches != 1 || length(selected) != 71 || selected !~ /^sha256:[0-9a-fA-F]+$/) exit 1
+            print tolower(substr(selected, 8))
+        }' <<< "$RELEASE"
+}
+
+verify_release_archive() {
+    local archive="$1" asset="$2" expected actual
+    if ! expected=$(release_asset_sha256 "$asset" "$DOWNLOAD_URL/$asset"); then
+        echo_error "No SHA-256 digest available for $asset. Only verified release assets can be installed."
+        exit 1
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum < "$archive")
+    elif command -v shasum >/dev/null 2>&1; then
+        actual=$(shasum -a 256 < "$archive")
+    else
+        echo_error "SHA-256 verification requires sha256sum or shasum."
+        exit 1
+    fi
+    if [ "${actual%% *}" != "$expected" ]; then
+        echo_error "SHA-256 mismatch for $asset."
+        exit 1
+    fi
+}
+
 do_install() {
     detect_system
 
@@ -67,7 +124,7 @@ do_install() {
         exit 1
     fi
     VERSION=$(sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<< "$RELEASE")
-    if [ -z "$VERSION" ]; then
+    if ! [[ "$VERSION" =~ ^v[0-9][0-9A-Za-z.+-]*$ ]]; then
         echo_error "Failed to fetch latest version info."
         exit 1
     fi
@@ -98,14 +155,17 @@ do_install() {
 
     echo_info "Downloading ${ASSET_NAME} from ${DOWNLOAD_URL}..."
     if DOWNLOAD_STATUS=$(curl -fLsS -w '%{http_code}' -o "$ARCHIVE_FILE" "$DOWNLOAD_URL/$ASSET_NAME" 2>"$CURL_ERR"); then
+        verify_release_archive "$ARCHIVE_FILE" "$ASSET_NAME"
         gzip -dc "$ARCHIVE_FILE" > "$EXTRACTED_BINARY"
     elif [ "$DOWNLOAD_STATUS" = 404 ]; then
-        # Older releases published a tarball without the version in its name.
-        ARCHIVE_FILE="${TMP_DIR}/${BINARY_NAME}.tar.gz"
-        if ! curl -fLsS -o "$ARCHIVE_FILE" "$DOWNLOAD_URL/${BINARY_NAME}.tar.gz"; then
+        # Legacy tarballs are supported when their release metadata has a digest.
+        LEGACY_ASSET="${BINARY_NAME}.tar.gz"
+        ARCHIVE_FILE="${TMP_DIR}/${LEGACY_ASSET}"
+        if ! curl -fLsS -o "$ARCHIVE_FILE" "$DOWNLOAD_URL/$LEGACY_ASSET"; then
             echo_error "Download failed. Please check your internet connection or if the asset exists for your architecture."
             exit 1
         fi
+        verify_release_archive "$ARCHIVE_FILE" "$LEGACY_ASSET"
         tar -xzf "$ARCHIVE_FILE" -C "$TMP_DIR"
         EXTRACTED_BINARY=$(find "$TMP_DIR" -type f -name "${TARGET_NAME}" | head -n 1)
         if [ -z "$EXTRACTED_BINARY" ]; then
