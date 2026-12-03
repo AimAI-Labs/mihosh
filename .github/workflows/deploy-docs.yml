@@ -45,7 +45,9 @@ jobs:
         run: rm -f middleware.ts proxy.ts
 
       - name: Build with Next.js
-        run: npm run build
+        run: npm run build:pages
+        env:
+          GITHUB_PAGES: "true"
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
