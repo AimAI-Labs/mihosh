@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +30,7 @@ import (
 const managedReloadTimeoutMS = 30_000
 
 type profileRecovery struct {
+	ActivationID string               `json:"activation_id,omitempty"`
 	Config       []byte               `json:"config"`
 	ActiveSub    string               `json:"active_sub"`
 	HasMerge     bool                 `json:"has_merge,omitempty"`
@@ -298,6 +300,15 @@ func recoverManagedProfile(root string) error {
 	if err = json.Unmarshal(data, &recovery); err != nil {
 		return errors.New("invalid managed profile recovery journal")
 	}
+	if recovery.ActivationID != "" {
+		committed, err := config.ProfileActivationCommitted(recovery.ActivationID)
+		if err != nil {
+			return err
+		}
+		if committed {
+			return os.Remove(journal)
+		}
+	}
 	if err = privateWrite(filepath.Join(root, "runtime", "config.yaml"), recovery.Config); err != nil {
 		return err
 	}
@@ -324,17 +335,19 @@ func recoverManagedProfile(root string) error {
 			return err
 		}
 	}
-	if err = config.Update(func(latest *config.Config) error {
-		latest.ActiveSub = ""
-		for _, p := range latest.Subs {
-			if p.UID == recovery.ActiveSub {
-				latest.ActiveSub = p.UID
-				break
+	if recovery.ActivationID == "" {
+		if err = config.Update(func(latest *config.Config) error {
+			latest.ActiveSub = ""
+			for _, p := range latest.Subs {
+				if p.UID == recovery.ActiveSub {
+					latest.ActiveSub = p.UID
+					break
+				}
 			}
+			return nil
+		}); err != nil {
+			return err
 		}
-		return nil
-	}); err != nil {
-		return err
 	}
 	return os.Remove(journal)
 }
@@ -454,22 +467,22 @@ func (s *CoreService) applyProfile(ctx context.Context, uid string, startIfStopp
 	if err != nil {
 		return ActivateResult{}, err
 	}
-	updateActiveSub := func(applied bool) error {
-		return config.Update(func(latest *config.Config) error { return recordProfileActivation(latest, selected, snapshot, applied) })
-	}
 	data, backup, err := s.prepareManagedCandidate(ctx, cfg, root, path, generated.Data)
 	if err != nil {
 		return ActivateResult{}, err
 	}
-	recovery := profileRecovery{Config: old, ActiveSub: cfg.ActiveSub}
+	recovery := profileRecovery{ActivationID: rand.Text(), Config: old}
+	updateActiveSub := func(applied bool) error {
+		return commitProfileActivation(selected, snapshot, applied, recovery.ActivationID)
+	}
 	journal := filepath.Join(root, "runtime", "profile-recovery.json")
 	if running && (controllerIdentityChanged(old, data) || (mixedPortChanged(old, data) && cfg.Core.SystemProxy)) {
 		change := &managedConfigReplacement{
-			root:      root,
-			path:      path,
-			recovery:  recovery,
-			candidate: data,
-			afterSave: func() error { return updateActiveSub(true) },
+			root:       root,
+			path:       path,
+			recovery:   recovery,
+			candidate:  data,
+			afterStart: func() error { return updateActiveSub(true) },
 		}
 		if err = s.replaceCore(ctx, change); err != nil {
 			return ActivateResult{}, err
@@ -528,9 +541,9 @@ func (s *CoreService) applyProfile(ctx context.Context, uid string, startIfStopp
 	if err = updateActiveSub(running || started); err != nil {
 		return rollback(err)
 	}
-	if err = os.Remove(journal); err != nil {
-		return rollback(err)
-	}
+	// Metadata and the activation marker committed together. A leftover journal
+	// is safe to retire on the next managed operation.
+	_ = os.Remove(journal)
 	return ActivateResult{
 		BackupName: backup, MergeErr: generated.MergeErr,
 		ConfigWritten: true, CoreApplied: running || started, ActiveSaved: true,

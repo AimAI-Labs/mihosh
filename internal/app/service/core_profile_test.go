@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -65,6 +66,58 @@ func TestManagedProfileCanBeSavedOfflineAndSanitizesInbound(t *testing.T) {
 	require.Equal(t, uid, cfg.ActiveSub)
 	_, err = os.Stat(filepath.Join(filepath.Dir(path), "profile-recovery.json"))
 	require.True(t, os.IsNotExist(err))
+}
+
+func TestManagedProfileRecoveryFollowsSubscriptionCommit(t *testing.T) {
+	for _, phase := range []string{"before commit", "after commit", "invalid metadata"} {
+		t.Run(phase, func(t *testing.T) {
+			_, uid, previous := prepareManagedProfile(t)
+			root, err := config.GetConfigDir()
+			require.NoError(t, err)
+			path, err := config.ManagedMihomoConfigPath()
+			require.NoError(t, err)
+			const candidate = "proxies: []\nrules: ['MATCH,REJECT']\n"
+			const id = "test-activation"
+			journal := filepath.Join(filepath.Dir(path), "profile-recovery.json")
+			record, err := json.Marshal(profileRecovery{ActivationID: id, Config: previous})
+			require.NoError(t, err)
+			require.NoError(t, privateWrite(journal, record))
+			require.NoError(t, privateWrite(path, []byte(candidate)))
+			p, err := NewProfileService(nil).findProfile(uid)
+			require.NoError(t, err)
+			metadata := filepath.Join(root, "config.yaml")
+			original, err := os.ReadFile(metadata)
+			require.NoError(t, err)
+			if phase == "after commit" {
+				require.NoError(t, commitProfileActivation(p, activationSnapshot{candidate: []byte(candidate)}, true, id))
+			} else if phase == "invalid metadata" {
+				require.NoError(t, os.WriteFile(metadata, []byte("invalid: [\n"), 0600))
+			}
+
+			require.NoError(t, recoverManagedProfile(root))
+			require.NoFileExists(t, journal)
+			if phase == "invalid metadata" {
+				require.NoError(t, os.WriteFile(metadata, original, 0600))
+			}
+			cfg, err := config.Load()
+			require.NoError(t, err)
+			got, err := os.ReadFile(path)
+			require.NoError(t, err)
+			raw, err := profile.ReadRawFile(uid)
+			require.NoError(t, err)
+			if phase == "after commit" {
+				require.Equal(t, uid, cfg.ActiveSub)
+				require.Equal(t, profile.ApplyApplied, cfg.Subs[0].Update.Apply)
+				require.Equal(t, candidate, string(got))
+				require.Equal(t, candidate, string(raw))
+			} else {
+				require.Empty(t, cfg.ActiveSub)
+				require.Equal(t, p.Update, cfg.Subs[0].Update)
+				require.Equal(t, previous, got)
+				require.Contains(t, string(raw), "MATCH,DIRECT")
+			}
+		})
+	}
 }
 
 func TestManagedProfileCanBeReaddedWithLegacyBackups(t *testing.T) {

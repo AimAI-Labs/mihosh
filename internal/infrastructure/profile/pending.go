@@ -13,12 +13,11 @@ type pendingUpdate struct {
 	Content   []byte `json:"content"`
 }
 
-// WritePendingUpdate saves a candidate beside the verified copy, bound to this
-// source and update attempt. The caller must hold the profile configuration lock.
-func WritePendingUpdate(p Profile, attemptAt int64, data []byte) error {
+// PreparePendingUpdate stages a candidate bound to this source and update attempt.
+func PreparePendingUpdate(p Profile, attemptAt int64, data []byte) (RawFileUpdate, error) {
 	path, err := RawPath(p.UID)
 	if err != nil {
-		return err
+		return RawFileUpdate{}, err
 	}
 	records := []pendingUpdate{{Origin: rawOrigin(p.Source), AttemptAt: attemptAt, Content: data}}
 	// Keep the currently recorded candidate usable until its metadata is saved.
@@ -26,10 +25,7 @@ func WritePendingUpdate(p Profile, attemptAt int64, data []byte) error {
 		records = append(records, pendingUpdate{Origin: rawOrigin(p.Source), AttemptAt: p.Update.AttemptAt, Content: old})
 	}
 	encoded, err := json.Marshal(records)
-	if err != nil {
-		return err
-	}
-	return atomicWrite(filepath.Join(filepath.Dir(path), "pending.json"), encoded, 0600)
+	return RawFileUpdate{Path: filepath.Join(filepath.Dir(path), "pending.json"), Data: encoded}, err
 }
 
 // ReadPendingUpdate only returns the bytes belonging to the recorded attempt.

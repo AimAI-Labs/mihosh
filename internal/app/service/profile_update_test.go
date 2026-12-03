@@ -80,3 +80,30 @@ func TestPendingSubscriptionIsPublishedOnlyAfterRemoteActivation(t *testing.T) {
 	require.Equal(t, int32(1), requests.Load(), "activation must use the already downloaded candidate")
 	require.Equal(t, int32(2), applies.Load())
 }
+
+func TestProfileActivationPreservesNewerDownload(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	p := profile.Profile{UID: "example", Source: profile.SubSource{Kind: profile.SourceRemote, URL: "https://example.invalid/sub"}}
+	p.Update.AttemptAt = 1
+	p.Update.Fetch = profile.FetchPending
+	p.Update.Apply = profile.ApplyWaiting
+	newer := p
+	newer.Update.AttemptAt = 2
+	newer.Update.Fetch = profile.FetchReady
+	const downloaded = "proxies: [{name: newer}]\n"
+	cfg := config.DefaultConfig
+	cfg.Subs = []profile.Profile{newer}
+	require.NoError(t, config.Save(&cfg))
+	require.NoError(t, profile.WriteRawForSource(newer, []byte(downloaded)))
+
+	snapshot := activationSnapshot{candidate: []byte("proxies: [{name: older}]\n")}
+	require.NoError(t, commitProfileActivation(p, snapshot, true, "activation"))
+	loaded, err := config.Load()
+	require.NoError(t, err)
+	require.Equal(t, p.UID, loaded.ActiveSub)
+	require.Equal(t, newer.Update, loaded.Subs[0].Update)
+	require.NoError(t, profile.VerifyRawSource(loaded.Subs[0]))
+	raw, err := profile.ReadRawFile(p.UID)
+	require.NoError(t, err)
+	require.Equal(t, downloaded, string(raw))
+}

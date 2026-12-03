@@ -7,11 +7,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 )
 
 const (
-	profileRestoreDir = ".sync-restore"
-	restoreJournal    = "pending.json"
+	profileRestoreDir       = ".sync-restore"
+	restoreJournal          = "pending.json"
+	profileActivationMarker = ".profile-activation"
 )
 
 // ProfileFiles contains the portable profile overlays. A nil file is omitted unless
@@ -58,21 +62,79 @@ func RestoreProfileFiles(prepare func(*Config) (ProfileFiles, error)) error {
 }
 
 func restoreProfileFiles(prepare func(*Config) (ProfileFiles, error), install func(string, string) error) error {
-	mu.Lock()
-	defer mu.Unlock()
-	unlock, err := lockAppConfig()
-	if err != nil {
+	return WithLockedConfig(func(cfg *Config) error {
+		files, err := prepare(cfg)
+		if err != nil {
+			return err
+		}
+		return commitProfileFiles(cfg, []profileFileChange{
+			{"merge.yaml", files.Merge, files.RemoveMerge},
+			{"rule-edits.yaml", files.Rules, files.RemoveRules},
+			{"chain-edits.yaml", files.Chains, files.RemoveChains},
+		}, install)
+	})
+}
+
+// UpdateSubscription publishes subscription files with the updated metadata.
+// A managed activation ID also commits the runtime recovery marker.
+func UpdateSubscription(activationID string, prepare func(*Config) ([]profile.RawFileUpdate, error)) error {
+	return updateSubscription(activationID, prepare, os.Rename)
+}
+
+// ProfileActivationCommitted checks the marker after recovering any interrupted
+// app transaction. Runtime rollback can still proceed if config.yaml is invalid.
+func ProfileActivationCommitted(id string) (bool, error) {
+	var committed bool
+	err := withConfigLock(func() error {
+		root, err := GetConfigDir()
+		if err != nil {
+			return err
+		}
+		marker, err := os.ReadFile(filepath.Join(root, profileActivationMarker))
+		if os.IsNotExist(err) {
+			return nil
+		}
+		committed = err == nil && string(marker) == id
 		return err
-	}
-	defer unlock()
-	cfg, err := loadOrDefaultLocked()
-	if err != nil {
-		return err
-	}
-	files, err := prepare(cfg)
-	if err != nil {
-		return err
-	}
+	})
+	return committed, err
+}
+
+func updateSubscription(activationID string, prepare func(*Config) ([]profile.RawFileUpdate, error), install func(string, string) error) error {
+	return WithLockedConfig(func(cfg *Config) error {
+		files, err := prepare(cfg)
+		if err != nil {
+			return err
+		}
+		if len(files) == 0 && activationID == "" {
+			return saveLocked(cfg)
+		}
+		root, err := GetConfigDir()
+		if err != nil {
+			return err
+		}
+		changes := make([]profileFileChange, 0, len(files)+1)
+		for _, file := range files {
+			path, err := filepath.Rel(root, file.Path)
+			if err != nil || !isRawUpdatePath(path) || file.Data == nil {
+				return errors.New("invalid file in subscription update")
+			}
+			changes = append(changes, profileFileChange{name: path, data: file.Data})
+		}
+		if activationID != "" {
+			changes = append(changes, profileFileChange{name: profileActivationMarker, data: []byte(activationID)})
+		}
+		return commitProfileFiles(cfg, changes, install)
+	})
+}
+
+type profileFileChange struct {
+	name   string
+	data   []byte
+	remove bool
+}
+
+func commitProfileFiles(cfg *Config, changes []profileFileChange, install func(string, string) error) error {
 	root, err := GetConfigDir()
 	if err != nil {
 		return err
@@ -87,18 +149,13 @@ func restoreProfileFiles(prepare func(*Config) (ProfileFiles, error), install fu
 			_ = os.RemoveAll(stage)
 		}
 	}()
-	for _, file := range []struct {
-		name   string
-		data   []byte
-		remove bool
-	}{
-		{"merge.yaml", files.Merge, files.RemoveMerge},
-		{"rule-edits.yaml", files.Rules, files.RemoveRules},
-		{"chain-edits.yaml", files.Chains, files.RemoveChains},
-		{"config.yaml", nil, false},
-	} {
+	changes = append(changes, profileFileChange{name: "config.yaml"})
+	for _, file := range changes {
 		var err error
 		dst := filepath.Join(stage, file.name+".new")
+		if err = os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+			return err
+		}
 		switch {
 		case file.name == "config.yaml":
 			err = writeConfigFile(cfg, root, dst)
@@ -181,6 +238,21 @@ type restoreEntry struct {
 	Remove  bool   `json:"remove,omitempty"`
 }
 
+func isRawUpdatePath(path string) bool {
+	if !filepath.IsLocal(path) || path != filepath.Clean(path) {
+		return false
+	}
+	parts := strings.Split(filepath.ToSlash(path), "/")
+	if len(parts) != 3 || (parts[0] != "raw" && parts[0] != "profiles") || strings.Contains(parts[1], `\`) {
+		return false
+	}
+	switch parts[2] {
+	case "raw.yaml", "raw.yaml.source.json", "pending.json":
+		return true
+	}
+	return false
+}
+
 func recoverProfileRestore(root string) error {
 	stage := filepath.Join(root, profileRestoreDir)
 	info, err := os.Lstat(stage)
@@ -207,9 +279,11 @@ func recoverProfileRestore(root string) error {
 	}
 	for _, entry := range entries {
 		switch entry.Name {
-		case "config.yaml", "merge.yaml", "rule-edits.yaml", "chain-edits.yaml":
+		case "config.yaml", "merge.yaml", "rule-edits.yaml", "chain-edits.yaml", profileActivationMarker:
 		default:
-			return errors.New("invalid file in sync restore journal")
+			if !isRawUpdatePath(entry.Name) {
+				return errors.New("invalid file in profile transaction journal")
+			}
 		}
 	}
 	for i := len(entries) - 1; i >= 0; i-- {

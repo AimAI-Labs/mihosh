@@ -27,6 +27,16 @@ func Update(change func(*Config) error) error {
 // WithLockedConfig runs an operation against fresh configuration while holding its locks.
 // Use Update to persist changes to configuration fields.
 func WithLockedConfig(run func(*Config) error) error {
+	return withConfigLock(func() error {
+		cfg, err := loadOrDefaultLocked()
+		if err != nil {
+			return err
+		}
+		return run(cfg)
+	})
+}
+
+func withConfigLock(run func() error) error {
 	mu.Lock()
 	defer mu.Unlock()
 	unlock, err := lockAppConfig()
@@ -34,11 +44,7 @@ func WithLockedConfig(run func(*Config) error) error {
 		return err
 	}
 	defer unlock()
-	cfg, err := loadOrDefaultLocked()
-	if err != nil {
-		return err
-	}
-	return run(cfg)
+	return run()
 }
 
 func lockAppConfig() (func(), error) {

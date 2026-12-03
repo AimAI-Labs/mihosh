@@ -53,11 +53,16 @@ func readRawOrigin(path string, raw []byte) (string, error) {
 }
 
 func writeRawBindings(path string, bindings ...rawSourceBinding) error {
-	data, err := json.Marshal(bindings)
+	file, err := prepareRawBindings(path, bindings...)
 	if err != nil {
 		return err
 	}
-	return atomicWrite(path+".source.json", data, 0600)
+	return atomicWrite(file.Path, file.Data, 0600)
+}
+
+func prepareRawBindings(path string, bindings ...rawSourceBinding) (RawFileUpdate, error) {
+	data, err := json.Marshal(bindings)
+	return RawFileUpdate{Path: path + ".source.json", Data: data}, err
 }
 
 // BindLegacyRawSource records the old origin before changing subscription metadata.

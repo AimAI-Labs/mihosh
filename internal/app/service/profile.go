@@ -609,7 +609,7 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 		return result, errors.New(i18n.T("sub.err.activation_target_changed"))
 	}
 	s.applied = &confirmedProfileApply{target: target, result: result}
-	if err := config.Update(func(latest *config.Config) error { return recordProfileActivation(latest, p, snapshot, true) }); err != nil {
+	if err := commitProfileActivation(p, snapshot, true, ""); err != nil {
 		return result, fmt.Errorf("%s: %w", i18n.T("sub.err.activation_metadata"), err)
 	}
 	result.ActiveSaved = true

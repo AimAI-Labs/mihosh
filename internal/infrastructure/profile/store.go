@@ -148,19 +148,42 @@ func WriteRaw(uid string, data []byte) error {
 }
 
 func writeRaw(uid string, data []byte, origin string) error {
-	p, err := RawPath(uid)
+	files, err := prepareRawUpdate(uid, data, origin)
 	if err != nil {
 		return err
 	}
+	for _, file := range files {
+		if err := atomicWrite(file.Path, file.Data, 0600); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RawFileUpdate is a file to publish when the subscription metadata commits.
+type RawFileUpdate struct {
+	Path string
+	Data []byte
+}
+
+func PrepareRawUpdate(p Profile, data []byte) ([]RawFileUpdate, error) {
+	return prepareRawUpdate(p.UID, data, rawOrigin(p.Source))
+}
+
+func prepareRawUpdate(uid string, data []byte, origin string) ([]RawFileUpdate, error) {
+	p, err := RawPath(uid)
+	if err != nil {
+		return nil, err
+	}
 	previous, err := os.ReadFile(p)
 	if err != nil && !os.IsNotExist(err) {
-		return err
+		return nil, err
 	}
 	var previousOrigin string
 	if err == nil {
 		previousOrigin, err = readRawOrigin(p, previous)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if previousOrigin == "" {
 			previousOrigin = origin
@@ -172,6 +195,7 @@ func writeRaw(uid string, data []byte, origin string) error {
 			_, _ = saveSnapshot(SnapshotRaw, uid, previous, DefaultSnapshotRetention, previousOrigin)
 		}
 	}
+	var files []RawFileUpdate
 	if origin != "" {
 		bindings := []rawSourceBinding{rawBinding(origin, data)}
 		if previousOrigin != "" && !bytes.Equal(previous, data) {
@@ -179,11 +203,13 @@ func writeRaw(uid string, data []byte, origin string) error {
 			// content associated with its old source and still usable offline.
 			bindings = append(bindings, rawBinding(previousOrigin, previous))
 		}
-		if err := writeRawBindings(p, bindings...); err != nil {
-			return err
+		bindingFile, err := prepareRawBindings(p, bindings...)
+		if err != nil {
+			return nil, err
 		}
+		files = append(files, bindingFile)
 	}
-	return atomicWrite(p, data, 0600)
+	return append(files, RawFileUpdate{Path: p, Data: data}), nil
 }
 
 // WriteMergeField modifies a specific field in the global merge.yaml file while preserving structure.

@@ -40,24 +40,28 @@ func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profil
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return "canceled", ctx.Err()
 	}
-	commitErr := config.Update(func(latest *config.Config) error {
+	commitErr := config.UpdateSubscription("", func(latest *config.Config) ([]profile.RawFileUpdate, error) {
 		current, err := subscriptionForMutation(latest, p)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if current.Update.AttemptAt >= started.UnixNano() {
-			return errors.New(i18n.T("sub.update.superseded"))
+			return nil, errors.New(i18n.T("sub.update.superseded"))
 		}
+		var files []profile.RawFileUpdate
 		switch stage {
 		case profile.FetchPending:
-			if err := profile.WritePendingUpdate(*current, started.UnixNano(), raw); err != nil {
-				return err
+			file, err := profile.PreparePendingUpdate(*current, started.UnixNano(), raw)
+			if err != nil {
+				return nil, err
 			}
+			files = append(files, file)
 			current.Update.Apply = profile.ApplyWaiting
 		case profile.FetchReady:
 			existing, _ := profile.ReadRawFile(current.UID)
-			if err := profile.WriteRawForSource(*current, raw); err != nil {
-				return err
+			files, err = profile.PrepareRawUpdate(*current, raw)
+			if err != nil {
+				return nil, err
 			}
 			if !bytes.Equal(existing, raw) || current.Update.Apply == "" {
 				current.Update.Apply = profile.ApplyWaiting
@@ -71,7 +75,7 @@ func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profil
 				current.Usage = usage
 			}
 		}
-		return nil
+		return files, nil
 	})
 	if commitErr != nil {
 		return "unavailable", errors.Join(err, commitErr)
@@ -150,47 +154,68 @@ type activationSnapshot struct {
 
 // snapshotForActivation pins the selected source without publishing new raw bytes.
 func snapshotForActivation(ctx context.Context, p profile.Profile) (activationSnapshot, error) {
-	candidate, err := profile.ReadPendingUpdate(p)
+	var snapshot activationSnapshot
+	var rawErr error
+	err := config.WithLockedConfig(func(cfg *config.Config) error {
+		current, err := subscriptionForMutation(cfg, p)
+		if err != nil {
+			return err
+		}
+		if current.Update.AttemptAt != p.Update.AttemptAt {
+			return errors.New(i18n.T("sub.update.superseded"))
+		}
+		snapshot.candidate, err = profile.ReadPendingUpdate(*current)
+		if err != nil || len(snapshot.candidate) != 0 {
+			return err
+		}
+		snapshot.raw, rawErr = profile.ReadRawForProfile(*current)
+		if errors.Is(rawErr, profile.ErrRawNotFound) || errors.Is(rawErr, profile.ErrStaleRaw) {
+			return nil
+		}
+		return rawErr
+	})
 	if err != nil {
 		return activationSnapshot{}, err
 	}
-	var usage *profile.SubscriptionUsage
-	if len(candidate) == 0 {
-		raw, err := profile.ReadRawForProfile(p)
-		if err == nil {
-			return activationSnapshot{raw: raw}, nil
-		}
-		if !errors.Is(err, profile.ErrRawNotFound) && !errors.Is(err, profile.ErrStaleRaw) {
+	if snapshot.raw != nil {
+		return snapshot, nil
+	}
+	if len(snapshot.candidate) == 0 {
+		snapshot.candidate, snapshot.usage, err = downloadSubscription(ctx, p)
+		if err != nil {
+			if errors.Is(rawErr, profile.ErrRawNotFound) && p.Source.Kind == profile.SourceLocal {
+				return activationSnapshot{}, errors.Join(rawErr, err)
+			}
 			return activationSnapshot{}, err
 		}
-		var fetchErr error
-		candidate, usage, fetchErr = downloadSubscription(ctx, p)
-		if fetchErr != nil {
-			if errors.Is(err, profile.ErrRawNotFound) && p.Source.Kind == profile.SourceLocal {
-				return activationSnapshot{}, errors.Join(err, fetchErr)
-			}
-			return activationSnapshot{}, fetchErr
-		}
 	}
-	var raw yaml.Node
-	if err := yaml.Unmarshal(candidate, &raw); err != nil {
+	snapshot.raw = &yaml.Node{}
+	if err := yaml.Unmarshal(snapshot.candidate, snapshot.raw); err != nil {
 		return activationSnapshot{}, err
 	}
-	return activationSnapshot{raw: &raw, candidate: candidate, usage: usage}, nil
+	return snapshot, nil
 }
 
-func recordProfileActivation(cfg *config.Config, p profile.Profile, snap activationSnapshot, applied bool) error {
+func commitProfileActivation(p profile.Profile, snap activationSnapshot, applied bool, activationID string) error {
+	return config.UpdateSubscription(activationID, func(cfg *config.Config) ([]profile.RawFileUpdate, error) {
+		return recordProfileActivation(cfg, p, snap, applied)
+	})
+}
+
+func recordProfileActivation(cfg *config.Config, p profile.Profile, snap activationSnapshot, applied bool) ([]profile.RawFileUpdate, error) {
 	if p.UID == "" {
-		return setActiveProfile(cfg, p)
+		return nil, setActiveProfile(cfg, p)
 	}
 	current, err := subscriptionForMutation(cfg, p)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var files []profile.RawFileUpdate
 	if current.Update.AttemptAt == p.Update.AttemptAt {
 		if len(snap.candidate) > 0 {
-			if err := profile.WriteRawForSource(*current, snap.candidate); err != nil {
-				return err
+			files, err = profile.PrepareRawUpdate(*current, snap.candidate)
+			if err != nil {
+				return nil, err
 			}
 			current.Update.Fetch = profile.FetchReady
 			if p.Update.Fetch != profile.FetchPending {
@@ -207,7 +232,7 @@ func recordProfileActivation(cfg *config.Config, p profile.Profile, snap activat
 		}
 	}
 	cfg.ActiveSub = p.UID
-	return nil
+	return files, nil
 }
 
 func markProfileApplyFailure(p profile.Profile) error {

@@ -531,7 +531,7 @@ type managedConfigReplacement struct {
 	recovery       profileRecovery
 	candidate      []byte
 	writeOverrides func() error
-	afterSave      func() error
+	afterStart     func() error
 	journaled      bool
 	restored       bool
 }
@@ -553,14 +553,19 @@ func (c *managedConfigReplacement) apply(_ bool) error {
 	if err = privateWrite(c.path, c.candidate); err != nil {
 		return err
 	}
-	if c.afterSave != nil {
-		return c.afterSave()
-	}
 	return nil
 }
 
 func (c *managedConfigReplacement) commit() error {
-	return os.Remove(filepath.Join(c.root, "runtime", "profile-recovery.json"))
+	journal := filepath.Join(c.root, "runtime", "profile-recovery.json")
+	if c.afterStart == nil {
+		return os.Remove(journal)
+	}
+	if err := c.afterStart(); err != nil {
+		return err
+	}
+	_ = os.Remove(journal)
+	return nil
 }
 
 func (c *managedConfigReplacement) restore() error {
