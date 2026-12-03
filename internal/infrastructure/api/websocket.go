@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math/rand/v2"
 	"net"
 	"net/url"
@@ -69,6 +70,24 @@ type LogData struct {
 	Payload    string `json:"payload"` // 日志内容
 }
 
+type WSStream uint8
+
+const (
+	WSMemory WSStream = iota
+	WSTraffic
+	WSConnections
+	WSLogs
+	WSStreamCount
+)
+
+var ErrStreamDisconnected = errors.New("controller stream disconnected")
+
+type WSStatus struct {
+	Generation uint64
+	Stream     WSStream
+	Err        error
+}
+
 // WSClient WebSocket客户端
 //
 // baseURL/secret 支持运行时热更新（UpdateEndpoint）：调用后主动关闭所有
@@ -83,6 +102,7 @@ type WSClient struct {
 	trafficHandler     func(TrafficData)
 	connectionsHandler func(ConnectionsData)
 	logsHandler        func(LogData)
+	statusHandler      func(WSStatus)
 
 	logLevel string
 	run      *wsRun
@@ -143,6 +163,12 @@ func (c *WSClient) SetLogsHandler(handler func(LogData)) {
 	c.logsHandler = handler
 }
 
+func (c *WSClient) SetStatusHandler(handler func(WSStatus)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.statusHandler = handler
+}
+
 func buildWSURL(baseURL, secret, endpoint string) string {
 	// external-controller 原值无 scheme：先补 http:// 再转换为 ws scheme。
 	wsURL := ControllerHTTPURL(baseURL)
@@ -196,25 +222,25 @@ func (c *WSClient) Start(ctx context.Context) error {
 
 	var streams sync.WaitGroup
 	streams.Go(func() {
-		connectStream(c, run, "memory", func(d MemoryData, generation uint64) {
+		connectStream(c, run, WSMemory, "memory", func(d MemoryData, generation uint64) {
 			d.Generation = generation
 			deliverWS(c, &c.memoryHandler, d)
 		})
 	})
 	streams.Go(func() {
-		connectStream(c, run, "traffic", func(d TrafficData, generation uint64) {
+		connectStream(c, run, WSTraffic, "traffic", func(d TrafficData, generation uint64) {
 			d.Generation = generation
 			deliverWS(c, &c.trafficHandler, d)
 		})
 	})
 	streams.Go(func() {
-		connectStream(c, run, "connections", func(d ConnectionsData, generation uint64) {
+		connectStream(c, run, WSConnections, "connections", func(d ConnectionsData, generation uint64) {
 			d.Generation = generation
 			deliverWS(c, &c.connectionsHandler, d)
 		})
 	})
 	streams.Go(func() {
-		connectStream(c, run, "logs?level="+url.QueryEscape(level), func(d LogData, generation uint64) {
+		connectStream(c, run, WSLogs, "logs?level="+url.QueryEscape(level), func(d LogData, generation uint64) {
 			d.Generation = generation
 			deliverWS(c, &c.logsHandler, d)
 		})
@@ -257,14 +283,19 @@ func (c *WSClient) IsRunning() bool {
 }
 
 // connectStream owns one endpoint through dials, reads and reconnections.
-func connectStream[T any](c *WSClient, run *wsRun, endpoint string, handler func(T, uint64)) {
-	var readLimit int64
-	if strings.HasPrefix(endpoint, "logs?") {
+func connectStream[T any](c *WSClient, run *wsRun, stream WSStream, endpoint string, handler func(T, uint64)) {
+	var readLimit int64 = 16 << 10
+	switch stream {
+	case WSConnections:
+		readLimit = maxControllerSnapshot
+	case WSLogs:
 		readLimit = 128 << 10
 	}
 	const minBackoff = 2 * time.Second
 	backoff := minBackoff
 	var previousTarget context.Context
+	var lastStatus error
+	statusSent := false
 	for run.ctx.Err() == nil {
 		c.mu.RLock()
 		ctx, generation := run.target, c.generation
@@ -273,9 +304,18 @@ func connectStream[T any](c *WSClient, run *wsRun, endpoint string, handler func
 
 		if ctx != previousTarget {
 			backoff, previousTarget = minBackoff, ctx
+			statusSent = false
+		}
+		report := func(err error) {
+			if ctx.Err() == nil && (!statusSent || err != lastStatus) {
+				deliverWS(c, &c.statusHandler, WSStatus{Generation: generation, Stream: stream, Err: err})
+				lastStatus, statusSent = err, true
+			}
 		}
 		wait := time.Second
-		if readWSStream(ctx, buildWSURL(baseURL, secret, endpoint), generation, readLimit, handler) {
+		healthy, err := readWSStream(ctx, buildWSURL(baseURL, secret, endpoint), generation, readLimit, func() { report(nil) }, handler)
+		report(err)
+		if healthy {
 			backoff = minBackoff
 		} else {
 			wait = backoff/2 + rand.N(backoff/2)
@@ -290,9 +330,9 @@ func connectStream[T any](c *WSClient, run *wsRun, endpoint string, handler func
 	}
 }
 
-func readWSStream[T any](ctx context.Context, wsURL string, generation uint64, readLimit int64, handler func(T, uint64)) bool {
+func readWSStream[T any](ctx context.Context, wsURL string, generation uint64, readLimit int64, ready func(), handler func(T, uint64)) (bool, error) {
 	if wsURL == "" || ctx.Err() != nil {
-		return false
+		return false, ErrStreamDisconnected
 	}
 	// Closing the TCP connection on cancellation also interrupts a handshake
 	// blocked after dialing and an established stream blocked in ReadMessage.
@@ -315,21 +355,29 @@ func readWSStream[T any](ctx context.Context, wsURL string, generation uint64, r
 		defer func() { _ = resp.Body.Close() }()
 	}
 	if err != nil {
-		return false
+		return false, ErrStreamDisconnected
 	}
 	defer func() { _ = conn.Close() }()
 	conn.SetReadLimit(readLimit)
+	healthy := false
 	for ctx.Err() == nil {
 		_, message, err := conn.ReadMessage()
 		if err != nil {
-			break
+			if errors.Is(err, websocket.ErrReadLimit) {
+				return healthy, ErrResponseTooLarge
+			}
+			return healthy, ErrStreamDisconnected
 		}
 		var data T
 		if json.Unmarshal(message, &data) == nil && ctx.Err() == nil {
+			if !healthy {
+				healthy = true
+				ready()
+			}
 			handler(data, generation)
 		}
 	}
-	return true
+	return healthy, ErrStreamDisconnected
 }
 
 // Generation identifies the controller snapshot that produced stream messages.

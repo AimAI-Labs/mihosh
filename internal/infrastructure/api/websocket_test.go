@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,51 @@ import (
 
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true },
+}
+
+func TestWSStreamReportsOversizeAndRecovers(t *testing.T) {
+	var trafficAttempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		switch r.URL.Path {
+		case "/traffic":
+			switch trafficAttempts.Add(1) {
+			case 1:
+				_ = conn.WriteMessage(websocket.TextMessage, []byte(strings.Repeat(" ", (16<<10)+1)))
+			default:
+				_ = conn.WriteJSON(TrafficData{Up: 42})
+			}
+
+		}
+		_, _, _ = conn.ReadMessage()
+	}))
+	defer server.Close()
+	client := NewWSClient(server.URL, "")
+	status := make(chan WSStatus, 12)
+	traffic := make(chan TrafficData, 2)
+	client.SetStatusHandler(func(s WSStatus) {
+		if s.Stream == WSTraffic {
+			status <- s
+		}
+	})
+	client.SetTrafficHandler(func(data TrafficData) { traffic <- data })
+	if err := client.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer client.Stop()
+	if got := awaitWS(t, status); !errors.Is(got.Err, ErrResponseTooLarge) {
+		t.Fatalf("expected oversize status, got %+v", got)
+	}
+	if got := awaitWS(t, status); got.Err != nil {
+		t.Fatalf("expected recovered status, got %+v", got)
+	}
+	if got := awaitWS(t, traffic); got.Up != 42 {
+		t.Fatalf("recovered stream sent %+v", got)
+	}
 }
 
 func TestWSClient_StartStopAndHandlers(t *testing.T) {

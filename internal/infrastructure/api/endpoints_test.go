@@ -2,8 +2,10 @@ package api
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +13,43 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestControllerResponseLimits(t *testing.T) {
+	snapshot := `{"rules":[` + strings.TrimSuffix(strings.Repeat(`{"payload":"example.invalid","type":"Domain","proxy":"DIRECT"},`, 24_000), ",") + `]}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/rules":
+			_, _ = io.WriteString(w, snapshot)
+		case "/memory":
+			_, _ = io.WriteString(w, strings.Repeat(" ", maxControllerMemory+1))
+		case "/version":
+			_, _ = io.WriteString(w, `{"version":"test"}`)
+		case "/error":
+			http.Error(w, strings.Repeat("x", maxControllerError+1), http.StatusBadRequest)
+		default:
+			_, _ = io.WriteString(w, strings.Repeat("x", maxControllerResponse+1))
+		}
+	}))
+	defer server.Close()
+	client := NewClient(config.MihomoEndpoint{ExternalController: server.URL}, 2000)
+	_, err := client.GetVersion()
+	require.NoError(t, err)
+	rules, err := client.GetRules()
+	require.NoError(t, err)
+	require.Len(t, rules.Rules, 24_000)
+	_, err = client.DoRequest(http.MethodGet, "/default", nil)
+	require.ErrorIs(t, err, ErrResponseTooLarge)
+	_, err = client.GetMemory()
+	require.ErrorIs(t, err, ErrResponseTooLarge)
+	_, err = client.DoRequest(http.MethodGet, "/error", nil)
+	require.ErrorIs(t, err, ErrResponseTooLarge)
+	var apiErr *APIError
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, http.StatusBadRequest, apiErr.StatusCode)
+	require.Empty(t, apiErr.Body)
+	_, err = client.GetVersion()
+	require.NoError(t, err, "an oversize response must not poison later requests")
+}
 
 func TestReloadConfigPayloadSendsConfigurationWithoutPath(t *testing.T) {
 	const payload = "mode: rule\nrules:\n  - MATCH,DIRECT\n"

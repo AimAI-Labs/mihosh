@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
 	"strings"
 	"time"
@@ -135,7 +136,12 @@ func (c *Client) GetMemory() (*model.MemoryResponse, error) {
 	defer func() { _ = httpResp.Body.Close() }()
 
 	var mem model.MemoryResponse
-	if err := json.NewDecoder(httpResp.Body).Decode(&mem); err != nil {
+	bounded := &io.LimitedReader{R: httpResp.Body, N: maxControllerMemory + 1}
+	err = json.NewDecoder(bounded).Decode(&mem)
+	if bounded.N == 0 {
+		return nil, ErrResponseTooLarge
+	}
+	if err != nil {
 		return nil, err
 	}
 

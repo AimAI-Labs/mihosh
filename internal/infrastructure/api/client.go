@@ -22,10 +22,42 @@ type APIError struct {
 	StatusCode int
 	Status     string
 	Body       string
+	bodyErr    error
 }
 
 func (e *APIError) Error() string {
+	if e.bodyErr != nil {
+		return i18n.Tf("api.client.err_request_failed", e.Status, e.bodyErr.Error())
+	}
 	return i18n.Tf("api.client.err_request_failed", e.Status, e.Body)
+}
+
+func (e *APIError) Unwrap() error { return e.bodyErr }
+
+var ErrResponseTooLarge = errors.New("controller response exceeds size limit")
+
+const (
+	maxControllerResponse = 1 << 20
+	maxControllerSnapshot = 16 << 20
+	maxControllerError    = 64 << 10
+	maxControllerMemory   = 16 << 10
+)
+
+func controllerResponseLimit(path string) int64 {
+	endpoint, _, _ := strings.Cut(path, "?")
+	switch endpoint {
+	case "/connections", "/proxies", "/rules", "/providers/proxies", "/providers/rules":
+		return maxControllerSnapshot
+	}
+	return maxControllerResponse
+}
+
+func readControllerBody(body io.Reader, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if int64(len(data)) > limit {
+		return nil, ErrResponseTooLarge
+	}
+	return data, err
 }
 
 // Client mihomo API 客户端
@@ -134,7 +166,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	return io.ReadAll(resp.Body)
+	return readControllerBody(resp.Body, controllerResponseLimit(path))
 }
 
 func (c *Client) doRawRequest(ctx context.Context, method, path string, body interface{}) (*http.Response, error) {
@@ -175,12 +207,13 @@ func (c *Client) doRawRequest(ctx context.Context, method, path string, body int
 	}
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
-		bodyBytes, _ := io.ReadAll(resp.Body)
+		bodyBytes, bodyErr := readControllerBody(resp.Body, maxControllerError)
 		_ = resp.Body.Close()
 		return nil, &APIError{
 			StatusCode: resp.StatusCode,
 			Status:     resp.Status,
 			Body:       string(bodyBytes),
+			bodyErr:    bodyErr,
 		}
 	}
 
