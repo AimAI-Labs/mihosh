@@ -347,6 +347,13 @@
   "cli.errors.general_error": "Execution failed:",
 
   "api.client.err_request_failed": "API request failed: %s - %s",
+  "ws.memory": "Memory",
+  "ws.traffic": "Traffic",
+  "ws.connections": "Connections",
+  "ws.logs": "Logs",
+  "ws.disconnected": "%s stream disconnected. Reconnecting…",
+  "ws.stalled": "%s updates stalled. Reconnecting…",
+  "ws.response_too_large": "%s response exceeded the size limit. Reconnecting…",
   
   "config.service.err_systemctl_linux": "systemctl restart is only supported on Linux",
   "config.loader.err_not_found": "Config file not found",

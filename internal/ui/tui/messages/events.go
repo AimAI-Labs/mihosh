@@ -617,6 +617,7 @@ type CoreWSBatchMsg struct {
 	Connections *ConnectionsWSMsg
 	Logs        []model.LogEntry
 	DroppedLogs uint64
+	Status      [service.WSStreamCount]*service.WSStatus
 }
 
 // CoreHTTPMsg carries the generation captured when the controller read was scheduled.

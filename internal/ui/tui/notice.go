@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -45,11 +47,43 @@ func (m Model) visibleNotice() messages.NoticeMsg {
 	}
 	if !m.nodesState.Testing {
 		if m.currentPage == layout.PageNodes {
-			return m.nodesState.TestResultsNotice()
+			if notice := m.nodesState.TestResultsNotice(); notice.Text != "" {
+				return notice
+			}
 		}
-		return messages.NoticeMsg{}
+		return m.streamNotice()
 	}
 	return m.nodeTestingNotice()
+}
+
+func (m Model) streamNotice() messages.NoticeMsg {
+	stream := service.WSTraffic
+	switch m.currentPage {
+	case layout.PageConnections:
+		if m.wsFailures[service.WSConnections] != nil {
+			stream = service.WSConnections
+		}
+	case layout.PageLogs:
+		if !m.usesProcessLogs() && m.wsFailures[service.WSLogs] != nil {
+			stream = service.WSLogs
+		}
+	}
+	if stream == service.WSTraffic && m.wsFailures[stream] == nil {
+		stream = service.WSMemory
+	}
+	err := m.wsFailures[stream]
+	if err == nil {
+		return messages.NoticeMsg{}
+	}
+	name := [...]string{"ws.memory", "ws.traffic", "ws.connections", "ws.logs"}[stream]
+	message := "ws.disconnected"
+	switch {
+	case errors.Is(err, service.ErrResponseTooLarge):
+		message = "ws.response_too_large"
+	case errors.Is(err, service.ErrStreamStalled):
+		message = "ws.stalled"
+	}
+	return messages.NoticeMsg{Text: i18n.Tf(message, i18n.T(name)), Level: messages.NoticeWarning}
 }
 
 func (m Model) nodeTestingNotice() messages.NoticeMsg {

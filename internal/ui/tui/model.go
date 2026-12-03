@@ -67,6 +67,7 @@ type Model struct {
 	wsStarted          bool
 	wsClient           *service.WSClient
 	wsInbox            *wsInbox
+	wsFailures         [service.WSStreamCount]error
 	wsCtx              context.Context
 	wsCancel           context.CancelFunc
 

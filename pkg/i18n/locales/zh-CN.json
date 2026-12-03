@@ -347,6 +347,13 @@
   "cli.errors.general_error": "执行失败:",
 
   "api.client.err_request_failed": "API 请求失败: %s - %s",
+  "ws.memory": "内存",
+  "ws.traffic": "流量",
+  "ws.connections": "连接",
+  "ws.logs": "日志",
+  "ws.disconnected": "%s流已断开，正在重连…",
+  "ws.stalled": "%s更新已停滞，正在重连…",
+  "ws.response_too_large": "%s响应超出大小限制，正在重连…",
     
   "config.service.err_systemctl_linux": "systemctl restart 仅支持 Linux",
   "config.loader.err_not_found": "配置文件不存在",

@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
@@ -58,6 +59,8 @@ func (b *wsInbox) publish(generation uint64, msg tea.Msg) {
 		b.pending.Traffic = &msg
 	case messages.ConnectionsWSMsg:
 		b.pending.Connections = &msg
+	case service.WSStatus:
+		b.pending.Status[msg.Stream] = &msg
 	case messages.LogsWSMsg:
 		now := time.Now()
 		b.logs[b.logHead] = model.LogEntry{Type: msg.LogType, Payload: boundLogPayload(msg.Payload), Timestamp: now}
@@ -100,6 +103,7 @@ func (b *wsInbox) take(now time.Time) (tea.Msg, time.Duration) {
 	defer b.mu.Unlock()
 	batch := b.pending
 	b.pending.Memory, b.pending.Traffic, b.pending.Connections = nil, nil, nil
+	b.pending.Status = [service.WSStreamCount]*service.WSStatus{}
 	batch.DroppedLogs = 0
 	var delay time.Duration
 	if b.logSize > 0 {
@@ -116,6 +120,11 @@ func (b *wsInbox) take(now time.Time) (tea.Msg, time.Duration) {
 	}
 	if batch.Memory != nil || batch.Traffic != nil || batch.Connections != nil || len(batch.Logs) > 0 {
 		return batch, 0
+	}
+	for _, status := range batch.Status {
+		if status != nil {
+			return batch, 0
+		}
 	}
 	return nil, delay
 }

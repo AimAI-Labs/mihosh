@@ -12,6 +12,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/logs"
@@ -20,6 +21,29 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/require"
 )
+
+func TestStreamWarningStopsOnRecoveryAndIgnoresPreviousTarget(t *testing.T) {
+	i18n.Init()
+	m, _ := targetTestModel(t)
+	m.currentPage = layout.PageConnections
+	old := m.wsClient.Generation()
+	stalled := service.WSStatus{Generation: old, Stream: service.WSConnections, Err: service.ErrStreamStalled}
+	m.wsInbox.publish(old, stalled)
+	msg, _ := m.wsInbox.take(time.Now())
+	next, _ := m.Update(msg)
+	m = next.(Model)
+	require.Equal(t, i18n.Tf("ws.stalled", i18n.T("ws.connections")), m.streamNotice().Text)
+	m.wsInbox.publish(old, service.WSStatus{Generation: old, Stream: service.WSConnections})
+	msg, _ = m.wsInbox.take(time.Now())
+	next, _ = m.Update(msg)
+	m = next.(Model)
+	require.Empty(t, m.streamNotice().Text)
+	m.wsInbox.publish(old, stalled)
+	queued, _ := m.wsInbox.take(time.Now())
+	m.updateCoreTarget(config.MihomoTarget{Endpoint: config.MihomoEndpoint{ExternalController: "127.0.0.1:1"}}, coreTargetSwitch)
+	next, _ = m.Update(queued)
+	require.Empty(t, next.(Model).streamNotice().Text)
+}
 
 func TestWebSocketLogBurstKeepsNewestSnapshotsAndExposesDrops(t *testing.T) {
 	i18n.Init()

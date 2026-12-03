@@ -20,8 +20,9 @@ var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true },
 }
 
-func TestWSStreamReportsOversizeAndRecovers(t *testing.T) {
-	var trafficAttempts atomic.Int32
+func TestWSStreamReportsOversizeAndStallAndRecoversWhileLogsCanIdle(t *testing.T) {
+	var trafficAttempts, logsAttempts atomic.Int32
+	logConnected, emitLog := make(chan struct{}), make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -33,29 +34,51 @@ func TestWSStreamReportsOversizeAndRecovers(t *testing.T) {
 			switch trafficAttempts.Add(1) {
 			case 1:
 				_ = conn.WriteMessage(websocket.TextMessage, []byte(strings.Repeat(" ", (16<<10)+1)))
+			case 2:
+				// Keep the socket open without sending the periodic update.
 			default:
 				_ = conn.WriteJSON(TrafficData{Up: 42})
 			}
-
+		case "/logs":
+			if logsAttempts.Add(1) == 1 {
+				close(logConnected)
+			}
+			select {
+			case <-emitLog:
+				_ = conn.WriteJSON(LogData{Payload: "after idle"})
+			case <-t.Context().Done():
+				return
+			}
 		}
 		_, _, _ = conn.ReadMessage()
 	}))
 	defer server.Close()
 	client := NewWSClient(server.URL, "")
+	client.periodicIdle = 250 * time.Millisecond
 	status := make(chan WSStatus, 12)
+	logs := make(chan LogData, 2)
 	traffic := make(chan TrafficData, 2)
 	client.SetStatusHandler(func(s WSStatus) {
 		if s.Stream == WSTraffic {
 			status <- s
 		}
 	})
+	client.SetLogsHandler(func(data LogData) { logs <- data })
 	client.SetTrafficHandler(func(data TrafficData) { traffic <- data })
 	if err := client.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	defer client.Stop()
+	awaitWS(t, logConnected)
 	if got := awaitWS(t, status); !errors.Is(got.Err, ErrResponseTooLarge) {
 		t.Fatalf("expected oversize status, got %+v", got)
+	}
+	if got := awaitWS(t, status); !errors.Is(got.Err, ErrStreamStalled) {
+		t.Fatalf("expected stalled status, got %+v", got)
+	}
+	close(emitLog)
+	if got := awaitWS(t, logs); got.Payload != "after idle" || logsAttempts.Load() != 1 {
+		t.Fatalf("idle log stream did not stay connected: %+v", got)
 	}
 	if got := awaitWS(t, status); got.Err != nil {
 		t.Fatalf("expected recovered status, got %+v", got)

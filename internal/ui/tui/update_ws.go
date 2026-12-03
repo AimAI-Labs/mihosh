@@ -267,6 +267,11 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 func (m *Model) applyStreamBatch(msg messages.CoreWSBatchMsg) {
+	for _, status := range msg.Status {
+		if status != nil {
+			m.wsFailures[status.Stream] = status.Err
+		}
+	}
 	if msg.Memory != nil && m.chartData != nil {
 		m.chartData.AddMemoryData(msg.Memory.Memory)
 	}

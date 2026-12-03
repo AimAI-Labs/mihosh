@@ -39,6 +39,9 @@ func startWSStreams(ctx context.Context, wsClient *service.WSClient, inbox *wsIn
 		wsClient.SetLogsHandler(func(data service.LogData) {
 			inbox.publish(data.Generation, messages.LogsWSMsg{LogType: data.Type, Payload: data.Payload})
 		})
+		wsClient.SetStatusHandler(func(status service.WSStatus) {
+			inbox.publish(status.Generation, status)
+		})
 		if err := wsClient.Start(ctx); err != nil {
 			return messages.ErrMsg{Err: err}
 		}

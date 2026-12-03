@@ -109,6 +109,7 @@ func (m *Model) updateCoreTarget(target service.MihomoTarget, update coreTargetA
 		}
 		if m.wsClient != nil {
 			m.wsClient.UpdateEndpoint(endpoint.ExternalController, endpoint.Secret)
+			m.wsFailures = [service.WSStreamCount]error{}
 			if m.wsInbox != nil {
 				m.wsInbox.reset(m.wsClient.Generation())
 			}

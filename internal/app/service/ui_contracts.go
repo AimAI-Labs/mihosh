@@ -15,6 +15,8 @@ import (
 type (
 	Client          = api.Client
 	WSClient        = api.WSClient
+	WSStatus        = api.WSStatus
+	WSStream        = api.WSStream
 	ConnectionsData = api.ConnectionsData
 	MemoryData      = api.MemoryData
 	TrafficData     = api.TrafficData
@@ -42,6 +44,19 @@ type (
 	SnapshotKind    = profile.SnapshotKind
 	SourceKind      = profile.SourceKind
 	SubSource       = profile.SubSource
+)
+
+const (
+	WSMemory      = api.WSMemory
+	WSTraffic     = api.WSTraffic
+	WSConnections = api.WSConnections
+	WSLogs        = api.WSLogs
+	WSStreamCount = api.WSStreamCount
+)
+
+var (
+	ErrResponseTooLarge = api.ErrResponseTooLarge
+	ErrStreamStalled    = api.ErrStreamStalled
 )
 
 const (

@@ -80,7 +80,10 @@ const (
 	WSStreamCount
 )
 
-var ErrStreamDisconnected = errors.New("controller stream disconnected")
+var (
+	ErrStreamDisconnected = errors.New("controller stream disconnected")
+	ErrStreamStalled      = errors.New("controller stream stopped sending updates")
+)
 
 type WSStatus struct {
 	Generation uint64
@@ -104,8 +107,9 @@ type WSClient struct {
 	logsHandler        func(LogData)
 	statusHandler      func(WSStatus)
 
-	logLevel string
-	run      *wsRun
+	logLevel     string
+	periodicIdle time.Duration
+	run          *wsRun
 }
 
 type wsRun struct {
@@ -118,7 +122,7 @@ type wsRun struct {
 
 // NewWSClient 创建WebSocket客户端
 func NewWSClient(baseURL, secret string) *WSClient {
-	return &WSClient{baseURL: baseURL, secret: secret}
+	return &WSClient{baseURL: baseURL, secret: secret, periodicIdle: 12 * time.Second}
 }
 
 // UpdateEndpoint cancels the previous target's dials and sockets. The same
@@ -285,11 +289,12 @@ func (c *WSClient) IsRunning() bool {
 // connectStream owns one endpoint through dials, reads and reconnections.
 func connectStream[T any](c *WSClient, run *wsRun, stream WSStream, endpoint string, handler func(T, uint64)) {
 	var readLimit int64 = 16 << 10
+	idle := c.periodicIdle
 	switch stream {
 	case WSConnections:
 		readLimit = maxControllerSnapshot
 	case WSLogs:
-		readLimit = 128 << 10
+		readLimit, idle = 128<<10, 0
 	}
 	const minBackoff = 2 * time.Second
 	backoff := minBackoff
@@ -313,7 +318,7 @@ func connectStream[T any](c *WSClient, run *wsRun, stream WSStream, endpoint str
 			}
 		}
 		wait := time.Second
-		healthy, err := readWSStream(ctx, buildWSURL(baseURL, secret, endpoint), generation, readLimit, func() { report(nil) }, handler)
+		healthy, err := readWSStream(ctx, buildWSURL(baseURL, secret, endpoint), generation, readLimit, idle, func() { report(nil) }, handler)
 		report(err)
 		if healthy {
 			backoff = minBackoff
@@ -330,17 +335,21 @@ func connectStream[T any](c *WSClient, run *wsRun, stream WSStream, endpoint str
 	}
 }
 
-func readWSStream[T any](ctx context.Context, wsURL string, generation uint64, readLimit int64, ready func(), handler func(T, uint64)) (bool, error) {
+func readWSStream[T any](ctx context.Context, wsURL string, generation uint64, readLimit int64, idle time.Duration, ready func(), handler func(T, uint64)) (bool, error) {
 	if wsURL == "" || ctx.Err() != nil {
 		return false, ErrStreamDisconnected
 	}
 	// Closing the TCP connection on cancellation also interrupts a handshake
 	// blocked after dialing and an established stream blocked in ReadMessage.
 	var stopClose func() bool
+	// Mihomo's log feed can be silent indefinitely and does not read WebSocket
+	// pings. Probe that connection at the TCP layer and use data deadlines for
+	// streams that publish periodic updates.
+	tcpDialer := net.Dialer{KeepAliveConfig: net.KeepAliveConfig{Enable: true, Idle: 15 * time.Second, Interval: 5 * time.Second, Count: 3}}
 	dialer := websocket.Dialer{
 		HandshakeTimeout: 10 * time.Second,
 		NetDialContext: func(dialCtx context.Context, network, addr string) (net.Conn, error) {
-			conn, err := (&net.Dialer{}).DialContext(dialCtx, network, addr)
+			conn, err := tcpDialer.DialContext(dialCtx, network, addr)
 			if err == nil {
 				stopClose = context.AfterFunc(ctx, func() { _ = conn.Close() })
 			}
@@ -359,17 +368,29 @@ func readWSStream[T any](ctx context.Context, wsURL string, generation uint64, r
 	}
 	defer func() { _ = conn.Close() }()
 	conn.SetReadLimit(readLimit)
-	healthy := false
+	healthy := idle == 0
+	if healthy {
+		ready()
+	} else {
+		_ = conn.SetReadDeadline(time.Now().Add(idle))
+	}
 	for ctx.Err() == nil {
 		_, message, err := conn.ReadMessage()
 		if err != nil {
 			if errors.Is(err, websocket.ErrReadLimit) {
 				return healthy, ErrResponseTooLarge
 			}
+			var networkErr net.Error
+			if idle > 0 && errors.As(err, &networkErr) && networkErr.Timeout() {
+				return healthy, ErrStreamStalled
+			}
 			return healthy, ErrStreamDisconnected
 		}
 		var data T
 		if json.Unmarshal(message, &data) == nil && ctx.Err() == nil {
+			if idle > 0 {
+				_ = conn.SetReadDeadline(time.Now().Add(idle))
+			}
 			if !healthy {
 				healthy = true
 				ready()
