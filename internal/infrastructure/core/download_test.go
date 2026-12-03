@@ -22,6 +22,41 @@ func (fn roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { ret
 
 const testAssetURL = "https://github.com/MetaCubeX/mihomo/releases/download/v1.2.3/test.gz"
 
+func TestProbeAcceleratorReadsOnlyGzipHeaderThroughSelectedMirror(t *testing.T) {
+	for _, tt := range []struct {
+		name, response string
+		status         int
+		wantSuccess    bool
+	}{
+		{"partial", "\x1f\x8b\x08", http.StatusPartialContent, true},
+		{"ignores range", "\x1f\x8b\x08", http.StatusOK, true},
+		{"challenge page", "<html>", http.StatusOK, false},
+		{"rate limited", "\x1f\x8b\x08", http.StatusTooManyRequests, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := NewFetcher()
+			calls := 0
+			f.clientFor = func(route Route, _ bool) *http.Client {
+				if route.Gateway != "https://mirror.example/" || route.Proxy != nil {
+					t.Fatalf("unexpected route: %+v", route)
+				}
+				return &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					calls++
+					if req.Method != http.MethodGet || req.Header.Get("Range") != "bytes=0-2" ||
+						!strings.HasPrefix(req.URL.String(), route.Gateway+"https://github.com/MetaCubeX/mihomo/releases/download/") {
+						t.Fatalf("unexpected probe request: %v", req)
+					}
+					return &http.Response{StatusCode: tt.status, Body: io.NopCloser(strings.NewReader(tt.response))}, nil
+				})}
+			}
+			latency, err := f.ProbeAccelerator(t.Context(), "https://mirror.example")
+			if calls != 1 || (err == nil) != tt.wantSuccess || (latency > 0) != tt.wantSuccess {
+				t.Fatalf("probe calls=%d latency=%v err=%v", calls, latency, err)
+			}
+		})
+	}
+}
+
 func TestDownloadRateLimitTriesOtherRoutesFirst(t *testing.T) {
 	f := NewFetcher()
 	f.envProxy = nil

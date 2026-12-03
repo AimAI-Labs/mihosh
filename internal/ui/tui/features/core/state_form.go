@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strconv"
@@ -107,11 +108,13 @@ func (s State) editForm(kind string) (State, tea.Cmd) {
 	if gateways == nil {
 		gateways = service.DefaultAccelerators()
 	}
+	s.networkForm.configured = gateways
+	s.networkForm.ctx, s.networkForm.cancel = context.WithCancel(context.Background())
 	var urls []string
 	for _, a := range gateways {
 		urls = append(urls, a.URL)
 	}
-	s.fields[1].SetValue(strings.Join(urls, ","))
+	s.fields[acceleratorField].SetValue(strings.Join(urls, ","))
 	timeout := cfg.Core.DownloadTimeoutSeconds
 	if timeout == 0 {
 		timeout = 600
@@ -177,6 +180,7 @@ func isChoiceForm(kind string) bool {
 }
 
 func (s State) updateForm(msg tea.KeyMsg) (State, tea.Cmd) {
+	s.networkForm.clicks = common.DoubleClickDetector[struct{}]{}
 	if s.form == "delete-picker" || s.form == "download-route" {
 		s.formFollowFocus = true
 		switch msg.String() {
@@ -218,6 +222,17 @@ func (s State) updateForm(msg tea.KeyMsg) (State, tea.Cmd) {
 		}
 		return s, nil
 	}
+	if s.form == "network" && s.focus == acceleratorField {
+		index := s.selectedAccelerator()
+		switch msg.String() {
+		case "up":
+			return s.selectAccelerator((max(0, index) + len(acceleratorPresets) - 1) % len(acceleratorPresets)), nil
+		case "down":
+			return s.selectAccelerator((index + 1) % len(acceleratorPresets)), nil
+		case "ctrl+t":
+			return s.probeAccelerator(index)
+		}
+	}
 	switch msg.String() {
 	case "esc":
 		return s.closeForm(), nil
@@ -258,18 +273,12 @@ func (s State) updateForm(msg tea.KeyMsg) (State, tea.Cmd) {
 			s.args = args
 			return s.begin(action)
 		}
-		gateways := []service.Accelerator{}
-		for _, raw := range strings.Split(s.fields[1].Value(), ",") {
-			if raw = strings.TrimSpace(raw); raw != "" {
-				gateways = append(gateways, service.Accelerator{URL: raw, Metadata: true, Asset: true})
-			}
-		}
 		timeout, err := strconv.Atoi(s.fields[2].Value())
 		if err != nil {
 			s.formErr = err
 			return s, nil
 		}
-		err = s.svc.SaveNetwork(s.fields[0].Value(), gateways, timeout)
+		err = s.svc.SaveNetwork(s.fields[0].Value(), s.configuredAccelerators(), timeout)
 		s.formErr = err
 		if err == nil {
 			s = s.closeForm()
@@ -285,6 +294,7 @@ func (s State) updateForm(msg tea.KeyMsg) (State, tea.Cmd) {
 }
 
 func (s State) closeForm() State {
+	s.networkForm.close()
 	s.selected, s.scroll = s.formSelection, s.formScroll
 	s.Editing, s.form = false, ""
 	s.formRelease = service.Release{}

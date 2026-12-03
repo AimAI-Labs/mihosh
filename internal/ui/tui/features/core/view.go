@@ -578,6 +578,7 @@ func (s State) formLayout(width int) pageLayout {
 	lines = append(lines, lipgloss.NewStyle().Foreground(theme.Resolve(t.Border)).Render(strings.Repeat("─", innerWidth)))
 	focusY := 0
 	var hits []actionHit
+	var controls []releaseControl
 	activeLabelStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Info)).Bold(true)
 	mutedLabelStyle := common.TokyoMutedStyle()
 	selectedInputStyle := lipgloss.NewStyle().Background(theme.Resolve(t.Selected))
@@ -599,6 +600,11 @@ func (s State) formLayout(width int) pageLayout {
 		}
 		hits = append(hits, actionHit{x: 2, y: len(lines) + 1, width: innerWidth, height: 2, index: i})
 		lines = append(lines, labelRow, inputRow)
+		if s.form == "network" && i == acceleratorField {
+			rows, buttons := s.acceleratorButtons(innerWidth, len(lines)+1)
+			lines = append(lines, rows...)
+			controls = buttons
+		}
 		if i < len(labels)-1 {
 			lines = append(lines, "")
 		}
@@ -606,7 +612,7 @@ func (s State) formLayout(width int) pageLayout {
 	if s.formErr != nil {
 		lines = append(lines, "", lipgloss.NewStyle().Foreground(theme.Resolve(t.Danger)).Render(wrap("✗ "+s.formErr.Error(), innerWidth)))
 	}
-	return pageLayout{content: common.RenderBorderedPanel(i18n.T("core.action."+s.form), strings.Join(lines, "\n"), width, common.TokyoBlue(), common.TokyoForeground()), focusY: focusY, actions: hits}
+	return pageLayout{content: common.RenderBorderedPanel(i18n.T("core.action."+s.form), strings.Join(lines, "\n"), width, common.TokyoBlue(), common.TokyoForeground()), focusY: focusY, actions: hits, controls: controls}
 }
 
 func (s State) viewportOffset(page pageLayout, height int) int {

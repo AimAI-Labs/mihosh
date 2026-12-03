@@ -107,6 +107,12 @@ func (s State) inlineHelpHints() []common.InlineHelpHint {
 			if len(s.fields) > 1 {
 				formHints = append(formHints, common.InlineHelpHint{Key: "Tab", Desc: i18n.T("core.inline.field")})
 			}
+			if s.form == "network" && s.focus == acceleratorField {
+				formHints = append(formHints,
+					common.InlineHelpHint{Key: "↑↓", Desc: i18n.T("core.inline.select")},
+					common.InlineHelpHint{Key: "Ctrl+T", Desc: i18n.T("core.accelerator_probe")},
+				)
+			}
 			return append(formHints,
 				common.InlineHelpHint{Key: "Enter", Desc: i18n.T("core.inline.save"), Tone: common.InlineHelpToneSuccess},
 				common.InlineHelpHint{Key: "Esc", Desc: i18n.T("core.inline.cancel")},

@@ -16,6 +16,10 @@ import (
 	coreinfra "github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
 )
 
+func ProbeAccelerator(ctx context.Context, address string) (time.Duration, error) {
+	return coreinfra.NewFetcher().ProbeAccelerator(ctx, address)
+}
+
 func coreFetcher(cfg *config.Config, notify func(coreinfra.Progress)) *coreinfra.Fetcher {
 	f := coreinfra.NewFetcher()
 	f.PreferredRoute = cfg.Core.DownloadRoute

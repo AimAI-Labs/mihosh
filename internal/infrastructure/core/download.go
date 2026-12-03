@@ -158,16 +158,15 @@ func (f *Fetcher) routes(raw string, metadata bool) ([]Route, error) {
 		if metadata && !useMetadata || !metadata && !useAsset {
 			continue
 		}
-		u, err := url.Parse(a.URL)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Port() != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" && u.Path != "/" {
-			return nil, errors.New("invalid HTTPS accelerator address")
+		route, err := acceleratorRoute(a.URL)
+		if err != nil {
+			return nil, err
 		}
-		base := strings.TrimRight(u.String(), "/") + "/"
-		if seen[base] {
+		if seen[route.Gateway] {
 			continue
 		}
-		seen[base] = true
-		accelerators = append(accelerators, Route{Name: "accelerator:" + u.Host, Gateway: base})
+		seen[route.Gateway] = true
+		accelerators = append(accelerators, route)
 	}
 	direct := Route{Name: "direct"}
 	routes := make([]Route, 0, len(proxies)+len(accelerators)+1)
@@ -194,6 +193,54 @@ func (f *Fetcher) routes(raw string, metadata bool) ([]Route, error) {
 		routes = append(routes, direct)
 	}
 	return routes, nil
+}
+
+func acceleratorRoute(raw string) (Route, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Port() != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" && u.Path != "/" {
+		return Route{}, errors.New("invalid HTTPS accelerator address")
+	}
+	return Route{Name: "accelerator:" + u.Host, Gateway: strings.TrimRight(u.String(), "/") + "/"}, nil
+}
+
+// ProbeAccelerator measures the time to read a gzip header through one gateway.
+func (f *Fetcher) ProbeAccelerator(ctx context.Context, address string) (time.Duration, error) {
+	route, err := acceleratorRoute(address)
+	if err != nil {
+		return 0, err
+	}
+	asset, err := PinnedRelease().SelectAsset("linux", "amd64")
+	if err != nil {
+		return 0, err
+	}
+	if err := validateSource(asset.URL); err != nil {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, route.Gateway+asset.URL, nil)
+	if err != nil {
+		return 0, errors.New("invalid accelerator probe URL")
+	}
+	req.Header.Set("Range", "bytes=0-2")
+	req.Header.Set("User-Agent", "mihosh-core-installer")
+	req.Header.Set("Accept", "application/octet-stream")
+	client := f.client(route, false)
+	defer client.CloseIdleConnections()
+	start := time.Now()
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, errors.New("accelerator probe request failed")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+		return 0, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var header [3]byte
+	if _, err := io.ReadFull(resp.Body, header[:]); err != nil || header != [3]byte{0x1f, 0x8b, 0x08} {
+		return 0, errors.New("accelerator did not return a gzip asset")
+	}
+	return time.Since(start), nil
 }
 
 func allowedRedirect(u *url.URL, route Route) bool {

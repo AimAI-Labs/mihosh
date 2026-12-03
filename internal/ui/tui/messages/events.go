@@ -577,6 +577,13 @@ type CoreReleasePageMsg struct {
 }
 type CoreProgressTickMsg struct{ ID uint64 }
 
+type CoreAcceleratorProbeMsg struct {
+	Generation uint64
+	Index      int
+	Latency    time.Duration
+	Err        error
+}
+
 type CoreProcessLogsMsg struct {
 	Start  uint64
 	Output string

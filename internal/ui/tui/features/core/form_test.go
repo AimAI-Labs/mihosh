@@ -1,9 +1,11 @@
 package core
 
 import (
+	"errors"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
@@ -16,6 +18,89 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
+
+func TestDownloadAcceleratorPresetsKeepCustomFallbackAndDisplayProbe(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	svc := service.NewCoreService()
+	t.Cleanup(svc.Close)
+	custom := service.Accelerator{URL: "https://custom.example", Asset: true}
+	if err := svc.SaveNetwork("", []service.Accelerator{custom}); err != nil {
+		t.Fatal(err)
+	}
+	for _, language := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(language)
+		for _, width := range []int{24, 80} {
+			const height = 30
+			s, _ := NewState(svc, nil, nil).editForm("network")
+			page, _ := s.formDialog(width, height)
+			if len(page.controls) != 3 {
+				t.Fatalf("%s width %d: got %d presets", language, width, len(page.controls))
+			}
+			view := strings.Split(s.Render(width, height), "\n")
+			for _, hit := range page.controls {
+				host := strings.Trim(strings.TrimPrefix(acceleratorPresets[hit.index].URL, "https://"), "/")
+				text := ansi.Strip(ansi.Cut(view[hit.y], hit.x, hit.x+hit.width))
+				if hit.height != 1 || !strings.Contains(text, host) || lipgloss.Width(view[hit.y]) > width {
+					t.Fatalf("%s width %d: preset %q missed its hitbox %+v (%q)", language, width, host, hit, text)
+				}
+			}
+			hit := page.controls[1]
+			click := messages.PageMouseClickMsg{X: hit.x, Y: hit.y, Width: width, Height: height}
+			s, cmd := s.Update(click)
+			if cmd != nil || s.selectedAccelerator() != 1 {
+				t.Fatal("single click did not just select the preset")
+			}
+			s, cmd = s.Update(click)
+			if cmd == nil || !s.networkForm.probes[1].pending {
+				t.Fatal("double click did not queue a probe")
+			}
+			result := messages.CoreAcceleratorProbeMsg{Generation: s.networkForm.generation, Index: 1, Latency: 123 * time.Millisecond}
+			s, _ = s.Update(result)
+			if !strings.Contains(ansi.Strip(s.Render(width, height)), "123ms") {
+				t.Fatal("latency did not render")
+			}
+			page, _ = s.formDialog(width, height)
+			if page.controls[1] != hit {
+				t.Fatal("latency changed the button position")
+			}
+			other := page.controls[2]
+			s, cmd = s.Update(messages.PageMouseClickMsg{X: other.x, Y: other.y, Width: width, Height: height})
+			gateways := s.configuredAccelerators()
+			if cmd != nil || len(gateways) != 2 || gateways[0] != acceleratorPresets[2] || gateways[1] != custom {
+				t.Fatalf("switching presets lost custom fallback or its capabilities: %+v", gateways)
+			}
+			ctx := s.networkForm.ctx
+			s, _ = s.Update(coreKey("esc"))
+			if ctx.Err() == nil {
+				t.Fatal("closing the form did not cancel probes")
+			}
+			s, _ = s.editForm("network")
+			s, _ = s.Update(result)
+			if s.selectedAccelerator() != -1 || s.networkForm.probes[1] != (acceleratorProbe{}) {
+				t.Fatal("cancelled form leaked its preference or probe result into a new form")
+			}
+			s.Close()
+		}
+	}
+	s, _ := NewState(svc, nil, nil).editForm("network")
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyTab})
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyDown})
+	s, cmd := s.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	if cmd == nil || s.selectedAccelerator() != 0 {
+		t.Fatal("keyboard did not select and probe first preset")
+	}
+	s, _ = s.Update(messages.CoreAcceleratorProbeMsg{Generation: s.networkForm.generation, Index: 0, Err: errors.New("probe failed")})
+	if !strings.Contains(ansi.Strip(s.Render(80, 30)), i18n.T("core.accelerator_unavailable")) {
+		t.Fatal("unavailable mirror did not render")
+	}
+	s, _ = s.Update(coreKey("enter"))
+	cfg, err := config.Load()
+	if err != nil || s.Editing || len(cfg.Core.Accelerators) != 2 || cfg.Core.Accelerators[0] != acceleratorPresets[0] || cfg.Core.Accelerators[1] != custom {
+		t.Fatalf("saved accelerator settings did not match the draft: %v", err)
+	}
+}
 
 func TestDownloadAllowsNetworkPreferencesWithoutReplacingActiveTask(t *testing.T) {
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())

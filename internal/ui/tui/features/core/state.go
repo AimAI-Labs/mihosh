@@ -35,6 +35,7 @@ type State struct {
 	form                 string
 	formErr              error
 	formRelease          service.Release
+	networkForm          networkForm
 	args                 []string
 	fields               []textinput.Model
 	focus                int
@@ -121,6 +122,7 @@ func (s State) PollExternalSystemStatus() (State, tea.Cmd) {
 	return s, preferences.FetchSysStatusCmd(s.sysStatusGeneration)
 }
 func (s *State) Close() {
+	s.networkForm.close()
 	if s.doctor.cancel != nil {
 		s.doctor.cancel()
 	}
@@ -297,6 +299,11 @@ func (s State) begin(action string) (State, tea.Cmd) {
 }
 func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	switch msg := msg.(type) {
+	case messages.CoreAcceleratorProbeMsg:
+		if s.form == "network" && s.networkForm.generation == msg.Generation {
+			s.networkForm.probes[msg.Index] = acceleratorProbe{latency: msg.Latency, failed: msg.Err != nil}
+		}
+		return s, nil
 	case messages.OpenCoreDoctorMsg:
 		return s.openDoctor()
 	case messages.CoreDoctorResultMsg:

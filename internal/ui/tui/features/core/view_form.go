@@ -2,6 +2,7 @@ package core
 
 import (
 	"strings"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
@@ -158,13 +159,9 @@ func (s State) formDialog(width, height int) (pageLayout, int) {
 	x, y, _, _ := formDialogPlacement(page.content, width, height).Bounds()
 	for i := range page.actions {
 		hit := &page.actions[i]
-		hit.y -= offset
-		if hit.y < 1 || hit.y >= len(body)+1 {
-			hit.height = 0
-		} else {
-			hit.height = min(hit.height, len(body)+1-hit.y)
-		}
-		hit.x, hit.y = hit.x+x, hit.y+y
+		start := max(1, hit.y-offset)
+		end := min(len(body)+1, hit.y-offset+hit.height)
+		hit.x, hit.y, hit.height = hit.x+x, start+y, max(0, end-start)
 	}
 	for i := range page.controls {
 		hit := &page.controls[i].actionHit
@@ -193,6 +190,7 @@ func (s State) clickForm(msg messages.PageMouseClickMsg) (State, tea.Cmd) {
 	}
 	for _, hit := range page.actions {
 		if msg.X >= hit.x && msg.X < hit.x+hit.width && msg.Y >= hit.y && msg.Y < hit.y+hit.height {
+			s.networkForm.clicks = common.DoubleClickDetector[struct{}]{}
 			s.fields[s.focus].Blur()
 			s.focus = hit.index
 			s.formFollowFocus = true
@@ -202,6 +200,9 @@ func (s State) clickForm(msg messages.PageMouseClickMsg) (State, tea.Cmd) {
 	for _, control := range page.controls {
 		hit := control.actionHit
 		if hit.height > 0 && msg.X >= hit.x && msg.X < hit.x+hit.width && msg.Y == hit.y {
+			if control.action == "accelerator" {
+				return s.clickAccelerator(hit.index, time.Now())
+			}
 			if control.action == "pick-option" {
 				return s.submitPicker(hit.index)
 			}
@@ -215,6 +216,7 @@ func (s State) clickForm(msg messages.PageMouseClickMsg) (State, tea.Cmd) {
 			return s, nil
 		}
 	}
+	s.networkForm.clicks = common.DoubleClickDetector[struct{}]{}
 	return s, nil
 }
 
@@ -230,5 +232,6 @@ func (s State) scrollForm(msg messages.PageMouseScrollMsg) (State, tea.Cmd) {
 	}
 	s.dialogScroll = max(0, min(page.maxScroll, page.scrollOffset+delta))
 	s.formFollowFocus = false
+	s.networkForm.clicks = common.DoubleClickDetector[struct{}]{}
 	return s, nil
 }
