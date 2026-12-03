@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Test
+  linux:
+    name: Linux checks
     runs-on: ubuntu-latest
 
     steps:
@@ -51,3 +51,142 @@ jobs:
 
       - name: Build
         run: go build .
+
+  changes:
+    name: Detect validation scope
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      macos: ${{ steps.scope.outputs.macos }}
+      postgres: ${{ steps.scope.outputs.postgres }}
+      docs: ${{ steps.scope.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          git diff --name-only --no-renames "$BASE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/mihosh-changes"
+          check() {
+            if grep -Eq "$2" "$RUNNER_TEMP/mihosh-changes"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          check macos '(^|/)go\.(mod|sum)$|\.go$|^pkg/i18n/|^install\.sh$|^scripts/(test-macos|package-release|test-install)\.sh$|^\.github/workflows/(ci|release)\.yml$'
+          check postgres '(^|/)go\.(mod|sum)$|^internal/(infrastructure/(sync|config|profile)/|app/service/sync|cli/sync)|^\.github/workflows/ci\.yml$'
+          check docs '^docs/fumadocs/|^\.github/workflows/(ci|deploy-docs)\.yml$'
+
+  macos:
+    name: macOS core and portable tests
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build native update fixture
+        run: go build -o "$RUNNER_TEMP/mihosh" .
+      - name: Test native macOS paths
+        run: MIHOSH_UPDATE_TEST_BINARY="$RUNNER_TEMP/mihosh" bash scripts/test-macos.sh
+
+  postgres:
+    name: PostgreSQL revision history
+    needs: changes
+    if: needs.changes.outputs.postgres == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mihosh
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: mihosh_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U mihosh -d mihosh_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Test migrations and concurrent revision updates
+        env:
+          MIHOSH_TEST_POSTGRES_DSN: postgres://mihosh:fixture@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/mihosh_test?sslmode=disable
+        run: go test ./internal/infrastructure/sync -run '^TestPostgresRevisionHistoryIntegration$' -count=1
+
+  docs:
+    name: Pages static export
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs/fumadocs
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: docs/fumadocs/package-lock.json
+      - run: npm ci
+      - run: rm -f middleware.ts proxy.ts
+      - run: npm run build:pages
+        env:
+          GITHUB_PAGES: "true"
+      - name: Verify Pages entry points
+        run: |
+          grep -Fq '0;url=en' out/index.html
+          grep -Fq '<html lang="en"' out/en/docs.html
+          grep -Fq '<html lang="zh"' out/zh/docs.html
+          grep -Fq '/mihosh/_next/' out/en/docs.html
+
+  test:
+    name: Test
+    if: always()
+    needs: [linux, changes, macos, postgres, docs]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all applicable checks
+        env:
+          LINUX: ${{ needs.linux.result }}
+          CHANGES: ${{ needs.changes.result }}
+          MACOS: ${{ needs.macos.result }}
+          POSTGRES: ${{ needs.postgres.result }}
+          DOCS: ${{ needs.docs.result }}
+          EXPECT_MACOS: ${{ needs.changes.outputs.macos }}
+          EXPECT_POSTGRES: ${{ needs.changes.outputs.postgres }}
+          EXPECT_DOCS: ${{ needs.changes.outputs.docs }}
+        shell: bash
+        run: |
+          [ "$LINUX" = success ]
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            [ "$CHANGES" = success ]
+          fi
+          require_check() {
+            if [ "$2" = true ]; then
+              if [ "$3" != success ]; then
+                echo "::error::$1 validation must succeed, got $3"
+                return 1
+              fi
+            elif [ "$3" != skipped ]; then
+              echo "::error::$1 validation had an unexpected result: $3"
+              return 1
+            fi
+          }
+          require_check macOS "$EXPECT_MACOS" "$MACOS"
+          require_check PostgreSQL "$EXPECT_POSTGRES" "$POSTGRES"
+          require_check Pages "$EXPECT_DOCS" "$DOCS"
