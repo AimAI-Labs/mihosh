@@ -263,6 +263,9 @@ func (m Model) dispatchToPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.settingsState, cmd = m.settingsState.Update(msg)
 		newCfg := m.settingsState.Config
 		if newCfg != nil {
+			if newCfg != m.config {
+				m.storedConfigRequest++
+			}
 			m.config = newCfg
 			if newCfg.Language != oldLanguage {
 				i18n.SetLanguageOverride(newCfg.Language)

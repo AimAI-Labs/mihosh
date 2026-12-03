@@ -219,7 +219,7 @@ func (m *Model) refreshMenu() tea.Cmd {
 		return cmd
 	case layout.PageSettings:
 		if m.configSvc != nil {
-			m.reloadStoredConfig()
+			return m.requestStoredConfig(service.Load)
 		}
 	}
 	return nil

@@ -58,18 +58,19 @@ type Model struct {
 	placeholderState placeholder.State
 
 	// WebSocket
-	connectionEpoch    uint64
-	connectionChecked  bool
-	connectionChecking bool
-	connectionReady    bool
-	targetRequest      uint64
-	targetPending      *coreTargetRequest
-	wsStarted          bool
-	wsClient           *service.WSClient
-	wsInbox            *wsInbox
-	wsFailures         [service.WSStreamCount]error
-	wsCtx              context.Context
-	wsCancel           context.CancelFunc
+	connectionEpoch     uint64
+	connectionChecked   bool
+	connectionChecking  bool
+	connectionReady     bool
+	targetRequest       uint64
+	storedConfigRequest uint64
+	targetPending       *coreTargetRequest
+	wsStarted           bool
+	wsClient            *service.WSClient
+	wsInbox             *wsInbox
+	wsFailures          [service.WSStreamCount]error
+	wsCtx               context.Context
+	wsCancel            context.CancelFunc
 
 	// 页面子状态
 	nodesState    nodes.State

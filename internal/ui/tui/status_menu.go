@@ -359,6 +359,7 @@ func (m Model) applyStatusMetricsSaved(msg statusMetricsSavedMsg) (tea.Model, te
 		cfg = *m.config
 	}
 	cfg.StatusBarMetrics = msg.selection
+	m.storedConfigRequest++
 	m.config = &cfg
 	m.statusMenu = statusMenuState{}
 	return m, nil

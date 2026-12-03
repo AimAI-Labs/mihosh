@@ -35,6 +35,16 @@ func reloadConfigCmd(client interface {
 
 func (m Model) applyConfigEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 	switch msg := msg.(type) {
+	case messages.StoredConfigLoadedMsg:
+		if msg.Request == m.storedConfigRequest {
+			if msg.Err != nil {
+				m.publishNotice(i18n.T("cli.root.err_load_config"), messages.NoticeError)
+			} else if msg.Config != nil {
+				m.applyStoredConfig(msg.Config)
+			}
+		}
+		return m, nil, true
+
 	case messages.SyncSettingsLoadedMsg:
 		m.settingsState = m.settingsState.OpenSyncSettings(msg)
 		return m, nil, true

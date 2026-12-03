@@ -602,6 +602,12 @@ type CoreTargetResolvedMsg struct {
 	Config  *service.Config
 }
 
+type StoredConfigLoadedMsg struct {
+	Request uint64
+	Config  *service.Config
+	Err     error
+}
+
 type CoreTargetChangedMsg struct {
 	Reset      bool
 	Invalidate bool // In-flight requests are stale even when the endpoint is unchanged.

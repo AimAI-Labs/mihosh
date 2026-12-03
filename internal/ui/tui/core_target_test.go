@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/bootstrap"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
@@ -22,6 +23,58 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/require"
 )
+
+func TestStoredConfigReadsDoNotBlockUpdateOrOverwriteNewerData(t *testing.T) {
+	m, _ := targetTestModel(t)
+	m.currentPage = layout.PageSettings
+	entry := m.refreshMenu()
+	require.NotNil(t, entry)
+	_, ok := entry().(messages.StoredConfigLoadedMsg)
+	require.True(t, ok, "settings refresh must return a config-reading command")
+
+	first := *m.config
+	first.Timeout = 111
+	started, release := make(chan struct{}), make(chan struct{})
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	old := m.requestStoredConfig(func() (*service.Config, error) {
+		close(started)
+		<-release
+		return &first, nil
+	})
+	oldResult := make(chan tea.Msg, 1)
+	go func() { oldResult <- old() }()
+	<-started
+
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 28})
+	m = updated.(Model)
+	require.Equal(t, 80, m.width)
+	require.NotEqual(t, 111, m.config.Timeout)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m = updated.(Model)
+
+	latest := *m.config
+	latest.Timeout = 222
+	command := m.requestStoredConfig(func() (*service.Config, error) { return &latest, nil })
+	updated, _ = m.Update(command())
+	m = updated.(Model)
+	require.Equal(t, 222, m.config.Timeout)
+	// Unblock the older read and deliver it after the newer configuration.
+	close(release)
+	updated, _ = m.Update(<-oldResult)
+	m = updated.(Model)
+	require.Equal(t, 222, m.config.Timeout)
+	failure := m.requestStoredConfig(func() (*service.Config, error) { return nil, errors.New("config read failed") })
+	updated, _ = m.Update(failure())
+	m = updated.(Model)
+	require.Equal(t, i18n.T("cli.root.err_load_config"), m.notice.Message.Text)
+	require.Equal(t, 222, m.config.Timeout)
+}
 
 func targetTestModel(t *testing.T) (Model, string) {
 	t.Helper()

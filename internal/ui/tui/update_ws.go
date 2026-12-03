@@ -359,15 +359,17 @@ func (m *Model) refreshOnConnect() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func (m *Model) reloadStoredConfig() {
-	cfg, err := service.Load()
-	if err != nil {
-		return
+func (m *Model) requestStoredConfig(load func() (*service.Config, error)) tea.Cmd {
+	m.storedConfigRequest++
+	request := m.storedConfigRequest
+	return func() tea.Msg {
+		cfg, err := load()
+		return messages.StoredConfigLoadedMsg{Request: request, Config: cfg, Err: err}
 	}
-	m.applyStoredConfig(cfg)
 }
 
 func (m *Model) applyStoredConfig(cfg *service.Config) {
+	m.storedConfigRequest++
 	previousLanguage := ""
 	previousTheme := ""
 	if m.config != nil {

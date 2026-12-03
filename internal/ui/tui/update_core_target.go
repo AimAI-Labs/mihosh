@@ -27,7 +27,8 @@ type coreTargetOptions struct {
 }
 
 type coreTargetRequest struct {
-	action coreTargetAction
+	action        coreTargetAction
+	configRequest uint64
 	coreTargetOptions
 }
 
@@ -43,7 +44,8 @@ func (m *Model) requestCoreTarget(action coreTargetAction, opts coreTargetOption
 		}
 	}
 	m.targetRequest++
-	m.targetPending = &coreTargetRequest{action: action, coreTargetOptions: opts}
+	m.storedConfigRequest++
+	m.targetPending = &coreTargetRequest{action: action, configRequest: m.storedConfigRequest, coreTargetOptions: opts}
 	request := m.targetRequest
 	return func() tea.Msg {
 		cfg, target, err := bootstrap.DiscoverTarget()
@@ -64,7 +66,7 @@ func (m *Model) applyResolvedCoreTarget(msg messages.CoreTargetResolvedMsg) tea.
 	}
 	request := m.targetPending
 	m.targetPending = nil
-	if msg.Config != nil {
+	if msg.Config != nil && request.configRequest == m.storedConfigRequest {
 		m.applyStoredConfig(msg.Config)
 	}
 	if request.action == coreTargetSync && request.keepIdentity && m.client != nil {
@@ -155,7 +157,6 @@ func (m *Model) coreOperationCompleted(action string) tea.Cmd {
 	case "configure", "basic-config", "start", "setup", "connect", "external", "ports", "activate", "rollback", "restart", "upgrade", "profile", "service-install", "service-start", "service-restart", "tun":
 		return m.requestCoreTarget(coreTargetReconnect, coreTargetOptions{})
 	default:
-		m.reloadStoredConfig()
-		return nil
+		return m.requestStoredConfig(service.Load)
 	}
 }
