@@ -67,6 +67,7 @@ func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
 	x, focusRow := 0, 0
 	width := max(1, state.Width)
 	adjustedColors := detectAndAdjustDomainColors(state.ColorAdjustLight, state.ColorAdjustDark)
+	frame := theme.Frame()
 	for i, name := range ruleFilterTypes(state.AvailableTypes) {
 		present := slices.Contains(state.AvailableTypes, name)
 		selected := present && slices.Contains(state.SelectedTypes, name)
@@ -79,12 +80,18 @@ func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
 		focused := i == state.TypeFilterCursor
 		style = style.Underline(focused)
 		var label string
+		hitHeight := 1
 		if width >= 3 {
 			label = ansi.Truncate(name, width-2, "…")
 			if selected {
-				style = style.Border(theme.Frame()).BorderForeground(color)
+				style = style.Border(frame).BorderForeground(color)
+				hitHeight = 3
 			} else {
 				label = " " + label + " "
+				if present {
+					// Reserve the border rows so toggling this type never moves its neighbors.
+					style = style.Margin(1, 0)
+				}
 			}
 		} else {
 			label = ansi.Truncate(name, width, "…")
@@ -102,23 +109,30 @@ func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
 		if focused {
 			focusRow = len(rows)
 		}
-		hits = append(hits, typeFilterHit{name: name, index: i, x: x, y: len(rows), width: span, height: lipgloss.Height(chip), enabled: present})
+		hits = append(hits, typeFilterHit{name: name, index: i, x: x, y: len(rows), width: span, height: hitHeight, enabled: present})
 		row = append(row, chip)
 		x += span
 	}
 	rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Center, row...))
-	// Keep whole rows visible, including the border around the focused type.
 	offsets := make([]int, len(rows)+1)
 	for i, row := range rows {
 		offsets[i+1] = offsets[i] + lipgloss.Height(row)
 	}
-	height := max(offsets[focusRow+1]-offsets[focusRow], state.Height-rulesFixedLines-rulesMinHeight)
-	start, end := 0, focusRow+1
-	for offsets[end]-offsets[start] > height {
-		start++
+	height := max(1, state.Height-rulesFixedLines-rulesMinHeight)
+	if width >= 3 && len(state.AvailableTypes) > 0 {
+		height = max(3, height)
 	}
-	for end < len(rows) && offsets[end+1]-offsets[start] <= height {
-		end++
+	// Break pages at fixed row boundaries so clicking a visible type keeps the same page.
+	start, end := 0, len(rows)
+	for i := range rows {
+		if offsets[i+1]-offsets[start] <= height {
+			continue
+		}
+		if i > focusRow {
+			end = i
+			break
+		}
+		start = i
 	}
 	visible := hits[:0]
 	for _, hit := range hits {

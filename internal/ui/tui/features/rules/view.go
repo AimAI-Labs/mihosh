@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	rulesFixedLines   = 5 // 头部组件(3) + 间距(1) + 底部(1)
+	rulesFixedLines   = rulesHeaderHeight + 1 // 头部组件和底部
 	rulesMinHeight    = 5
 	rulesScrollWidth  = 1
 	colorAnimationMs  = 250
@@ -82,8 +82,10 @@ func RenderRulesPage(state PageState) string {
 	header := RenderRulesHeaderComponent(stats, searchBox, state.Width)
 	sections = append(sections, header)
 	typeRows, _ := typeFilterLayout(state)
+	if len(typeRows) == 0 {
+		typeRows = []string{""}
+	}
 	sections = append(sections, typeRows...)
-	sections = append(sections, "")
 
 	// 计算可显示的规则行数
 	availableHeight := ruleListHeight(state)
@@ -259,7 +261,7 @@ func RenderRulesHeaderComponent(stats string, searchBox string, width int) strin
 // ResolveMouseHit 根据 pageContent 内的 Y 坐标定位命中的规则行。
 func ResolveMouseHit(state PageState, pageY int) int {
 	typeRows, _ := typeFilterLayout(state)
-	offset := pageY - rulesHeaderHeight - 1 - len(typeRows)
+	offset := pageY - rulesHeaderHeight - max(1, len(typeRows))
 	if offset < 0 || pageY >= state.Height {
 		return -1
 	}
@@ -277,5 +279,5 @@ func ruleListWindow(state PageState) common.ListWindow {
 
 func ruleListHeight(state PageState) int {
 	typeRows, _ := typeFilterLayout(state)
-	return max(rulesMinHeight, state.Height-rulesFixedLines-len(typeRows))
+	return max(rulesMinHeight, state.Height-rulesFixedLines-max(1, len(typeRows)))
 }

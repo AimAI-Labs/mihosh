@@ -53,7 +53,7 @@ func TestTypeFiltersShareLayoutWithTheRuleList(t *testing.T) {
 		rows, hits := typeFilterLayout(page)
 		require.NotEmpty(t, rows)
 		view := strings.Split(ansi.Strip(RenderRulesPage(page)), "\n")
-		firstRule := rulesHeaderHeight + len(rows) + 1
+		firstRule := rulesHeaderHeight + len(rows)
 		require.Contains(t, view[firstRule], "a.example")
 		require.Equal(t, 0, ResolveMouseHit(page, firstRule))
 		for _, hit := range hits {
@@ -64,11 +64,14 @@ func TestTypeFiltersShareLayoutWithTheRuleList(t *testing.T) {
 				require.Equal(t, []int{0}, selected.filteredRuleIndices)
 				selectedPage := selected.ToPageState(width, 28)
 				selectedRows, selectedHits := typeFilterLayout(selectedPage)
+				require.Len(t, selectedRows, len(rows))
 				selectedHit := selectedHits[0]
 				require.Equal(t, hit.x, selectedHit.x)
 				require.Equal(t, hit.width, selectedHit.width)
 				require.Equal(t, 3, selectedHit.height)
-				require.Equal(t, 0, ResolveMouseHit(selectedPage, rulesHeaderHeight+len(selectedRows)+1))
+				require.Equal(t, hit.y+hit.height/2, selectedHit.y+selectedHit.height/2)
+				require.Equal(t, hits[1:], selectedHits[1:])
+				require.Equal(t, 0, ResolveMouseHit(selectedPage, firstRule))
 				cleared, _ := selected.HandleMouseLeft(selectedHit.x+selectedHit.width-1, selectedHit.y+2, width, 28)
 				require.Empty(t, cleared.selectedTypes)
 				require.Equal(t, []int{0, 1}, cleared.filteredRuleIndices)
@@ -125,6 +128,7 @@ func TestTypeFilterColorsMatchRuleList(t *testing.T) {
 	view = strings.Join(rows, "\n")
 	require.Contains(t, view, style.Render("DOMAIN-KEYWORD"))
 	require.Contains(t, ansi.Strip(view), frame.TopLeft+strings.Repeat(frame.Top, len("DOMAIN-KEYWORD"))+frame.TopRight)
+	require.Contains(t, ansi.Strip(view), frame.Left+"DOMAIN-KEYWORD"+frame.Right)
 	require.Contains(t, ansi.Strip(view), frame.BottomLeft+strings.Repeat(frame.Bottom, len("DOMAIN-KEYWORD"))+frame.BottomRight)
 }
 
@@ -144,6 +148,21 @@ func TestTypeFilterShowsWholeFocusedBorderWhenScrolled(t *testing.T) {
 	for _, row := range rows {
 		require.LessOrEqual(t, lipgloss.Width(row), page.Width)
 	}
+}
+
+func TestTypeFilterClickKeepsScrolledPage(t *testing.T) {
+	s := State{showTypeFilter: true, availableTypes: builtinFilterTypes, typeFilterCursor: 5}
+	const width, height = 12, rulesFixedLines + rulesMinHeight + 9
+	rows, hits := typeFilterLayout(s.ToPageState(width, height))
+	require.NotEmpty(t, hits)
+	first := hits[0]
+	require.Equal(t, "DOMAIN-WILDCARD", first.name)
+	s, _ = s.HandleMouseLeft(first.x, first.y, width, height)
+	require.Equal(t, []string{first.name}, s.selectedTypes)
+	selectedRows, selectedHits := typeFilterLayout(s.ToPageState(width, height))
+	require.Len(t, selectedRows, len(rows))
+	require.Equal(t, first.name, selectedHits[0].name)
+	require.Equal(t, hits[1:], selectedHits[1:])
 }
 
 func TestTypeFilterUpdatesAvailabilityAndKeepsSearchAvailable(t *testing.T) {
