@@ -804,10 +804,11 @@ func (s State) Leave() State {
 func (s State) InputCapture() common.InputCapture {
 	editing := s.tab == 4 && s.editor.IsEditing()
 	return common.InputCapture{
-		Active:    s.doctor.open || s.Editing || editing,
-		Modal:     s.doctor.open,
-		Help:      s.doctor.open || s.Editing || editing,
-		Interrupt: editing,
-		Tab:       s.IsMihomoPage() && s.hasServiceCard(),
+		Active:     s.doctor.open || s.Editing || editing,
+		Modal:      s.doctor.open,
+		MouseWheel: s.Editing && s.form == "network" && !s.doctor.open,
+		Help:       s.doctor.open || s.Editing || editing,
+		Interrupt:  editing,
+		Tab:        s.IsMihomoPage() && s.hasServiceCard(),
 	}
 }

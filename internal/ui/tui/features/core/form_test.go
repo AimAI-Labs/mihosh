@@ -11,6 +11,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	coreinfra "github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/preferences"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -420,6 +421,12 @@ func TestCoreDialogsScrollIndependentlyAndRestoreParentOnOutsideClick(t *testing
 			s, _ = s.editForm(action)
 			parentScroll := s.scroll
 			before, _ := s.formDialog(width, 10)
+			if action == "network" {
+				full, _ := s.formDialog(width, 30)
+				if !strings.Contains(before.content, common.SymbolScrollbarThumb) || strings.Contains(full.content, common.SymbolScrollbarThumb) {
+					t.Fatalf("%d: network settings should show the scrollbar only when clipped", width)
+				}
+			}
 			wheel := messages.PageMouseScrollMsg{X: width / 2, Y: 5, Width: width, Height: 10}
 			s, _ = s.Update(wheel)
 			after, _ := s.formDialog(width, 10)

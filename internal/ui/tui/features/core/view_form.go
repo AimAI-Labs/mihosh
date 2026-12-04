@@ -154,7 +154,15 @@ func (s State) formDialog(width, height int) (pageLayout, int) {
 		}
 	}
 	page.scrollOffset = offset
+	totalRows := len(body)
 	body = body[offset:min(len(body), offset+budget)]
+	if s.form == "network" && page.maxScroll > 0 {
+		track := strings.Split(common.BuildVerticalScrollbar(len(body), totalRows, offset, true), "\n")
+		column := popupWidth - 2 // Use the panel's right padding column.
+		for i, line := range body {
+			body[i] = ansi.Cut(line, 0, column) + track[i] + ansi.Cut(line, column+1, popupWidth)
+		}
+	}
 	page.content = strings.Join(append(append([]string{lines[0]}, body...), lines[len(lines)-1]), "\n")
 	x, y, _, _ := formDialogPlacement(page.content, width, height).Bounds()
 	for i := range page.actions {
@@ -222,12 +230,11 @@ func (s State) clickForm(msg messages.PageMouseClickMsg) (State, tea.Cmd) {
 
 func (s State) scrollForm(msg messages.PageMouseScrollMsg) (State, tea.Cmd) {
 	page, _ := s.formDialog(msg.Width, msg.Height)
-	left, top, right, bottom := 0, 0, msg.Width, msg.Height
 	if s.form != "network" {
-		left, top, right, bottom = formDialogPlacement(page.content, msg.Width, msg.Height).Bounds()
-	}
-	if msg.X < left || msg.X >= right || msg.Y < top || msg.Y >= bottom {
-		return s, nil
+		left, top, right, bottom := formDialogPlacement(page.content, msg.Width, msg.Height).Bounds()
+		if msg.X < left || msg.X >= right || msg.Y < top || msg.Y >= bottom {
+			return s, nil
+		}
 	}
 	delta := 1
 	if msg.Up {

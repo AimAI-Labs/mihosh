@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDownloadSettingsWheelScrollsFromOutsideDialog(t *testing.T) {
+func TestDownloadSettingsWheelScrollsAcrossWindow(t *testing.T) {
 	i18n.Init()
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
 	m := newTestModel(nil, "", 1000)
@@ -27,21 +27,23 @@ func TestDownloadSettingsWheelScrollsFromOutsideDialog(t *testing.T) {
 	deadline := i18n.T("core.download_timeout")
 	require.NotContains(t, start, deadline)
 
-	// The mouse can still be over the surrounding page after opening the form.
-	wheel := tea.MouseMsg{X: 1, Y: pageTop + 2, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress}
-	for range 12 {
-		next, _ = m.Update(wheel)
-		m = next.(Model)
-	}
-	require.Contains(t, ansi.Strip(m.View()), deadline)
-	require.Equal(t, layout.PageCore, m.currentPage)
+	page := m.mainPageLayout()
+	for _, row := range []int{pageTop + 2, 1, page.noticeRow(), page.noticeRow() + 1, m.height - 1} {
+		wheel := tea.MouseMsg{X: 1, Y: row, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress}
+		for range 12 {
+			next, _ = m.Update(wheel)
+			m = next.(Model)
+		}
+		require.Contains(t, ansi.Strip(m.View()), deadline, "mouse at row %d", row)
+		require.Equal(t, layout.PageCore, m.currentPage)
 
-	wheel.Button = tea.MouseButtonWheelUp
-	for range 12 {
-		next, _ = m.Update(wheel)
-		m = next.(Model)
+		wheel.Button = tea.MouseButtonWheelUp
+		for range 12 {
+			next, _ = m.Update(wheel)
+			m = next.(Model)
+		}
+		require.Equal(t, start, ansi.Strip(m.View()), "mouse at row %d", row)
 	}
-	require.Equal(t, start, ansi.Strip(m.View()))
 }
 
 func TestServiceStatusMouseDragRoutesThroughMainPage(t *testing.T) {

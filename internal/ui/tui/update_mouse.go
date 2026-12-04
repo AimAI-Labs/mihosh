@@ -65,6 +65,9 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		m.cancelPendingMetricClick()
 	}
 	capture := m.pageInputCapture()
+	if capture.MouseWheel && (isMouseWheelUp(msg) || isMouseWheelDown(msg)) {
+		return m.dispatchToPage(messages.PageMouseScrollMsg{Up: isMouseWheelUp(msg), X: -1, Y: -1, Width: page.width, Height: page.height})
+	}
 	if (m.currentPage == layout.PageConnections && m.connsState.DetailMode()) ||
 		(m.currentPage == layout.PageCore && m.coreState.IsMihomoPage()) {
 		release := msg.Action == tea.MouseActionRelease && (msg.Button == tea.MouseButtonLeft || msg.Button == tea.MouseButtonNone)
