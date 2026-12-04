@@ -13,6 +13,37 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDownloadSettingsWheelScrollsFromOutsideDialog(t *testing.T) {
+	i18n.Init()
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	m := newTestModel(nil, "", 1000)
+	t.Cleanup(m.Close)
+	m.width, m.height, m.currentPage = 100, 16, layout.PageCore
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
+	next, _ = next.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	m = next.(Model)
+	start := ansi.Strip(m.View())
+	require.Contains(t, start, i18n.T("core.action.network"))
+	deadline := i18n.T("core.download_timeout")
+	require.NotContains(t, start, deadline)
+
+	// The mouse can still be over the surrounding page after opening the form.
+	wheel := tea.MouseMsg{X: 1, Y: pageTop + 2, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress}
+	for range 12 {
+		next, _ = m.Update(wheel)
+		m = next.(Model)
+	}
+	require.Contains(t, ansi.Strip(m.View()), deadline)
+	require.Equal(t, layout.PageCore, m.currentPage)
+
+	wheel.Button = tea.MouseButtonWheelUp
+	for range 12 {
+		next, _ = m.Update(wheel)
+		m = next.(Model)
+	}
+	require.Equal(t, start, ansi.Strip(m.View()))
+}
+
 func TestServiceStatusMouseDragRoutesThroughMainPage(t *testing.T) {
 	i18n.Init()
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())

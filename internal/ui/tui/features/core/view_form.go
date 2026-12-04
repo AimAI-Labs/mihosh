@@ -222,7 +222,10 @@ func (s State) clickForm(msg messages.PageMouseClickMsg) (State, tea.Cmd) {
 
 func (s State) scrollForm(msg messages.PageMouseScrollMsg) (State, tea.Cmd) {
 	page, _ := s.formDialog(msg.Width, msg.Height)
-	left, top, right, bottom := formDialogPlacement(page.content, msg.Width, msg.Height).Bounds()
+	left, top, right, bottom := 0, 0, msg.Width, msg.Height
+	if s.form != "network" {
+		left, top, right, bottom = formDialogPlacement(page.content, msg.Width, msg.Height).Bounds()
+	}
 	if msg.X < left || msg.X >= right || msg.Y < top || msg.Y >= bottom {
 		return s, nil
 	}
