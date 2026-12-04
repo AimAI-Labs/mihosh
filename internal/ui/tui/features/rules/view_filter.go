@@ -147,17 +147,27 @@ func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
 	}
 
 	budget := max(1, state.Height-rulesFixedLines-rulesMinHeight)
-	var rowsPerPage int
-	if bordered {
-		budget = max(3, budget)
-		rowsPerPage = max(1, (budget-1)/2)
+	var start, end int
+	if !bordered {
+		rowsPerPage := budget
+		// Break pages at fixed row boundaries so clicking a visible type keeps the same page.
+		page := focusRow / rowsPerPage
+		start = page * rowsPerPage
+		end = min(len(logicalRows), start+rowsPerPage)
 	} else {
-		rowsPerPage = budget
+		budget = max(3, budget)
+		start, end = 0, len(logicalRows)
+		for i := range logicalRows {
+			if typeFilterSliceHeight(logicalRows, start, i+1) <= budget {
+				continue
+			}
+			if i > focusRow {
+				end = i
+				break
+			}
+			start = i
+		}
 	}
-	// Break pages at fixed row boundaries so clicking a visible type keeps the same page.
-	page := focusRow / rowsPerPage
-	start := page * rowsPerPage
-	end := min(len(logicalRows), start+rowsPerPage)
 
 	var hits []typeFilterHit
 	if !bordered {
@@ -184,16 +194,18 @@ func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
 		return lines, hits
 	}
 
-	lines := make([]string, 0, 2*(end-start)+1)
-	lines = append(lines, renderTypeFilterBorderRow(nil, logicalRows[start]))
+	lines := make([]string, 0, typeFilterSliceHeight(logicalRows, start, end))
+	if rowHasSelected(logicalRows[start]) {
+		lines = append(lines, renderTypeFilterBorderRow(nil, logicalRows[start]))
+	}
 	for r := start; r < end; r++ {
+		textLineIdx := len(lines)
 		lines = append(lines, renderTypeFilterTextRow(logicalRows[r]))
-		rowOffset := 2 * (r - start)
 		for _, it := range logicalRows[r] {
-			hitY := rulesHeaderHeight + rowOffset + 1
+			hitY := rulesHeaderHeight + textLineIdx
 			hitHeight := 1
 			if it.selected {
-				hitY = rulesHeaderHeight + rowOffset
+				hitY = rulesHeaderHeight + textLineIdx - 1
 				hitHeight = 3
 			}
 			hits = append(hits, typeFilterHit{
@@ -206,13 +218,40 @@ func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
 				enabled: it.present,
 			})
 		}
-		var nextRow []typeFilterItem
 		if r+1 < end {
-			nextRow = logicalRows[r+1]
+			if rowHasSelected(logicalRows[r]) || rowHasSelected(logicalRows[r+1]) {
+				lines = append(lines, renderTypeFilterBorderRow(logicalRows[r], logicalRows[r+1]))
+			}
+		} else {
+			lines = append(lines, renderTypeFilterBorderRow(logicalRows[r], nil))
 		}
-		lines = append(lines, renderTypeFilterBorderRow(logicalRows[r], nextRow))
 	}
 	return lines, hits
+}
+
+func rowHasSelected(items []typeFilterItem) bool {
+	for _, it := range items {
+		if it.selected {
+			return true
+		}
+	}
+	return false
+}
+
+func typeFilterSliceHeight(rows [][]typeFilterItem, start, end int) int {
+	if start >= end {
+		return 0
+	}
+	h := end - start + 1
+	if rowHasSelected(rows[start]) {
+		h++
+	}
+	for r := start; r+1 < end; r++ {
+		if rowHasSelected(rows[r]) || rowHasSelected(rows[r+1]) {
+			h++
+		}
+	}
+	return h
 }
 
 func typeFilterTextStyle(it typeFilterItem) lipgloss.Style {

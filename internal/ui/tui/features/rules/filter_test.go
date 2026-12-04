@@ -63,17 +63,20 @@ func TestTypeFiltersShareLayoutWithTheRuleList(t *testing.T) {
 				require.Equal(t, []int{0}, selected.filteredRuleIndices)
 				selectedPage := selected.ToPageState(width, 28)
 				selectedRows, selectedHits := typeFilterLayout(selectedPage)
-				require.Len(t, selectedRows, len(rows))
+				require.Len(t, selectedRows, len(rows)+2)
 				selectedHit := selectedHits[0]
 				require.Equal(t, hit.x, selectedHit.x)
 				require.Equal(t, hit.width, selectedHit.width)
 				require.Equal(t, 3, selectedHit.height)
-				require.Equal(t, hit.y+hit.height/2, selectedHit.y+selectedHit.height/2)
-				require.Equal(t, hits[1:], selectedHits[1:])
-				require.Equal(t, 0, ResolveMouseHit(selectedPage, firstRule))
+				require.Equal(t, rulesHeaderHeight, selectedHit.y)
+				selectedFirstRule := rulesHeaderHeight + len(selectedRows)
+				require.Equal(t, 0, ResolveMouseHit(selectedPage, selectedFirstRule))
 				cleared, _ := selected.HandleMouseLeft(selectedHit.x+selectedHit.width-1, selectedHit.y+2, width, 28)
 				require.Empty(t, cleared.selectedTypes)
 				require.Equal(t, []int{0, 1}, cleared.filteredRuleIndices)
+				clearedRows, _ := typeFilterLayout(cleared.ToPageState(width, 28))
+				require.Len(t, clearedRows, len(rows))
+				require.Equal(t, 0, ResolveMouseHit(cleared.ToPageState(width, 28), firstRule))
 			}
 			if hit.name == "DOMAIN-SUFFIX" {
 				require.False(t, hit.enabled)
@@ -149,18 +152,17 @@ func TestTypeFilterShowsWholeFocusedBorderWhenScrolled(t *testing.T) {
 }
 
 func TestTypeFilterClickKeepsScrolledPage(t *testing.T) {
-	s := State{showTypeFilter: true, availableTypes: builtinFilterTypes, typeFilterCursor: 5}
+	s := State{showTypeFilter: true, availableTypes: builtinFilterTypes, typeFilterCursor: 9}
 	const width, height = 12, rulesFixedLines + rulesMinHeight + 9
-	rows, hits := typeFilterLayout(s.ToPageState(width, height))
+	_, hits := typeFilterLayout(s.ToPageState(width, height))
 	require.NotEmpty(t, hits)
 	first := hits[0]
-	require.Equal(t, "DOMAIN-REGEX", first.name)
+	require.Equal(t, "IP-ASN", first.name)
 	s, _ = s.HandleMouseLeft(first.x, first.y, width, height)
 	require.Equal(t, []string{first.name}, s.selectedTypes)
 	selectedRows, selectedHits := typeFilterLayout(s.ToPageState(width, height))
-	require.Len(t, selectedRows, len(rows))
+	require.LessOrEqual(t, len(selectedRows), 9)
 	require.Equal(t, first.name, selectedHits[0].name)
-	require.Equal(t, hits[1:], selectedHits[1:])
 }
 
 func TestTypeFilterUpdatesAvailabilityAndKeepsSearchAvailable(t *testing.T) {
@@ -204,13 +206,28 @@ func TestTypeFilterUniformCompactSpacing(t *testing.T) {
 	}
 	require.GreaterOrEqual(t, len(rowYs), 3)
 	for i := 1; i < len(rowYs); i++ {
-		require.Equal(t, 2, rowYs[i]-rowYs[i-1])
+		require.Equal(t, 1, rowYs[i]-rowYs[i-1])
 	}
-	require.Len(t, rows, 2*len(rowYs)+1)
+	require.Len(t, rows, len(rowYs)+1)
 
-	firstTextRow := ansi.Strip(rows[1])
+	firstTextRow := ansi.Strip(rows[0])
 	require.Contains(t, firstTextRow, "DOMAIN  DOMAIN-SUFFIX")
 	require.NotContains(t, firstTextRow, "DOMAIN   DOMAIN-SUFFIX")
+
+	page.SelectedTypes = []string{"DOMAIN"}
+	selectedRows, selectedHits := typeFilterLayout(page)
+	require.Len(t, selectedRows, len(rows)+2)
+	var belowYs []int
+	row0Bottom := selectedHits[0].y + selectedHits[0].height
+	for _, hit := range selectedHits {
+		if hit.y >= row0Bottom && (len(belowYs) == 0 || belowYs[len(belowYs)-1] != hit.y) {
+			belowYs = append(belowYs, hit.y)
+		}
+	}
+	require.GreaterOrEqual(t, len(belowYs), 2)
+	for i := 1; i < len(belowYs); i++ {
+		require.Equal(t, 1, belowYs[i]-belowYs[i-1])
+	}
 }
 
 func TestTypeFilterSharedBorderTrackOverlap(t *testing.T) {
@@ -218,14 +235,14 @@ func TestTypeFilterSharedBorderTrackOverlap(t *testing.T) {
 		ShowTypeFilter: true,
 		AvailableTypes: []string{"DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD"},
 		Width:          28,
-		Height:         30,
+		Height:         40,
 	}
 	unselectedRows, _ := typeFilterLayout(base)
 
 	selected := base
 	selected.SelectedTypes = []string{"DOMAIN-SUFFIX", "DOMAIN-KEYWORD"}
 	rows, _ := typeFilterLayout(selected)
-	require.Len(t, rows, len(unselectedRows))
+	require.Len(t, rows, len(unselectedRows)+3)
 	for _, row := range rows {
 		require.LessOrEqual(t, lipgloss.Width(row), selected.Width)
 	}
@@ -253,5 +270,5 @@ func TestTypeFilterFocusUnderlineOnlyCoversKeyword(t *testing.T) {
 	rows, _ := typeFilterLayout(page)
 	color := getAdjustedRuleTypeColor("DOMAIN", detectAndAdjustDomainColors(0, 0))
 	focused := lipgloss.NewStyle().Foreground(color).Underline(true).Render("DOMAIN")
-	require.Contains(t, rows[1], " "+focused+" ")
+	require.Contains(t, rows[0], " "+focused+" ")
 }
