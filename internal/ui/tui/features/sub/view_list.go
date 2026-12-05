@@ -18,7 +18,8 @@ type subLayoutMenu struct {
 }
 
 func subLayoutTabs(width int) subLayoutMenu {
-	cards, list := " "+i18n.T("sub.layout.cards")+" ", " "+i18n.T("sub.layout.list")+" "
+	cards := " " + common.SymbolLayoutCards + " "
+	list := " " + common.SymbolLayoutColumns + " "
 	return subLayoutMenu{cards: cards, list: list, start: width - 1 - lipgloss.Width(cards+"│"+list)}
 }
 
@@ -36,7 +37,7 @@ func (m subLayoutMenu) render(listMode bool) string {
 	}
 	palette := theme.Current()
 	tab := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary))
-	active := tab.Background(theme.Resolve(palette.Selected)).Bold(true)
+	active := tab.Background(theme.Resolve(palette.Selected)).Foreground(theme.Resolve(palette.Info)).Bold(true)
 	cards, list := tab.Render(m.cards), tab.Render(m.list)
 	if listMode {
 		list = active.Render(m.list)

@@ -98,6 +98,7 @@ func TestSubscriptionLayoutTabsAndKeyboardKeepSelection(t *testing.T) {
 				rendered := ansi.Strip(RenderSubPage(s.ToPageState(width, 30)))
 				row := strings.Split(rendered, "\n")[1]
 				require.Equal(t, width, lipgloss.Width(row))
+				require.True(t, strings.HasSuffix(row, " ⊞ │ ◫ │"), row)
 				at := strings.LastIndex(row, label)
 				require.NotEqual(t, -1, at, row)
 				next, cmd := s.HandleMouseLeft(lipgloss.Width(row[:at]), 1, width, 30)
@@ -105,7 +106,7 @@ func TestSubscriptionLayoutTabsAndKeyboardKeepSelection(t *testing.T) {
 				s = next
 			}
 
-			click(i18n.T("sub.layout.list"), 100)
+			click("◫", 100)
 			require.True(t, s.listMode)
 			page := s.ToPageState(100, 30)
 			grid := layoutSubList(page)
@@ -119,11 +120,11 @@ func TestSubscriptionLayoutTabsAndKeyboardKeepSelection(t *testing.T) {
 			s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}})
 			require.False(t, s.listMode)
 			require.Equal(t, 1, s.selected)
-			click(i18n.T("sub.layout.list"), 24)
+			click("◫", 24)
 			require.True(t, s.listMode)
 			s, _ = s.HandleMouseLeft(3, subFixedLines+2, 24, 30)
 			require.Equal(t, 2, s.selected)
-			click(i18n.T("sub.layout.cards"), 24)
+			click("⊞", 24)
 			require.False(t, s.listMode)
 			require.Equal(t, 2, s.selected)
 		})
@@ -458,7 +459,7 @@ func TestSubscriptionClickSearchBarFocusesAndOutsideExits(t *testing.T) {
 
 	// Clicking layout tab still toggles layout rather than entering search mode.
 	row := strings.Split(ansi.Strip(RenderSubPage(s.ToPageState(100, 30))), "\n")[1]
-	at := strings.LastIndex(row, i18n.T("sub.layout.list"))
+	at := strings.LastIndex(row, "◫")
 	require.NotEqual(t, -1, at)
 	s, _ = s.HandleMouseLeft(lipgloss.Width(row[:at]), 1, 100, 30)
 	require.False(t, s.filterMode)

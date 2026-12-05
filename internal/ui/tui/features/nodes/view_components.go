@@ -54,15 +54,10 @@ func modeSwitchCells(width int) []string {
 	return cells
 }
 
-const (
-	layoutIconCards   = "⊞"
-	layoutIconColumns = "◫"
-)
-
 func layoutSwitchLabels() []string {
 	return []string{
-		layoutIconCards,
-		layoutIconColumns,
+		common.SymbolLayoutCards,
+		common.SymbolLayoutColumns,
 	}
 }
 

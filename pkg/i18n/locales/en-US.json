@@ -1094,8 +1094,6 @@
   "sub.stats": "%d subscriptions",
   "sub.stats_filtered": " (filtered from %d)",
   "sub.updating": "updating",
-  "sub.layout.cards": "Cards",
-  "sub.layout.list": "List",
   "sub.card.local": "Local",
   "sub.card.remote": "Remote",
   "sub.card.updated": "Updated %s",

@@ -1094,8 +1094,6 @@
   "sub.stats": "%d 个订阅",
   "sub.stats_filtered": " (过滤自 %d 个)",
   "sub.updating": "更新中",
-  "sub.layout.cards": "卡片",
-  "sub.layout.list": "列表",
   "sub.card.local": "本地",
   "sub.card.remote": "远程",
   "sub.card.updated": "更新于 %s",
