@@ -59,9 +59,9 @@ func ruleFilterTypes(present []string) []string {
 }
 
 type typeFilterHit struct {
-	name                       string
-	index, x, y, width, height int
-	enabled                    bool
+	name               string
+	index, x, y, width int
+	enabled            bool
 }
 
 type typeFilterItem struct {
@@ -79,7 +79,11 @@ type typeFilterItem struct {
 
 type typeFilterBorderCell struct {
 	glyph string
-	color lipgloss.Color
+	owner *typeFilterItem
+}
+
+func (it typeFilterItem) hit(x, y, width int) typeFilterHit {
+	return typeFilterHit{name: it.name, index: it.index, x: x, y: y, width: width, enabled: it.present}
 }
 
 func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
@@ -179,15 +183,7 @@ func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
 					sb.WriteByte(' ')
 				}
 				sb.WriteString(typeFilterTextStyle(it).Render(it.label))
-				hits = append(hits, typeFilterHit{
-					name:    it.name,
-					index:   it.index,
-					x:       it.x,
-					y:       rulesHeaderHeight + (r - start),
-					width:   it.span,
-					height:  1,
-					enabled: it.present,
-				})
+				hits = append(hits, it.hit(it.x, rulesHeaderHeight+r-start, it.span))
 			}
 			lines = append(lines, sb.String())
 		}
@@ -195,35 +191,26 @@ func typeFilterLayout(state PageState) ([]string, []typeFilterHit) {
 	}
 
 	lines := make([]string, 0, typeFilterSliceHeight(logicalRows, start, end))
+	appendBorder := func(upper, lower []typeFilterItem) {
+		line, borderHits := renderTypeFilterBorderRow(upper, lower, rulesHeaderHeight+len(lines))
+		lines = append(lines, line)
+		hits = append(hits, borderHits...)
+	}
 	if rowHasSelected(logicalRows[start]) {
-		lines = append(lines, renderTypeFilterBorderRow(nil, logicalRows[start]))
+		appendBorder(nil, logicalRows[start])
 	}
 	for r := start; r < end; r++ {
 		textLineIdx := len(lines)
 		lines = append(lines, renderTypeFilterTextRow(logicalRows[r]))
 		for _, it := range logicalRows[r] {
-			hitY := rulesHeaderHeight + textLineIdx
-			hitHeight := 1
-			if it.selected {
-				hitY = rulesHeaderHeight + textLineIdx - 1
-				hitHeight = 3
-			}
-			hits = append(hits, typeFilterHit{
-				name:    it.name,
-				index:   it.index,
-				x:       it.x,
-				y:       hitY,
-				width:   it.span,
-				height:  hitHeight,
-				enabled: it.present,
-			})
+			hits = append(hits, it.hit(it.x, rulesHeaderHeight+textLineIdx, it.span))
 		}
 		if r+1 < end {
 			if rowHasSelected(logicalRows[r]) || rowHasSelected(logicalRows[r+1]) {
-				lines = append(lines, renderTypeFilterBorderRow(logicalRows[r], logicalRows[r+1]))
+				appendBorder(logicalRows[r], logicalRows[r+1])
 			}
 		} else {
-			lines = append(lines, renderTypeFilterBorderRow(logicalRows[r], nil))
+			appendBorder(logicalRows[r], nil)
 		}
 	}
 	return lines, hits
@@ -280,7 +267,7 @@ func renderTypeFilterTextRow(items []typeFilterItem) string {
 	return sb.String()
 }
 
-func renderTypeFilterBorderRow(upper, lower []typeFilterItem) string {
+func renderTypeFilterBorderRow(upper, lower []typeFilterItem, y int) (string, []typeFilterHit) {
 	maxCol := 0
 	for _, it := range upper {
 		if it.selected {
@@ -293,30 +280,33 @@ func renderTypeFilterBorderRow(upper, lower []typeFilterItem) string {
 		}
 	}
 	if maxCol == 0 {
-		return ""
+		return "", nil
 	}
 	cells := make([]typeFilterBorderCell, maxCol)
-	for _, it := range upper {
+	for i := range upper {
+		it := &upper[i]
 		if !it.selected {
 			continue
 		}
 		for col := it.x + 1; col < it.x+1+it.labelWidth; col++ {
-			cells[col] = typeFilterBorderCell{glyph: typeFilterBorderBottom, color: it.color}
+			cells[col] = typeFilterBorderCell{glyph: typeFilterBorderBottom, owner: it}
 		}
 	}
-	for _, it := range lower {
+	for i := range lower {
+		it := &lower[i]
 		if !it.selected {
 			continue
 		}
 		for col := it.x + 1; col < it.x+1+it.labelWidth; col++ {
-			if cells[col].glyph != "" {
-				cells[col] = typeFilterBorderCell{glyph: typeFilterBorderBoth, color: it.color}
-			} else {
-				cells[col] = typeFilterBorderCell{glyph: typeFilterBorderTop, color: it.color}
+			glyph := typeFilterBorderTop
+			if cells[col].owner != nil {
+				glyph = typeFilterBorderBoth
 			}
+			cells[col] = typeFilterBorderCell{glyph: glyph, owner: it}
 		}
 	}
 	var sb strings.Builder
+	var hits []typeFilterHit
 	for i := 0; i < len(cells); {
 		cell := cells[i]
 		j := i + 1
@@ -324,12 +314,13 @@ func renderTypeFilterBorderRow(upper, lower []typeFilterItem) string {
 			j++
 		}
 		runLen := j - i
-		if cell.glyph == "" {
+		if cell.owner == nil {
 			sb.WriteString(strings.Repeat(" ", runLen))
 		} else {
-			sb.WriteString(lipgloss.NewStyle().Foreground(cell.color).Render(strings.Repeat(cell.glyph, runLen)))
+			sb.WriteString(lipgloss.NewStyle().Foreground(cell.owner.color).Render(strings.Repeat(cell.glyph, runLen)))
+			hits = append(hits, cell.owner.hit(i, y, runLen))
 		}
 		i = j
 	}
-	return sb.String()
+	return sb.String(), hits
 }

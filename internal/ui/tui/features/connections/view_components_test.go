@@ -166,6 +166,13 @@ func TestDetailGeoLookupStatusAndVisibleFields(t *testing.T) {
 	}
 
 	conn := &model.Connection{Metadata: model.Metadata{DestinationIP: "192.0.2.10"}}
+	for _, address := range []string{"192.0.2.10", "10.0.0.1"} {
+		remote, cmd := (State{readOnly: true}).openConnectionDetail(&model.Connection{Metadata: model.Metadata{DestinationIP: address}})
+		remote = remote.ApplyIPInfoMsg(messages.IPInfoMsg{RequestID: remote.connIPRequestID, Info: &model.IPInfo{Country: "Exampleland"}})
+		if cmd != nil || !strings.Contains(view(remote), i18n.T("conns.detail.geo_disabled")) {
+			t.Fatalf("read-only detail should open without a lookup for %s\n%s", address, view(remote))
+		}
+	}
 	state, cmd = state.openConnectionDetail(conn)
 	if cmd == nil || !strings.Contains(view(state), i18n.T("conns.detail.loading_geo")) {
 		t.Fatal("opening a connection with an IP did not show lookup progress")

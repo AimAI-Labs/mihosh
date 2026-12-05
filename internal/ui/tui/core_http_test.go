@@ -42,20 +42,27 @@ func TestManualNodesRefreshUsesOneProxySnapshot(t *testing.T) {
 	m.currentPage = layout.PageNodes
 	m.nodesState = m.nodesState.ApplyGroups(map[string]model.Group{"Alpha": {All: []string{"a"}}}, []string{"Alpha"})
 	cmd := m.refreshMenu()
-	require.NotNil(t, cmd)
-	updated, _ := m.Update(cmd())
+	batch, ok := cmd().(tea.BatchMsg)
+	require.True(t, ok)
+	require.Len(t, batch, 2)
+	updated, _ := m.Update(batch[0]())
 	m = updated.(Model)
 	require.Equal(t, int32(1), proxies.Load())
-	require.Equal(t, int32(1), configs.Load())
+	require.Zero(t, configs.Load())
 	require.Equal(t, []string{"Zulu", "Alpha", "GLOBAL"}, m.nodesState.GroupNames)
 	require.Equal(t, "Alpha", m.nodesState.GroupNames[m.nodesState.SelectedGroup])
 	require.Equal(t, "a", m.nodesState.CurrentProxies[m.nodesState.SelectedProxy])
-	require.Equal(t, "rule", m.nodesState.Mode)
 	require.Contains(t, m.nodesState.Proxies, "a")
+	updated, _ = m.Update(batch[1]())
+	m = updated.(Model)
+	require.Equal(t, int32(1), configs.Load())
+	require.Equal(t, "rule", m.nodesState.Mode)
 
 	failMode.Store(true)
-	updated, _ = m.Update(m.refreshCurrentPage()())
-	m = updated.(Model)
+	for _, command := range m.refreshCurrentPage()().(tea.BatchMsg) {
+		updated, _ = m.Update(command())
+		m = updated.(Model)
+	}
 	require.Equal(t, int32(2), proxies.Load())
 	require.Equal(t, int32(2), configs.Load())
 	require.Equal(t, "rule", m.nodesState.Mode)
@@ -63,8 +70,12 @@ func TestManualNodesRefreshUsesOneProxySnapshot(t *testing.T) {
 
 	late := m.refreshMenu()
 	m.updateCoreTarget(config.MihomoTarget{Endpoint: config.MihomoEndpoint{ExternalController: "127.0.0.1:1"}}, coreTargetSwitch)
-	updated, _ = m.Update(late())
-	require.Empty(t, updated.(Model).nodesState.GroupNames)
+	for _, command := range late().(tea.BatchMsg) {
+		updated, _ = m.Update(command())
+		m = updated.(Model)
+		require.Empty(t, m.nodesState.GroupNames)
+		require.Empty(t, m.nodesState.Mode)
+	}
 }
 
 func TestLateHTTPCompletionsCannotAffectCurrentTarget(t *testing.T) {
@@ -170,13 +181,23 @@ func TestControllerReadCommandsBindTargetBeforeExecution(t *testing.T) {
 			before := requestsA.Load()
 			cmd := makeCommand.make(m.client)
 			m.client.UpdateEndpoint(b.URL, "new-secret")
-			result, ok := cmd().(messages.CoreHTTPMsg)
-			require.True(t, ok)
-			require.Less(t, result.Generation, m.client.Generation())
+			msg := cmd()
+			results := []tea.Msg{msg}
+			if batch, ok := msg.(tea.BatchMsg); ok {
+				results = nil
+				for _, command := range batch {
+					results = append(results, command())
+				}
+			}
+			for _, msg := range results {
+				result, ok := msg.(messages.CoreHTTPMsg)
+				require.True(t, ok)
+				require.Less(t, result.Generation, m.client.Generation())
+				_, failed := result.Payload.(messages.ErrMsg)
+				require.False(t, failed)
+			}
 			require.Greater(t, requestsA.Load(), before)
 			require.Zero(t, requestsB.Load())
-			_, failed := result.Payload.(messages.ErrMsg)
-			require.False(t, failed)
 		})
 	}
 }

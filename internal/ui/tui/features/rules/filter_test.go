@@ -65,9 +65,8 @@ func TestTypeFiltersShareLayoutWithTheRuleList(t *testing.T) {
 				selectedRows, selectedHits := typeFilterLayout(selectedPage)
 				require.Len(t, selectedRows, len(rows)+2)
 				selectedHit := selectedHits[0]
-				require.Equal(t, hit.x, selectedHit.x)
-				require.Equal(t, hit.width, selectedHit.width)
-				require.Equal(t, 3, selectedHit.height)
+				require.Equal(t, hit.x+1, selectedHit.x)
+				require.Equal(t, hit.width-2, selectedHit.width)
 				require.Equal(t, rulesHeaderHeight, selectedHit.y)
 				selectedFirstRule := rulesHeaderHeight + len(selectedRows)
 				require.Equal(t, 0, ResolveMouseHit(selectedPage, selectedFirstRule))
@@ -145,7 +144,11 @@ func TestTypeFilterShowsWholeFocusedBorderWhenScrolled(t *testing.T) {
 	}
 	rows, hits := typeFilterLayout(page)
 	require.Len(t, rows, 3)
-	require.Equal(t, []typeFilterHit{{name: name, index: page.TypeFilterCursor, y: rulesHeaderHeight, width: 11, height: 3, enabled: true}}, hits)
+	require.Equal(t, []typeFilterHit{
+		{name: name, index: page.TypeFilterCursor, x: 1, y: rulesHeaderHeight, width: 9, enabled: true},
+		{name: name, index: page.TypeFilterCursor, y: rulesHeaderHeight + 1, width: 11, enabled: true},
+		{name: name, index: page.TypeFilterCursor, x: 1, y: rulesHeaderHeight + 2, width: 9, enabled: true},
+	}, hits)
 	for _, row := range rows {
 		require.LessOrEqual(t, lipgloss.Width(row), page.Width)
 	}
@@ -218,7 +221,7 @@ func TestTypeFilterUniformCompactSpacing(t *testing.T) {
 	selectedRows, selectedHits := typeFilterLayout(page)
 	require.Len(t, selectedRows, len(rows)+2)
 	var belowYs []int
-	row0Bottom := selectedHits[0].y + selectedHits[0].height
+	row0Bottom := rulesHeaderHeight + 3
 	for _, hit := range selectedHits {
 		if hit.y >= row0Bottom && (len(belowYs) == 0 || belowYs[len(belowYs)-1] != hit.y) {
 			belowYs = append(belowYs, hit.y)
@@ -253,6 +256,19 @@ func TestTypeFilterSharedBorderTrackOverlap(t *testing.T) {
 		strings.Repeat(typeFilterBorderBoth, 6) +
 		strings.Repeat(typeFilterBorderBottom, 7)
 	require.Equal(t, expected, shared)
+	for _, tc := range []struct {
+		x    int
+		want []string
+	}{
+		{0, []string{"DOMAIN-SUFFIX", "DOMAIN-KEYWORD"}}, // blank cell
+		{8, []string{"DOMAIN-SUFFIX"}},                   // lower top border
+		{9, []string{"DOMAIN-SUFFIX"}},                   // shared stroke uses lower color
+		{15, []string{"DOMAIN-KEYWORD"}},                 // upper bottom border
+	} {
+		s := State{showTypeFilter: true, availableTypes: base.AvailableTypes, selectedTypes: selected.SelectedTypes}
+		next, _ := s.HandleMouseLeft(tc.x, rulesHeaderHeight+2, base.Width, base.Height)
+		require.Equal(t, tc.want, next.selectedTypes, "column %d", tc.x)
+	}
 }
 
 func TestTypeFilterFocusUnderlineOnlyCoversKeyword(t *testing.T) {

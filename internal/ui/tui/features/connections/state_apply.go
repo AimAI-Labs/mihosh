@@ -86,7 +86,7 @@ func (s State) applyWSConnectionsAt(data service.ConnectionsData, now time.Time)
 // ApplyConnections 替换活跃连接快照
 func (s State) ApplyConnections(resp *model.ConnectionsResponse) State {
 	var selected string
-	if !s.paused {
+	if !s.paused && !s.pageHidden {
 		selected = s.activeSelectionID()
 	}
 	s.connGen++
@@ -98,10 +98,43 @@ func (s State) ApplyConnections(resp *model.ConnectionsResponse) State {
 	}
 	if s.paused {
 		s.pausedUpdates++
+	} else if s.pageHidden {
+		if s.hiddenSelectionID != "" && !hasConnectionID(resp, s.hiddenSelectionID) {
+			s.hiddenSelectionID = ""
+			s.clearActiveSelection()
+		}
 	} else {
 		s.retainActiveSelection(selected)
 	}
 	return s
+}
+
+func hasConnectionID(resp *model.ConnectionsResponse, id string) bool {
+	if resp != nil {
+		for i := range resp.Connections {
+			if resp.Connections[i].ID == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *State) LeavePage() {
+	s.hiddenSelectionID = s.activeSelectionID()
+	s.pageHidden = true
+	s.CancelTest()
+}
+
+func (s *State) EnterPage() {
+	if !s.pageHidden {
+		return
+	}
+	s.pageHidden = false
+	if !s.paused {
+		s.retainActiveSelection(s.hiddenSelectionID)
+	}
+	s.hiddenSelectionID = ""
 }
 
 func (s State) activeSelectionID() string {
@@ -126,6 +159,10 @@ func (s *State) retainActiveSelection(id string) {
 			return
 		}
 	}
+	s.clearActiveSelection()
+}
+
+func (s *State) clearActiveSelection() {
 	s.selectionCleared = true
 	s.lastConnectionClick = ""
 	s.inlineDetailPanel.Reset()
@@ -133,7 +170,7 @@ func (s *State) retainActiveSelection(id string) {
 
 // ApplyIPInfoMsg 仅在详情仍打开且请求 ID 匹配时应用异步 GeoIP 结果，防止旧请求覆盖新连接。
 func (s State) ApplyIPInfoMsg(msg messages.IPInfoMsg) State {
-	if !s.connDetailMode || msg.RequestID != s.connIPRequestID {
+	if s.readOnly || !s.connDetailMode || msg.RequestID != s.connIPRequestID {
 		return s
 	}
 	if s.connDetailSelection.Panel == 0 {

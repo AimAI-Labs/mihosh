@@ -228,7 +228,7 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 	if s.showTypeFilter {
 		_, hits := typeFilterLayout(s.ToPageState(pageWidth, pageHeight))
 		for _, h := range hits {
-			if pageY >= h.y && pageY < h.y+h.height && pageX >= h.x && pageX < h.x+h.width {
+			if pageY == h.y && pageX >= h.x && pageX < h.x+h.width {
 				s.ruleFilterMode = false
 				if h.enabled {
 					s.typeFilterCursor = h.index

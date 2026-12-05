@@ -17,6 +17,9 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case messages.SubsLoadedMsg:
 		m.subState = m.subState.ApplySubs(msg.Subs, msg.Active)
+		if m.currentPage == layout.PageSub && !m.usingSavedController() {
+			return m, m.subState.StartUpdateAnim(), true
+		}
 		return m, nil, true
 
 	case messages.SubAddDoneMsg:

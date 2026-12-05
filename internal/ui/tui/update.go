@@ -157,6 +157,7 @@ func (m *Model) onPageChange() tea.Cmd {
 	cmd := m.refreshMenu()
 	switch m.currentPage {
 	case layout.PageConnections:
+		m.connsState.EnterPage()
 		width, height := m.getPageSize()
 		m.connsState, _ = m.connsState.Update(messages.PageResizeMsg{Width: width, Height: height})
 		var ipCmd tea.Cmd
@@ -236,7 +237,7 @@ func (m *Model) onPageLeave() {
 	case layout.PageSettings:
 		m.settingsState.ClearBrandingRipples()
 	case layout.PageConnections:
-		m.connsState.CancelTest()
+		m.connsState.LeavePage()
 	}
 }
 

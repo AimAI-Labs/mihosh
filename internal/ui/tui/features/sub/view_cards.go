@@ -46,17 +46,19 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 	return renderSubCardFrame(p, active, updating, selected, width, height, 0)
 }
 
-func subCardRefreshButtons(inner int) (direct, proxy string) {
+func subCardRefreshButtons(kind service.SourceKind, updating bool, width, height int) (direct, proxy string) {
+	if kind != service.SourceRemote || updating || height < 3 {
+		return "", ""
+	}
 	direct = "[" + common.SymbolRefresh + "]"
 	proxy = "[" + common.SymbolProxyRoute + "]"
-	if lipgloss.Width(direct+" "+proxy)+2 > inner {
+	if lipgloss.Width(direct+" "+proxy)+2 > width-4 {
 		return "", ""
 	}
 	return direct, proxy
 }
 
-func subCardRefreshHit(x, width int) (useProxy, hit bool) {
-	direct, proxy := subCardRefreshButtons(width - 4)
+func subCardRefreshHit(x, width int, direct, proxy string) (useProxy, hit bool) {
 	if direct == "" {
 		return false, false
 	}
@@ -97,7 +99,7 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 		}
 		if updating {
 			action = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Bold(true).Render(subUpdateSpinner(animFrame))
-		} else if direct, proxy := subCardRefreshButtons(inner); direct != "" {
+		} else if direct, proxy := subCardRefreshButtons(p.Source.Kind, updating, width, height); direct != "" {
 			style := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary))
 			action = style.Render(direct) + " " + style.Render(proxy)
 		}

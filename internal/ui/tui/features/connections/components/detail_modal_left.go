@@ -13,8 +13,9 @@ import (
 )
 
 type ConnectionGeoDetail struct {
-	Info   *model.IPInfo
-	Failed bool
+	Info     *model.IPInfo
+	Failed   bool
+	Disabled bool
 }
 
 // RenderDetailModalLeft renders the overview in a single scrollable panel.
@@ -149,6 +150,8 @@ func getIPGeoInfoRows(address string, geo ConnectionGeoDetail) [][]string {
 		switch {
 		case strings.TrimSpace(address) == "":
 			status = "conns.detail.geo_no_address"
+		case geo.Disabled:
+			status = "conns.detail.geo_disabled"
 		case geo.Failed:
 			status = "conns.detail.geo_failed"
 		}

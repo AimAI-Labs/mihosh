@@ -54,6 +54,7 @@ type statusMenuState struct {
 	nextClickID           uint64
 	now                   func() time.Time
 	clickDelay            time.Duration
+	connectionCache       *detailConnectionCache
 }
 
 func (s statusMenuState) clock() time.Time {
@@ -133,13 +134,14 @@ func (m *Model) closeStatusMenu(resetClicks bool) {
 
 func (m *Model) openMetricDetail(metric string, anchor int) {
 	m.statusMenu = statusMenuState{
-		kind:         statusMenuMetricDetail,
-		metric:       metric,
-		anchor:       anchor,
-		metricClicks: m.statusMenu.metricClicks,
-		nextClickID:  m.statusMenu.nextClickID,
-		now:          m.statusMenu.now,
-		clickDelay:   m.statusMenu.clickDelay,
+		kind:            statusMenuMetricDetail,
+		connectionCache: &detailConnectionCache{},
+		metric:          metric,
+		anchor:          anchor,
+		metricClicks:    m.statusMenu.metricClicks,
+		nextClickID:     m.statusMenu.nextClickID,
+		now:             m.statusMenu.now,
+		clickDelay:      m.statusMenu.clickDelay,
 	}
 }
 

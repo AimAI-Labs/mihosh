@@ -50,6 +50,8 @@ type State struct {
 
 	filterList           common.FilterList
 	selectionCleared     bool
+	pageHidden           bool
+	hiddenSelectionID    string
 	connDetailMode       bool
 	connDetailSnapshot   *model.Connection
 	routeRequest         uint64
@@ -353,6 +355,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			s.CancelTest()
 			next := NewState(msg.ProxyURL, model.DefaultSiteTests(), s.client, s.timeout, s.chartData)
 			next.readOnly = msg.ReadOnly
+			next.pageHidden = s.pageHidden
+			next.connIPRequestID = s.connIPRequestID
 			next.unlock.width, next.unlock.height = s.unlock.width, s.unlock.height
 			next.currentIPFetcher = s.currentIPFetcher
 			next.chartStyle = s.chartStyle

@@ -39,6 +39,7 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "e":
 			m.guideState = m.guideState.Dismiss()
+			m.onPageLeave()
 			m.currentPage = layout.PageCore
 			return m, m.onPageChange()
 		case "r":
@@ -52,6 +53,7 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			switch m.guideState.FocusedButton {
 			case 0:
 				m.guideState = m.guideState.Dismiss()
+				m.onPageLeave()
 				m.currentPage = layout.PageCore
 				return m, m.onPageChange()
 			case 1:

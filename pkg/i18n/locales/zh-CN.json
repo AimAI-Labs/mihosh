@@ -1050,6 +1050,7 @@
   "conns.detail.more_down": "↓ 还有 %d 行",
   "conns.detail.loading_geo": "正在加载 IP 信息...",
   "conns.detail.geo_no_address": "未取得目标 IP",
+  "conns.detail.geo_disabled": "只读模式已禁用 IP 查询",
   "conns.detail.geo_failed": "IP 查询失败",
   "conns.detail.unknown": "未知",
   "conns.detail.help": "[↑↓] 滚动 [Esc/↵] 返回列表",

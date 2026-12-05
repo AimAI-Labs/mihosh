@@ -22,6 +22,25 @@ func newRuneKey(s string) tea.KeyMsg {
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
 }
 
+func TestUpdatingCardTreatsHiddenRefreshButtonAsTitle(t *testing.T) {
+	const width, height = 72, 24
+	s := State{pageWidth: width, pageHeight: height}.ApplySubs(sampleSubs(), "")
+	p := s.subs[0]
+	grid := s.listGrid()
+	x, y, cardWidth := grid.CardOrigin(0)
+	refreshX, titleY := x+cardWidth-3, subFixedLines+y+1
+	direct, proxy := subCardRefreshButtons(p.Source.Kind, false, cardWidth, grid.CardHeight)
+	_, hit := subCardRefreshHit(refreshX-x, cardWidth, direct, proxy)
+	require.True(t, hit)
+	for _, updating := range []State{s.SetUpdating(p.UID), s.SetBatchUpdating()} {
+		next, cmd := updating.HandleMouseLeft(refreshX, titleY, width, height)
+		require.Nil(t, cmd)
+		_, cmd = next.HandleMouseLeft(refreshX, titleY, width, height)
+		require.NotNil(t, cmd)
+		require.Equal(t, p.UID, cmd().(messages.SubActivatedMsg).UID)
+	}
+}
+
 // sampleSubs 构造一组测试用订阅。
 func sampleSubs() []profile.Profile {
 	return []profile.Profile{

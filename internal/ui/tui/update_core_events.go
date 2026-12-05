@@ -53,6 +53,7 @@ func (m Model) applyCoreEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.syncProcessLogs()
 		if msg.Err != nil {
 			if !msg.KeepPage {
+				m.onPageLeave()
 				m.currentPage = layout.PageCore
 			}
 			return m, m.placeholderTickCmd(), true

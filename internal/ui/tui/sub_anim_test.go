@@ -122,3 +122,44 @@ func TestSubConcurrentUpdatesKeepAnimatingUntilLastCompletes(t *testing.T) {
 	m = next.(Model)
 	require.Nil(t, tickCmd)
 }
+
+func TestSubUpdateAnimResumesWhenUpdatingCardReturnsToView(t *testing.T) {
+	m := newTestModel(nil, "", 1000)
+	t.Cleanup(m.Close)
+	m.width, m.height = 80, 19
+	m.currentPage = layout.PageSub
+	m.connectionChecked, m.connectionReady = true, true
+	m.subState = m.subState.ApplySubs([]profile.Profile{
+		{UID: "a", Name: "Alpha", Source: profile.SubSource{Kind: profile.SourceRemote}},
+		{UID: "b", Name: "Beta", Source: profile.SubSource{Kind: profile.SourceLocal}},
+	}, "").SetUpdating("a")
+	m.onPageChange()
+
+	update := func(msg tea.Msg) tea.Cmd {
+		next, cmd := m.Update(msg)
+		m = next.(Model)
+		return cmd
+	}
+	require.Nil(t, update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}))
+	require.Nil(t, update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("Beta"), Paste: true}))
+	require.Nil(t, update(messages.SubUpdateAnimTickMsg{}), "search hid the updating card")
+	require.Nil(t, update(tea.KeyMsg{Type: tea.KeyEnter}))
+	require.NotNil(t, update(tea.KeyMsg{Type: tea.KeyEsc}), "clearing search should restart ticks")
+
+	pWidth, pHeight := m.getPageSize()
+	scroll := func(up bool) tea.Cmd {
+		next, cmd := m.dispatchToPage(messages.PageMouseScrollMsg{Up: up, Width: pWidth, Height: pHeight})
+		m = next.(Model)
+		return cmd
+	}
+	require.Nil(t, scroll(false))
+	require.Nil(t, update(messages.SubUpdateAnimTickMsg{}), "scrolling hid the updating card")
+	require.NotNil(t, scroll(true), "scrolling back should restart ticks")
+
+	require.Nil(t, scroll(false))
+	require.Nil(t, update(messages.SubUpdateAnimTickMsg{}))
+	require.NotNil(t, update(tea.WindowSizeMsg{Width: 100, Height: 19}))
+	require.NotNil(t, update(messages.SubUpdateAnimTickMsg{}), "a second card column should bring the update back into view")
+	require.NotNil(t, update(tea.WindowSizeMsg{Width: 100, Height: 6}))
+	require.Nil(t, update(messages.SubUpdateAnimTickMsg{}), "the footer occupies the last row")
+}

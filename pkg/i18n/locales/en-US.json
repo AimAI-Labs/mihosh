@@ -1050,6 +1050,7 @@
   "conns.detail.more_down": "↓ %d more lines",
   "conns.detail.loading_geo": "Loading IP info...",
   "conns.detail.geo_no_address": "No destination IP",
+  "conns.detail.geo_disabled": "IP lookup off (read-only)",
   "conns.detail.geo_failed": "IP lookup failed",
   "conns.detail.unknown": "Unknown",
   "conns.detail.help": "[↑↓] Scroll [Esc/↵] Back to List",

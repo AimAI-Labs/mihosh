@@ -131,10 +131,19 @@ func TestClickingCurrentNodesMenuRefreshesNodes(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("clicking the current Nodes menu should request updated data")
 	}
-	completion := cmd().(messages.CoreHTTPMsg)
-	snapshot, ok := completion.Payload.(messages.NodeSnapshotMsg)
-	if !ok || snapshot.Err != nil || !snapshot.HasProxies || !snapshot.HasMode || proxies.Load() != 1 || configs.Load() != 1 {
-		t.Fatalf("expected one proxy snapshot and one mode read, got %+v and counts %d/%d", completion.Payload, proxies.Load(), configs.Load())
+	batch, ok := cmd().(tea.BatchMsg)
+	if !ok || len(batch) != 2 {
+		t.Fatal("expected two independent refresh commands")
+	}
+	for _, command := range batch {
+		completion := command().(messages.CoreHTTPMsg)
+		snapshot := completion.Payload.(messages.NodeSnapshotMsg)
+		if snapshot.Err != nil || snapshot.HasProxies == snapshot.HasMode {
+			t.Fatalf("expected an independent proxy or mode result, got %+v", snapshot)
+		}
+	}
+	if proxies.Load() != 1 || configs.Load() != 1 {
+		t.Fatalf("expected one proxy snapshot and one mode read, got counts %d/%d", proxies.Load(), configs.Load())
 	}
 }
 

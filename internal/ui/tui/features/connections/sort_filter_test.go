@@ -35,6 +35,40 @@ func TestConnectionQueryCacheTracksGenerationAndQuery(t *testing.T) {
 	}
 }
 
+func TestHiddenConnectionsRetainSelectionWithoutSorting(t *testing.T) {
+	s := NewState("", nil, nil, 0, nil)
+	s.connViewMode = ConnViewActive
+	s.sortField = ConnSortSpeed
+	s.sortDesc = true
+	apply := func(selectedSpeed int64) {
+		s = s.ApplyConnections(&model.ConnectionsResponse{Connections: []model.Connection{
+			{ID: "selected", DownloadSpeed: selectedSpeed},
+			{ID: "other", DownloadSpeed: 2},
+		}})
+	}
+	apply(3)
+	s.LeavePage()
+	apply(1)
+	apply(1)
+	if s.queryCache.sorted != nil || s.hiddenSelectionID != "selected" {
+		t.Fatal("hidden snapshots must retain only the selected ID")
+	}
+	s.EnterPage()
+	if selected := s.selectedConnection(); selected == nil || selected.ID != "selected" || s.filterList.Cursor != 1 {
+		t.Fatalf("returning to the page did not restore the new cursor position: %+v", selected)
+	}
+	s.LeavePage()
+	s = s.ApplyConnections(&model.ConnectionsResponse{Connections: []model.Connection{{ID: "other"}}})
+	apply(3)
+	s.EnterPage()
+	if selected := s.selectedConnection(); selected != nil {
+		t.Fatalf("a vanished selection must stay cleared: %+v", selected)
+	}
+	if _, cmd := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}}); cmd != nil {
+		t.Fatal("closing with no selection must leave the remaining connections alone")
+	}
+}
+
 func TestReplacingActiveConnectionsReleasesRenderCaches(t *testing.T) {
 	for _, source := range []string{"REST", "WebSocket"} {
 		t.Run(source, func(t *testing.T) {

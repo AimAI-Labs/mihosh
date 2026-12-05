@@ -17,29 +17,40 @@ func ReadSnapshot(client *service.Client, withMode bool) messages.NodeSnapshotMs
 	}
 	var snapshot messages.NodeSnapshotMsg
 	proxies, proxyErr := client.GetProxies()
+	snapshot.Err = proxyErr
 	if proxyErr == nil {
 		snapshot.HasProxies = true
 		snapshot.Result.Proxies = proxies
 		snapshot.Result.Groups, snapshot.Result.OrderedNames = model.ProxySnapshot(proxies).Groups()
 	}
-	var modeErr error
 	if withMode {
-		var config *model.ConfigsResponse
-		config, modeErr = client.GetConfigs()
-		if modeErr == nil {
-			snapshot.HasMode = true
-			snapshot.Result.Mode = config.Mode
-		}
+		mode := readMode(client)
+		snapshot.HasMode = mode.HasMode
+		snapshot.Result.Mode = mode.Result.Mode
+		snapshot.Err = errors.Join(proxyErr, mode.Err)
 	}
-	snapshot.Err = errors.Join(proxyErr, modeErr)
 	return snapshot
+}
+
+func readMode(client *service.Client) messages.NodeSnapshotMsg {
+	config, err := client.GetConfigs()
+	if err != nil {
+		return messages.NodeSnapshotMsg{Err: err}
+	}
+	return messages.NodeSnapshotMsg{HasMode: true, Result: messages.AutoRefreshResult{Mode: config.Mode}}
 }
 
 func FetchSnapshot(client *service.Client, withMode bool) tea.Cmd {
 	if client == nil {
 		return nil
 	}
-	return messages.CoreRequest(client, func(client *service.Client) tea.Msg { return ReadSnapshot(client, withMode) })
+	snapshot := client.Snapshot()
+	proxies := messages.CoreRequest(snapshot, func(client *service.Client) tea.Msg { return ReadSnapshot(client, false) })
+	if !withMode {
+		return proxies
+	}
+	mode := messages.CoreRequest(snapshot, func(client *service.Client) tea.Msg { return readMode(client) })
+	return tea.Batch(proxies, mode)
 }
 
 func SelectProxy(client *service.Client, group, proxy string) tea.Cmd {

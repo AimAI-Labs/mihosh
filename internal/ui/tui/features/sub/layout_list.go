@@ -31,11 +31,13 @@ func subCardWidths(width int) []int {
 }
 
 func layoutSubList(state PageState) common.CardGrid {
-	available := state.Height - subFixedLines - 1
-	if state.ListMode {
-		return common.LayoutCardGrid(len(state.FilteredIdx), state.Selected, state.ScrollTop, available, 1,
-			max(1, state.Width-subScrollWidth))
+	return subListGrid(len(state.FilteredIdx), state.Selected, state.ScrollTop, state.Width, state.Height, state.ListMode)
+}
+
+func subListGrid(total, selected, scrollTop, width, height int, list bool) common.CardGrid {
+	available := height - subFixedLines - 1
+	if list {
+		return common.LayoutCardGrid(total, selected, scrollTop, available, 1, max(1, width-subScrollWidth))
 	}
-	return common.LayoutCardGrid(len(state.FilteredIdx), state.Selected, state.ScrollTop,
-		available, subCardHeight, subCardWidths(state.Width)...)
+	return common.LayoutCardGrid(total, selected, scrollTop, available, subCardHeight, subCardWidths(width)...)
 }

@@ -523,6 +523,41 @@ func TestStatusBarMetricDetailViewsAllSixMetrics(t *testing.T) {
 	}
 }
 
+func TestStatusBarConnectionRankingsTrackSnapshot(t *testing.T) {
+	m := Model{}
+	m.openMetricDetail("speed", 0)
+	m.connsState = m.connsState.ApplyConnections(&model.ConnectionsResponse{Connections: []model.Connection{
+		{ID: "b", UploadSpeed: 5, Upload: 4, Metadata: model.Metadata{Host: "alpha", Network: "tcp"}},
+		{ID: "a", DownloadSpeed: 5, Download: 9, Metadata: model.Metadata{Host: "alpha", Network: "TCP"}},
+		{ID: "c", UploadSpeed: 5, Upload: 8, Metadata: model.Metadata{Host: "omega", Network: "udp"}},
+		{ID: "d", DownloadSpeed: 6, Download: 1, Metadata: model.Metadata{Host: "beta"}},
+		{ID: "e", Upload: 2, Metadata: model.Metadata{Host: "zeta"}},
+	}})
+	speed := m.detailConnectionStats("speed").transfers
+	require.Len(t, speed, 3)
+	require.Equal(t, []string{"d", "a", "b"}, []string{speed[0].id, speed[1].id, speed[2].id})
+	require.Same(t, &speed[0], &m.detailConnectionStats("speed").transfers[0])
+
+	totals := m.detailConnectionStats("total")
+	require.Equal(t, int64(14), totals.up)
+	require.Equal(t, int64(10), totals.down)
+	require.Len(t, totals.transfers, 3)
+	require.Equal(t, []string{"a", "c", "b"}, []string{totals.transfers[0].id, totals.transfers[1].id, totals.transfers[2].id})
+	counts := m.detailConnectionStats("connections")
+	require.Equal(t, "TCP 2 · UDP 1 · Other 2", counts.protocols)
+	require.Equal(t, []countPair{{"alpha", 2}, {"beta", 1}, {"omega", 1}}, counts.sources)
+	require.Equal(t, []countPair{{"DIRECT", 5}}, counts.outbounds)
+
+	m.connsState = m.connsState.ApplyConnections(&model.ConnectionsResponse{Connections: []model.Connection{
+		{ID: "new", DownloadSpeed: 20},
+	}})
+	next := m.detailConnectionStats("speed").transfers
+	require.Len(t, next, 1)
+	require.Equal(t, "new", next[0].id)
+	m.closeStatusMenu(true)
+	require.Nil(t, m.statusMenu.connectionCache)
+}
+
 func TestStatusBarMetricDetailKeyboardAndNarrowScroll(t *testing.T) {
 	i18n.Init()
 	i18n.SetLanguageOverride("zh-CN")

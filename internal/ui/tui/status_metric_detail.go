@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"runtime"
 	"runtime/metrics"
-	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -283,36 +281,19 @@ func (m Model) speedDetailRows(inner int, p detailPalette) []string {
 		detailSectionHeader(i18n.T("statusbar.detail.top_transfers"), p),
 	)
 
-	var active []model.Connection
+	var active []detailTransfer
 	if linkStatus == "" {
-		for _, c := range connList(m.connsState.Connections) {
-			if c.UploadSpeed > 0 || c.DownloadSpeed > 0 {
-				active = append(active, c)
-			}
-		}
-		sort.Slice(active, func(i, j int) bool {
-			si := active[i].UploadSpeed + active[i].DownloadSpeed
-			sj := active[j].UploadSpeed + active[j].DownloadSpeed
-			if si != sj {
-				return si > sj
-			}
-			hi, hj := connDisplayHost(active[i]), connDisplayHost(active[j])
-			if hi != hj {
-				return hi < hj
-			}
-			return active[i].ID < active[j].ID
-		})
+		active = m.detailConnectionStats("speed").transfers
 	}
 	if len(active) == 0 {
 		rows = append(rows, "  "+p.muted.Render(i18n.T("statusbar.detail.no_transfers")))
 		return rows
 	}
-	for i := 0; i < min(3, len(active)); i++ {
-		c := active[i]
-		rate := p.up.Render("↑"+utils.FormatBytes(c.UploadSpeed)+"/s") + " " + p.down.Render("↓"+utils.FormatBytes(c.DownloadSpeed)+"/s")
+	for _, c := range active {
+		rate := p.up.Render("↑"+utils.FormatBytes(c.up)+"/s") + " " + p.down.Render("↓"+utils.FormatBytes(c.down)+"/s")
 		rateW := lipgloss.Width(rate)
 		nameMax := max(6, inner-rateW-4)
-		name := common.PadString(ansi.Truncate(connDisplayHost(c), nameMax, "…"), nameMax)
+		name := common.PadString(ansi.Truncate(c.host, nameMax, "…"), nameMax)
 		rows = append(rows, fmt.Sprintf("  %s %s", p.value.Render(name), rate))
 	}
 	return rows
@@ -362,18 +343,14 @@ func (m Model) totalDetailRows(inner int, p detailPalette) []string {
 		ratioBar = p.up.Render(strings.Repeat("█", upCells)) + p.down.Render(strings.Repeat("█", downCells))
 	}
 
-	var activeUp, activeDown int64
-	for _, c := range conns.Connections {
-		activeUp += c.Upload
-		activeDown += c.Download
-	}
+	stats := m.detailConnectionStats("total")
 
 	rows = append(rows,
 		formatDetailKV(i18n.T("statusbar.detail.total_traffic"), p.value.Render(utils.FormatBytes(grandTotal)), inner, p),
 		formatDetailKV(i18n.T("statusbar.detail.total_up"), p.up.Render(fmt.Sprintf("↑%s (%.1f%%)", utils.FormatBytes(upTotal), upPct)), inner, p),
 		formatDetailKV(i18n.T("statusbar.detail.total_down"), p.down.Render(fmt.Sprintf("↓%s (%.1f%%)", utils.FormatBytes(downTotal), downPct)), inner, p),
 		formatDetailKV(i18n.T("statusbar.detail.ratio"), ratioBar, inner, p),
-		formatDetailKV(i18n.T("statusbar.detail.active_traffic"), p.up.Render("↑"+utils.FormatBytes(activeUp))+" "+p.down.Render("↓"+utils.FormatBytes(activeDown))+" "+p.muted.Render(fmt.Sprintf("(%d)", len(conns.Connections))), inner, p),
+		formatDetailKV(i18n.T("statusbar.detail.active_traffic"), p.up.Render("↑"+utils.FormatBytes(stats.up))+" "+p.down.Render("↓"+utils.FormatBytes(stats.down))+" "+p.muted.Render(fmt.Sprintf("(%d)", len(conns.Connections))), inner, p),
 		detailSectionHeader(i18n.T("statusbar.detail.top_traffic"), p),
 	)
 
@@ -381,25 +358,11 @@ func (m Model) totalDetailRows(inner int, p detailPalette) []string {
 		rows = append(rows, "  "+p.muted.Render(i18n.T("statusbar.detail.no_connections")))
 		return rows
 	}
-	ranked := slices.Clone(conns.Connections)
-	sort.Slice(ranked, func(i, j int) bool {
-		ti := ranked[i].Upload + ranked[i].Download
-		tj := ranked[j].Upload + ranked[j].Download
-		if ti != tj {
-			return ti > tj
-		}
-		hi, hj := connDisplayHost(ranked[i]), connDisplayHost(ranked[j])
-		if hi != hj {
-			return hi < hj
-		}
-		return ranked[i].ID < ranked[j].ID
-	})
-	for i := 0; i < min(3, len(ranked)); i++ {
-		c := ranked[i]
-		traffic := p.up.Render("↑"+utils.FormatBytes(c.Upload)) + " " + p.down.Render("↓"+utils.FormatBytes(c.Download))
+	for _, c := range stats.transfers {
+		traffic := p.up.Render("↑"+utils.FormatBytes(c.up)) + " " + p.down.Render("↓"+utils.FormatBytes(c.down))
 		tW := lipgloss.Width(traffic)
 		nameMax := max(6, inner-tW-4)
-		name := common.PadString(ansi.Truncate(connDisplayHost(c), nameMax, "…"), nameMax)
+		name := common.PadString(ansi.Truncate(c.host, nameMax, "…"), nameMax)
 		rows = append(rows, fmt.Sprintf("  %s %s", p.value.Render(name), traffic))
 	}
 	return rows
@@ -473,19 +436,15 @@ type countPair struct {
 	count int
 }
 
-func topCounts(counts map[string]int, limit int) []countPair {
-	pairs := make([]countPair, 0, len(counts))
-	for k, v := range counts {
-		pairs = append(pairs, countPair{name: k, count: v})
-	}
-	sort.Slice(pairs, func(i, j int) bool {
-		if pairs[i].count != pairs[j].count {
-			return pairs[i].count > pairs[j].count
-		}
-		return pairs[i].name < pairs[j].name
-	})
-	if len(pairs) > limit {
-		pairs = pairs[:limit]
+func topCounts(counts map[string]int) []countPair {
+	pairs := make([]countPair, 0, 3)
+	for name, count := range counts {
+		pairs = keepTopThree(pairs, countPair{name: name, count: count}, func(a, b countPair) bool {
+			if a.count != b.count {
+				return a.count > b.count
+			}
+			return a.name < b.name
+		})
 	}
 	return pairs
 }
@@ -531,38 +490,15 @@ func (m Model) connectionsDetailRows(inner int, p detailPalette) []string {
 		peak, avg = cur, cur
 	}
 
-	var tcpCount, udpCount, otherCount int
-	outbounds := make(map[string]int)
-	sources := make(map[string]int)
-	for _, c := range conns {
-		switch strings.ToUpper(c.Metadata.Network) {
-		case "TCP":
-			tcpCount++
-		case "UDP":
-			udpCount++
-		default:
-			otherCount++
-		}
-		outbound := "DIRECT"
-		if len(c.Chains) > 0 && c.Chains[0] != "" {
-			outbound = c.Chains[0]
-		}
-		outbounds[outbound]++
-		sources[connDisplayHost(c)]++
-	}
-
-	proto := fmt.Sprintf("TCP %d · UDP %d", tcpCount, udpCount)
-	if otherCount > 0 {
-		proto += fmt.Sprintf(" · Other %d", otherCount)
-	}
+	stats := m.detailConnectionStats("connections")
 
 	rows = append(rows,
 		formatDetailKV(i18n.T("statusbar.detail.active_conns"), p.down.Render(fmt.Sprint(cur)), inner, p),
 		formatDetailKV(i18n.T("statusbar.detail.peak_avg"), p.value.Render(fmt.Sprintf("%d / %d", peak, avg)), inner, p),
-		formatDetailKV(i18n.T("statusbar.detail.protocols"), p.value.Render(proto), inner, p),
+		formatDetailKV(i18n.T("statusbar.detail.protocols"), p.value.Render(stats.protocols), inner, p),
 		formatDetailKV(i18n.T("statusbar.detail.conn_trend"), p.down.Render(renderIntSparkline(connHist, sparklineWidth(inner))), inner, p),
-		formatDetailKV(i18n.T("statusbar.detail.top_outbounds"), p.value.Render(formatCountPairs(topCounts(outbounds, 3))), inner, p),
-		formatDetailKV(i18n.T("statusbar.detail.top_processes"), p.value.Render(formatCountPairs(topCounts(sources, 3))), inner, p),
+		formatDetailKV(i18n.T("statusbar.detail.top_outbounds"), p.value.Render(formatCountPairs(stats.outbounds)), inner, p),
+		formatDetailKV(i18n.T("statusbar.detail.top_processes"), p.value.Render(formatCountPairs(stats.sources)), inner, p),
 	)
 	return rows
 }

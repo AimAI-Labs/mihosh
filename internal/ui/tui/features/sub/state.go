@@ -466,9 +466,9 @@ func (s State) isUIDUpdating(uid string, kind service.SourceKind) bool {
 
 func (s State) isUpdating() bool { return len(s.updatingUIDs) > 0 || s.batchUpdating }
 
-// StartUpdateAnim schedules a single animation tick while any subscription update is active.
+// StartUpdateAnim schedules a single tick when the visible list contains an updating subscription.
 func (s *State) StartUpdateAnim() tea.Cmd {
-	if !s.isUpdating() || s.updateAnimPending {
+	if s.updateAnimPending || !s.isUpdating() || !s.hasVisibleUpdate() {
 		return nil
 	}
 	s.updateAnimPending = true
@@ -477,14 +477,31 @@ func (s *State) StartUpdateAnim() tea.Cmd {
 	})
 }
 
+func (s State) hasVisibleUpdate() bool {
+	if s.pageWidth <= 0 || s.pageHeight <= subFixedLines+1 || len(s.filteredIdx) == 0 {
+		return false
+	}
+	window := s.listGrid().Window
+	for _, idx := range s.filteredIdx[window.Start:window.End] {
+		p := s.subs[idx]
+		if s.isUIDUpdating(p.UID, p.Source.Kind) {
+			return true
+		}
+	}
+	return false
+}
+
 // AdvanceUpdateAnim advances the spinner and border flow frame when visible on the Subscriptions page.
 func (s State) AdvanceUpdateAnim(visible bool) (State, tea.Cmd) {
 	s.updateAnimPending = false
-	if !s.isUpdating() || !visible {
+	if !visible {
 		return s, nil
 	}
-	s.updateAnimFrame++
-	return s, s.StartUpdateAnim()
+	cmd := s.StartUpdateAnim()
+	if cmd != nil {
+		s.updateAnimFrame++
+	}
+	return s, cmd
 }
 
 // openEditForm 打开当前选中订阅的编辑表单（预填名称 + 来源）。
@@ -588,7 +605,7 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 		s.filterMode = true
 		return s, nil
 	}
-	grid := layoutSubList(s.ToPageState(pageWidth, pageHeight))
+	grid := s.listGrid()
 	y := pageY - subFixedLines
 	idx := grid.ItemAt(pageX, y)
 	if idx < 0 {
@@ -596,9 +613,10 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 	}
 
 	originX, originY, cardWidth := grid.CardOrigin(idx)
-	if grid.CardHeight >= 3 && y == originY+1 &&
-		s.subs[s.filteredIdx[idx]].Source.Kind == service.SourceRemote {
-		if useProxy, hit := subCardRefreshHit(pageX-originX, cardWidth); hit {
+	if y == originY+1 {
+		p := s.subs[s.filteredIdx[idx]]
+		direct, proxy := subCardRefreshButtons(p.Source.Kind, s.isUIDUpdating(p.UID, p.Source.Kind), cardWidth, grid.CardHeight)
+		if useProxy, hit := subCardRefreshHit(pageX-originX, cardWidth, direct, proxy); hit {
 			s.doubleClickDetector = common.DoubleClickDetector[struct{}]{}
 			s.selected = idx
 			return s.updateSelected(&useProxy)
@@ -640,8 +658,12 @@ func (s *State) setLayout(list bool) {
 
 // clampScroll 确保选中项可见。
 func (s *State) clampScroll() {
-	window := layoutSubList(s.ToPageState(s.pageWidth, s.pageHeight)).Window
+	window := s.listGrid().Window
 	s.selected, s.scrollTop = window.Selected, window.Start
+}
+
+func (s State) listGrid() common.CardGrid {
+	return subListGrid(len(s.filteredIdx), s.selected, s.scrollTop, s.pageWidth, s.pageHeight, s.listMode)
 }
 
 // updateFiltered 重建过滤缓存。

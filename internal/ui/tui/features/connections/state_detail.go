@@ -44,6 +44,10 @@ func (s State) openConnectionDetail(conn *model.Connection) (State, tea.Cmd) {
 	s.connDetailFocusPanel = 0
 	s.connDetailJSON = components.ConnectionJSONText(&snapshot)
 	s.connDetailSelection = detailTextSelection{}
+	if s.readOnly {
+		s.connDetailGeo.Disabled = true
+		return s, nil
+	}
 	return s, fetchIPInfoWithID(s.connIPRequestID, strings.TrimSpace(snapshot.Metadata.DestinationIP))
 }
 
