@@ -85,13 +85,13 @@ func UpdateSubCmd(svc *service.ProfileService, uid string) tea.Cmd {
 func updateSubCmd(svc *service.ProfileService, uid string, useProxy *bool) tea.Cmd {
 	return func() tea.Msg {
 		if svc == nil {
-			return messages.SubFetchErrorMsg{UID: uid, Err: errNoService}
+			return messages.SubFetchErrorMsg{UID: uid, Err: errNoService, UseProxy: useProxy}
 		}
 		result, err := svc.UpdateProfileWithProxy(context.Background(), uid, useProxy)
 		if err != nil {
-			return messages.SubFetchErrorMsg{UID: uid, Err: err}
+			return messages.SubFetchErrorMsg{UID: uid, Err: err, UseProxy: useProxy}
 		}
-		return messages.SubFetchDoneMsg{Result: result}
+		return messages.SubFetchDoneMsg{Result: result, UseProxy: useProxy}
 	}
 }
 

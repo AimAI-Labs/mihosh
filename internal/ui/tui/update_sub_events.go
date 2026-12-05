@@ -50,15 +50,19 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 
 	case messages.SubFetchDoneMsg:
 		m.subState = m.subState.ClearUpdating(msg.Result.UID)
+		key, level := "sub.updated_toast", messages.NoticeSuccess
 		if msg.Result.Stage == service.ProfileFetchPending {
-			m.publishNotice(i18n.T("sub.update.pending"), messages.NoticeWarning)
-		} else {
-			m.publishNotice(i18n.T("sub.updated_toast"), messages.NoticeSuccess)
+			key, level = "sub.update.pending", messages.NoticeWarning
 		}
+		m.publishNotice(subscriptionUpdateNoticeText(i18n.T(key), msg.UseProxy), level)
 		return m, sub.FetchSubs(m.profileSvc), true
 
 	case messages.SubFetchErrorMsg:
-		m.publishError(msg.Err)
+		if msg.Err != nil {
+			notice := errorNotice(msg.Err)
+			notice.Text = subscriptionUpdateNoticeText(notice.Text, msg.UseProxy)
+			m.notice.Publish(notice)
+		}
 		m.subState = m.subState.ClearUpdating(msg.UID)
 		return m, sub.FetchSubs(m.profileSvc), true
 
@@ -198,6 +202,17 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 	}
 
 	return m, nil, false
+}
+
+func subscriptionUpdateNoticeText(text string, useProxy *bool) string {
+	if useProxy == nil {
+		return text
+	}
+	route := "sub.update_route.direct"
+	if *useProxy {
+		route = "sub.update_route.proxy"
+	}
+	return i18n.T(route) + " · " + text
 }
 
 func subscriptionBatchNotice(msg messages.SubBatchFetchDoneMsg) messages.NoticeMsg {

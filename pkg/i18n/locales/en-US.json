@@ -1200,6 +1200,8 @@
   "sub.apply.applied": "Applied",
   "sub.apply.failed": "Apply failed",
   "sub.updated_toast": "Subscription updated",
+  "sub.update_route.direct": "Direct",
+  "sub.update_route.proxy": "Proxy",
   "sub.deleted_toast": "Subscription deleted",
   "sub.activated_toast": "Switched subscription and reloaded core",
   "sub.activated_merge_warn_toast": "Switched subscription (override syntax error, override ignored)",

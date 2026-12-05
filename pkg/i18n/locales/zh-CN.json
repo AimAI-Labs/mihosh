@@ -1200,6 +1200,8 @@
   "sub.apply.applied": "已生效",
   "sub.apply.failed": "应用失败",
   "sub.updated_toast": "已更新订阅",
+  "sub.update_route.direct": "直连",
+  "sub.update_route.proxy": "代理",
   "sub.deleted_toast": "已删除订阅",
   "sub.activated_toast": "已切换订阅并重载核心",
   "sub.activated_merge_warn_toast": "已切换订阅（覆写语法错误，已忽略覆写）",

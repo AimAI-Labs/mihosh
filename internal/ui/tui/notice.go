@@ -19,9 +19,12 @@ func (m *Model) publishNotice(text string, level messages.NoticeLevel) {
 }
 
 func (m *Model) publishError(err error) {
-	if err == nil {
-		return
+	if err != nil {
+		m.notice.Publish(errorNotice(err))
 	}
+}
+
+func errorNotice(err error) messages.NoticeMsg {
 	detail := err.Error()
 	text := detail
 	switch {
@@ -32,7 +35,7 @@ func (m *Model) publishError(err error) {
 	case strings.Contains(detail, "timeout"):
 		text = i18n.T("status.err.timeout")
 	}
-	m.notice.Publish(messages.NoticeMsg{Text: text, Level: messages.NoticeError, Detail: detail})
+	return messages.NoticeMsg{Text: text, Level: messages.NoticeError, Detail: detail}
 }
 
 func (m *Model) clearErrorNotice() {

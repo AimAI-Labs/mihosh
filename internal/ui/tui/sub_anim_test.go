@@ -14,6 +14,35 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSubUpdateNoticesIncludeRequestedRoute(t *testing.T) {
+	i18n.Init()
+	direct, proxy := false, true
+	fetchErr := errors.New("connection refused")
+	for _, tc := range []struct {
+		name   string
+		event  tea.Msg
+		route  string
+		text   string
+		level  messages.NoticeLevel
+		detail string
+	}{
+		{"default", messages.SubFetchDoneMsg{}, "", "sub.updated_toast", messages.NoticeSuccess, ""},
+		{"direct", messages.SubFetchDoneMsg{UseProxy: &direct}, "sub.update_route.direct", "sub.updated_toast", messages.NoticeSuccess, ""},
+		{"proxy pending", messages.SubFetchDoneMsg{Result: service.ProfileUpdateResult{Stage: service.ProfileFetchPending}, UseProxy: &proxy}, "sub.update_route.proxy", "sub.update.pending", messages.NoticeWarning, ""},
+		{"proxy failed", messages.SubFetchErrorMsg{Err: fetchErr, UseProxy: &proxy}, "sub.update_route.proxy", "status.err.refused", messages.NoticeError, fetchErr.Error()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _, handled := (Model{}).applySubEvent(tc.event)
+			require.True(t, handled)
+			text := i18n.T(tc.text)
+			if tc.route != "" {
+				text = i18n.T(tc.route) + " · " + text
+			}
+			require.Equal(t, messages.NoticeMsg{Text: text, Level: tc.level, Detail: tc.detail}, m.notice.Message)
+		})
+	}
+}
+
 func TestSubUpdateAnimLifecycleOnPageSub(t *testing.T) {
 	i18n.Init()
 	m := newTestModel(nil, "", 1000)

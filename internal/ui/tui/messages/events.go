@@ -347,12 +347,16 @@ type SubsLoadedMsg struct {
 }
 
 // SubFetchDoneMsg 订阅原始配置已成功拉取/读取。
-type SubFetchDoneMsg struct{ Result service.ProfileUpdateResult }
+type SubFetchDoneMsg struct {
+	Result   service.ProfileUpdateResult
+	UseProxy *bool // nil 表示按订阅设置更新
+}
 
 // SubFetchErrorMsg 拉取订阅失败。
 type SubFetchErrorMsg struct {
-	UID string
-	Err error
+	UID      string
+	Err      error
+	UseProxy *bool
 }
 
 func (m SubFetchErrorMsg) Error() string { return m.Err.Error() }
