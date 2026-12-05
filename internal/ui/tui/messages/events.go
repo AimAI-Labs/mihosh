@@ -577,6 +577,12 @@ type CoreReleasePageMsg struct {
 }
 type CoreProgressTickMsg struct{ ID uint64 }
 
+type CoreAcceleratorClickTimeoutMsg struct {
+	Generation uint64
+	Index      int
+	At         time.Time
+}
+
 type CoreAcceleratorProbeMsg struct {
 	Generation uint64
 	Index      int

@@ -1295,6 +1295,7 @@
   "core.accelerators": "GitHub accelerators (comma-separated; empty disables gateways)",
   "core.accelerator_unavailable": "Failed",
   "core.accelerator_probe": "Test latency",
+  "core.accelerator_click_hint": "Click to test · Double-click to select",
   "core.accelerator_limit": "Shorten the accelerator list before adding a preset.",
   "core.form_help": "Tab switches fields · Enter saves · Esc cancels",
   "core.manage_here": "Use the Core menu to manage this hosted core.",

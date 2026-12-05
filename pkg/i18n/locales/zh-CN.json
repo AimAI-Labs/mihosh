@@ -1295,6 +1295,7 @@
   "core.accelerators": "GitHub 加速网址（逗号分隔；留空禁用）",
   "core.accelerator_unavailable": "不可用",
   "core.accelerator_probe": "测试延时",
+  "core.accelerator_click_hint": "单击测速 · 双击切换",
   "core.accelerator_limit": "请缩短加速网址列表后再添加预设。",
   "core.form_help": "Tab 切换字段 · Enter 保存 · Esc 取消",
   "core.manage_here": "请在 Core 菜单中管理此托管内核。",

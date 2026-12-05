@@ -27,12 +27,13 @@ var acceleratorPresets = [...]service.Accelerator{
 }
 
 type networkForm struct {
-	configured []service.Accelerator
-	clicks     common.DoubleClickDetector[struct{}]
-	ctx        context.Context
-	cancel     context.CancelFunc
-	generation uint64
-	probes     [len(acceleratorPresets)]acceleratorProbe
+	configured   []service.Accelerator
+	clicks       common.DoubleClickDetector[struct{}]
+	pendingClick messages.CoreAcceleratorClickTimeoutMsg
+	ctx          context.Context
+	cancel       context.CancelFunc
+	generation   uint64
+	probes       [len(acceleratorPresets)]acceleratorProbe
 }
 
 type acceleratorProbe struct {
@@ -109,12 +110,18 @@ func (s State) configuredAccelerators() []service.Accelerator {
 }
 
 func (s State) clickAccelerator(index int, now time.Time) (State, tea.Cmd) {
-	s = s.selectAccelerator(index)
 	if s.networkForm.clicks.IsDoubleClick(struct{}{}, index, now) {
 		s.networkForm.clicks = common.DoubleClickDetector[struct{}]{}
-		return s.probeAccelerator(index)
+		s.networkForm.pendingClick = messages.CoreAcceleratorClickTimeoutMsg{}
+		return s.selectAccelerator(index), nil
 	}
-	return s, nil
+	var probe tea.Cmd
+	if pending := s.networkForm.pendingClick; !pending.At.IsZero() {
+		s, probe = s.probeAccelerator(pending.Index)
+	}
+	click := messages.CoreAcceleratorClickTimeoutMsg{Generation: s.networkForm.generation, Index: index, At: now}
+	s.networkForm.pendingClick = click
+	return s, tea.Batch(probe, tea.Tick(common.DefaultDoubleClickThreshold, func(time.Time) tea.Msg { return click }))
 }
 
 func (s State) probeAccelerator(index int) (State, tea.Cmd) {

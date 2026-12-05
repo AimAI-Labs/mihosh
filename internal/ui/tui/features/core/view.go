@@ -603,6 +603,9 @@ func (s State) formLayout(width int) pageLayout {
 		if s.form == "network" && i == acceleratorField {
 			rows, buttons := s.acceleratorButtons(innerWidth, len(lines)+1)
 			lines = append(lines, rows...)
+			for _, line := range strings.Split(wrap(i18n.T("core.accelerator_click_hint"), innerWidth), "\n") {
+				lines = append(lines, mutedLabelStyle.Render(line))
+			}
 			controls = buttons
 		}
 		if i < len(labels)-1 {

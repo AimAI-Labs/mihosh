@@ -50,12 +50,12 @@ func TestDownloadAcceleratorPresetsKeepCustomFallbackAndDisplayProbe(t *testing.
 			hit := page.controls[1]
 			click := messages.PageMouseClickMsg{X: hit.x, Y: hit.y, Width: width, Height: height}
 			s, cmd := s.Update(click)
-			if cmd != nil || s.selectedAccelerator() != 1 {
-				t.Fatal("single click did not just select the preset")
+			if cmd == nil || s.selectedAccelerator() != -1 || s.networkForm.probes[1].pending {
+				t.Fatal("first click did not wait for the double-click window")
 			}
-			s, cmd = s.Update(click)
-			if cmd == nil || !s.networkForm.probes[1].pending {
-				t.Fatal("double click did not queue a probe")
+			s, cmd = s.Update(cmd())
+			if cmd == nil || s.selectedAccelerator() != -1 || !s.networkForm.probes[1].pending {
+				t.Fatal("single click did not start a probe without selecting the preset")
 			}
 			result := messages.CoreAcceleratorProbeMsg{Generation: s.networkForm.generation, Index: 1, Latency: 123 * time.Millisecond}
 			s, _ = s.Update(result)
@@ -67,17 +67,30 @@ func TestDownloadAcceleratorPresetsKeepCustomFallbackAndDisplayProbe(t *testing.
 				t.Fatal("latency changed the button position")
 			}
 			other := page.controls[2]
-			s, cmd = s.Update(messages.PageMouseClickMsg{X: other.x, Y: other.y, Width: width, Height: height})
+			otherClick := messages.PageMouseClickMsg{X: other.x, Y: other.y, Width: width, Height: height}
+			s, _ = s.Update(otherClick)
+			clickTimeout := s.networkForm.pendingClick
+			s, cmd = s.Update(otherClick)
 			gateways := s.configuredAccelerators()
 			if cmd != nil || len(gateways) != 2 || gateways[0] != acceleratorPresets[2] || gateways[1] != custom {
 				t.Fatalf("switching presets lost custom fallback or its capabilities: %+v", gateways)
 			}
+			s, cmd = s.Update(clickTimeout)
+			if cmd != nil || s.networkForm.probes[2].pending {
+				t.Fatal("double click started a probe")
+			}
+			s, _ = s.Update(click)
+			clickTimeout = s.networkForm.pendingClick
 			ctx := s.networkForm.ctx
 			s, _ = s.Update(coreKey("esc"))
 			if ctx.Err() == nil {
 				t.Fatal("closing the form did not cancel probes")
 			}
 			s, _ = s.editForm("network")
+			s, cmd = s.Update(clickTimeout)
+			if cmd != nil {
+				t.Fatal("closed form's click started a probe")
+			}
 			s, _ = s.Update(result)
 			if s.selectedAccelerator() != -1 || s.networkForm.probes[1] != (acceleratorProbe{}) {
 				t.Fatal("cancelled form leaked its preference or probe result into a new form")

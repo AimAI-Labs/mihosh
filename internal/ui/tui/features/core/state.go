@@ -299,6 +299,13 @@ func (s State) begin(action string) (State, tea.Cmd) {
 }
 func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	switch msg := msg.(type) {
+	case messages.CoreAcceleratorClickTimeoutMsg:
+		if s.form == "network" && !msg.At.IsZero() && msg == s.networkForm.pendingClick {
+			s.networkForm.clicks = common.DoubleClickDetector[struct{}]{}
+			s.networkForm.pendingClick = messages.CoreAcceleratorClickTimeoutMsg{}
+			return s.probeAccelerator(msg.Index)
+		}
+		return s, nil
 	case messages.CoreAcceleratorProbeMsg:
 		if s.form == "network" && s.networkForm.generation == msg.Generation {
 			s.networkForm.probes[msg.Index] = acceleratorProbe{latency: msg.Latency, failed: msg.Err != nil}
