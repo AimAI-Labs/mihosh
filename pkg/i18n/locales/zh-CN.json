@@ -1096,8 +1096,6 @@
   "sub.updating": "更新中",
   "sub.card.local": "本地",
   "sub.card.remote": "远程",
-  "sub.card.refresh_direct": "直连",
-  "sub.card.refresh_proxy": "代理",
   "sub.card.updated": "更新于 %s",
   "sub.card.traffic": "流量 %s / %s",
   "sub.card.used": "已用流量 %s",

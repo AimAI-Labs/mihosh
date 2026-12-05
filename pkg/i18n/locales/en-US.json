@@ -1096,8 +1096,6 @@
   "sub.updating": "updating",
   "sub.card.local": "Local",
   "sub.card.remote": "Remote",
-  "sub.card.refresh_direct": "Direct",
-  "sub.card.refresh_proxy": "Proxy",
   "sub.card.updated": "Updated %s",
   "sub.card.traffic": "Traffic %s / %s",
   "sub.card.used": "Traffic used %s",

@@ -218,7 +218,7 @@ func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
 				}
 				label := i18n.T(tc.key)
 
-				rawCard := renderSubCard(p, tc.active, false, false, 76, subCardHeight)
+				rawCard := renderSubCard(p, tc.active, false, false, 64, subCardHeight)
 				require.Contains(t, rawCard, "38;2;")
 				require.NotContains(t, rawCard, "48;2;")
 				cardLines := strings.Split(ansi.Strip(rawCard), "\n")
@@ -226,8 +226,7 @@ func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
 				assert.Contains(t, cardLines[1], p.Name)
 				assert.Contains(t, cardLines[1], "["+label+"]")
 				assert.Less(t, strings.Index(cardLines[1], p.Name), strings.Index(cardLines[1], "["+label+"]"))
-				assert.Contains(t, cardLines[1], "[↻ "+i18n.T("sub.card.refresh_direct")+"]")
-				assert.Contains(t, cardLines[1], "[↻ "+i18n.T("sub.card.refresh_proxy")+"]")
+				assert.Contains(t, cardLines[1], "[↻] [⇄]")
 
 				row := ansi.Strip(renderSubRow(p, 1, tc.active, false, false, 110))
 				nameIdx := strings.Index(row, p.Name)
@@ -251,10 +250,13 @@ func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
 	}
 	heading := strings.Split(ansi.Strip(renderSubCard(longProfile, false, false, false, 48, subCardHeight)), "\n")[1]
 	assert.Contains(t, heading, "["+i18n.T("sub.update.download_failed")+"]")
-	assert.Contains(t, heading, "[↻ 直连] [↻ 代理]")
+	assert.Contains(t, heading, "[↻] [⇄]")
 	narrow := strings.Split(ansi.Strip(renderSubCard(longProfile, false, false, false, 20, subCardHeight)), "\n")[1]
 	assert.Equal(t, 20, lipgloss.Width(narrow))
-	assert.NotContains(t, narrow, "↻")
+	assert.Contains(t, narrow, "[↻] [⇄]")
+	tiny := strings.Split(ansi.Strip(renderSubCard(longProfile, false, false, false, 12, subCardHeight)), "\n")[1]
+	assert.Equal(t, 12, lipgloss.Width(tiny))
+	assert.NotContains(t, tiny, "[↻] [⇄]")
 }
 
 func TestSubscriptionUpdatingCardAndListAnimateClockwise(t *testing.T) {
@@ -394,12 +396,13 @@ func TestSubscriptionCardQuickRefreshOverridesProxyForOneDownload(t *testing.T) 
 	origin, proxy := server(100), server(200)
 	for _, route := range []struct {
 		label    string
+		button   string
 		key      rune
 		useProxy bool
 		total    int64
 	}{
-		{"直连", 'd', false, 100},
-		{"代理", 'p', true, 200},
+		{"直连", "[↻]", 'd', false, 100},
+		{"代理", "[⇄]", 'p', true, 200},
 	} {
 		t.Run(route.label, func(t *testing.T) {
 			t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
@@ -408,6 +411,7 @@ func TestSubscriptionCardQuickRefreshOverridesProxyForOneDownload(t *testing.T) 
 			cfg.Core.ExternalMixedPort = proxy.Listener.Addr().(*net.TCPAddr).Port
 			cfg.Subs = sampleSubs()
 			target := &cfg.Subs[2]
+			target.Name = "订阅 C"
 			target.Source.URL, target.Source.UseProxy = origin.URL, !route.useProxy
 			require.NoError(t, config.Save(&cfg))
 			svc := service.NewProfileService(nil)
@@ -417,9 +421,9 @@ func TestSubscriptionCardQuickRefreshOverridesProxyForOneDownload(t *testing.T) 
 			x, y, width := grid.CardOrigin(2)
 			require.Positive(t, x)
 			heading := strings.Split(ansi.Strip(renderSubCard(*target, false, false, false, width, grid.CardHeight)), "\n")[1]
-			at := strings.Index(heading, route.label)
+			at := strings.Index(heading, route.button)
 			require.NotEqual(t, -1, at)
-			// Click the second terminal cell of the first CJK character.
+			// Click the icon after its opening bracket, using terminal cell width.
 			buttonX, buttonY := x+lipgloss.Width(heading[:at])+1, y+subFixedLines+1
 			state, cmd := state.HandleMouseLeft(buttonX, buttonY, page.Width, page.Height)
 			require.NotNil(t, cmd)

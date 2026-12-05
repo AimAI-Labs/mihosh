@@ -47,8 +47,8 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 }
 
 func subCardRefreshButtons(inner int) (direct, proxy string) {
-	direct = "[↻ " + i18n.T("sub.card.refresh_direct") + "]"
-	proxy = "[↻ " + i18n.T("sub.card.refresh_proxy") + "]"
+	direct = "[" + common.SymbolRefresh + "]"
+	proxy = "[" + common.SymbolProxyRoute + "]"
 	if lipgloss.Width(direct+" "+proxy)+2 > inner {
 		return "", ""
 	}
