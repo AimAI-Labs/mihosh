@@ -546,6 +546,8 @@ func buildSubSections(ctx HelpContext) []section {
 				{"↑/↓", i18n.T("help.sub.select")},
 				{i18n.T("help.key.enter_or_double_click"), i18n.T("help.sub.activate")},
 				{"u", i18n.T("help.sub.update")},
+				{"Alt+D", i18n.T("help.sub.refresh_direct")},
+				{"Alt+P", i18n.T("help.sub.refresh_proxy")},
 				{"U", i18n.T("help.sub.update_all")},
 				{"m", i18n.T("help.sub.edit_merge")},
 				{"H", i18n.T("help.sub.history")},

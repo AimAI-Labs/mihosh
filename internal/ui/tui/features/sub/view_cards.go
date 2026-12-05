@@ -46,6 +46,29 @@ func renderSubCard(p service.Profile, active, updating, selected bool, width, he
 	return renderSubCardFrame(p, active, updating, selected, width, height, 0)
 }
 
+func subCardRefreshButtons(inner int) (direct, proxy string) {
+	direct = "[↻ " + i18n.T("sub.card.refresh_direct") + "]"
+	proxy = "[↻ " + i18n.T("sub.card.refresh_proxy") + "]"
+	if lipgloss.Width(direct+" "+proxy)+2 > inner {
+		return "", ""
+	}
+	return direct, proxy
+}
+
+func subCardRefreshHit(x, width int) (useProxy, hit bool) {
+	direct, proxy := subCardRefreshButtons(width - 4)
+	if direct == "" {
+		return false, false
+	}
+	end := width - 2
+	proxyStart := end - lipgloss.Width(proxy)
+	if x >= proxyStart && x < end {
+		return true, true
+	}
+	directEnd := proxyStart - 1
+	return false, x >= directEnd-lipgloss.Width(direct) && x < directEnd
+}
+
 func renderSubCardFrame(p service.Profile, active, updating, selected bool, width, height, animFrame int) string {
 	palette := theme.Current()
 	frame, border, titleColor := theme.Frame(), palette.Border, palette.Bright
@@ -64,6 +87,7 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 		return lipgloss.PlaceVertical(height, lipgloss.Top, line)
 	}
 
+	inner := max(1, width-4)
 	kind, source := i18n.T("sub.card.local"), p.Source.Path
 	action := ""
 	if p.Source.Kind == service.SourceRemote {
@@ -71,9 +95,11 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 		if u, err := url.Parse(p.Source.URL); err == nil {
 			source = u.Hostname()
 		}
-		action = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary)).Render("↻")
 		if updating {
 			action = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Bold(true).Render(subUpdateSpinner(animFrame))
+		} else if direct, proxy := subCardRefreshButtons(inner); direct != "" {
+			style := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary))
+			action = style.Render(direct) + " " + style.Render(proxy)
 		}
 	}
 	if source != "" {
@@ -97,7 +123,6 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 		updated = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Render(subUpdateSpinner(animFrame) + " " + i18n.T("sub.updating"))
 	}
 
-	inner := max(1, width-4)
 	headingMax := inner
 	if action != "" {
 		headingMax = max(0, inner-lipgloss.Width(action)-1)

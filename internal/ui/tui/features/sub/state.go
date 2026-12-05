@@ -297,7 +297,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		case msg.String() == "enter":
 			return s.activateSelected()
 		case msg.String() == "u":
-			return s.updateSelected()
+			return s.updateSelected(nil)
+		case msg.String() == "alt+d" || msg.String() == "alt+p":
+			useProxy := msg.String() == "alt+p"
+			return s.updateSelected(&useProxy)
 		case msg.String() == "U":
 			return s.updateAllRemote()
 		case msg.String() == "m":
@@ -362,16 +365,16 @@ func (s State) activateSelected() (State, tea.Cmd) {
 }
 
 // updateSelected 拉取当前选中订阅（允许与其他不同订阅并发更新，阻止同一订阅重复拉取）。
-func (s State) updateSelected() (State, tea.Cmd) {
+func (s State) updateSelected(useProxy *bool) (State, tea.Cmd) {
 	if len(s.filteredIdx) == 0 || s.selected < 0 || s.selected >= len(s.filteredIdx) {
 		return s, nil
 	}
 	p := s.subs[s.filteredIdx[s.selected]]
-	if s.isUIDUpdating(p.UID, p.Source.Kind) {
+	if (useProxy != nil && p.Source.Kind != service.SourceRemote) || s.isUIDUpdating(p.UID, p.Source.Kind) {
 		return s, nil
 	}
 	s = s.SetUpdating(p.UID)
-	return s, UpdateSubCmd(s.svc, p.UID)
+	return s, updateSubCmd(s.svc, p.UID, useProxy)
 }
 
 // updateAllRemote 一键批量更新全部远程订阅（跳过已处于单条更新中的订阅）。
@@ -593,10 +596,13 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 	}
 
 	originX, originY, cardWidth := grid.CardOrigin(idx)
-	if grid.CardHeight >= 3 && y == originY+1 && pageX == originX+cardWidth-3 &&
+	if grid.CardHeight >= 3 && y == originY+1 &&
 		s.subs[s.filteredIdx[idx]].Source.Kind == service.SourceRemote {
-		s.selected = idx
-		return s.updateSelected()
+		if useProxy, hit := subCardRefreshHit(pageX-originX, cardWidth); hit {
+			s.doubleClickDetector = common.DoubleClickDetector[struct{}]{}
+			s.selected = idx
+			return s.updateSelected(&useProxy)
+		}
 	}
 
 	now := time.Now()

@@ -2,9 +2,14 @@ package sub
 
 import (
 	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
@@ -213,7 +218,7 @@ func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
 				}
 				label := i18n.T(tc.key)
 
-				rawCard := renderSubCard(p, tc.active, false, false, 64, subCardHeight)
+				rawCard := renderSubCard(p, tc.active, false, false, 76, subCardHeight)
 				require.Contains(t, rawCard, "38;2;")
 				require.NotContains(t, rawCard, "48;2;")
 				cardLines := strings.Split(ansi.Strip(rawCard), "\n")
@@ -221,7 +226,8 @@ func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
 				assert.Contains(t, cardLines[1], p.Name)
 				assert.Contains(t, cardLines[1], "["+label+"]")
 				assert.Less(t, strings.Index(cardLines[1], p.Name), strings.Index(cardLines[1], "["+label+"]"))
-				assert.Contains(t, cardLines[1], "↻")
+				assert.Contains(t, cardLines[1], "[↻ "+i18n.T("sub.card.refresh_direct")+"]")
+				assert.Contains(t, cardLines[1], "[↻ "+i18n.T("sub.card.refresh_proxy")+"]")
 
 				row := ansi.Strip(renderSubRow(p, 1, tc.active, false, false, 110))
 				nameIdx := strings.Index(row, p.Name)
@@ -245,7 +251,10 @@ func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
 	}
 	heading := strings.Split(ansi.Strip(renderSubCard(longProfile, false, false, false, 48, subCardHeight)), "\n")[1]
 	assert.Contains(t, heading, "["+i18n.T("sub.update.download_failed")+"]")
-	assert.Contains(t, heading, "↻")
+	assert.Contains(t, heading, "[↻ 直连] [↻ 代理]")
+	narrow := strings.Split(ansi.Strip(renderSubCard(longProfile, false, false, false, 20, subCardHeight)), "\n")[1]
+	assert.Equal(t, 20, lipgloss.Width(narrow))
+	assert.NotContains(t, narrow, "↻")
 }
 
 func TestSubscriptionUpdatingCardAndListAnimateClockwise(t *testing.T) {
@@ -348,7 +357,7 @@ func TestSubscriptionActiveBorderSurvivesSelection(t *testing.T) {
 	}
 }
 
-func TestSubscriptionCardUsesThemeForegroundAndRefreshesClickedProfile(t *testing.T) {
+func TestSubscriptionCardUsesThemeForeground(t *testing.T) {
 	previousTheme, profileMode := theme.CurrentName(), lipgloss.ColorProfile()
 	t.Cleanup(func() {
 		theme.SetTheme(previousTheme)
@@ -368,13 +377,74 @@ func TestSubscriptionCardUsesThemeForegroundAndRefreshesClickedProfile(t *testin
 	require.NotContains(t, solarized, "48;2;")
 	require.NotContains(t, dracula, "48;2;")
 	require.Equal(t, ansi.Strip(dracula), ansi.Strip(solarized))
+}
 
-	x, y, width := grid.CardOrigin(2)
-	require.Positive(t, x, "the third card should be beside the first")
-	state, cmd := state.HandleMouseLeft(x+width-3, y+subFixedLines+1, page.Width, page.Height)
-	require.NotNil(t, cmd)
-	assert.Equal(t, 2, state.selected)
-	assert.Equal(t, page.Subs[2].UID, cmd().(messages.SubFetchErrorMsg).UID)
+func TestSubscriptionCardQuickRefreshOverridesProxyForOneDownload(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("zh-CN")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	server := func(total int) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Subscription-Userinfo", fmt.Sprintf("total=%d", total))
+			fmt.Fprintln(w, "proxies: []")
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	origin, proxy := server(100), server(200)
+	for _, route := range []struct {
+		label    string
+		key      rune
+		useProxy bool
+		total    int64
+	}{
+		{"直连", 'd', false, 100},
+		{"代理", 'p', true, 200},
+	} {
+		t.Run(route.label, func(t *testing.T) {
+			t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+			cfg := config.DefaultConfig
+			cfg.Core.ExternalController = proxy.Listener.Addr().String()
+			cfg.Core.ExternalMixedPort = proxy.Listener.Addr().(*net.TCPAddr).Port
+			cfg.Subs = sampleSubs()
+			target := &cfg.Subs[2]
+			target.Source.URL, target.Source.UseProxy = origin.URL, !route.useProxy
+			require.NoError(t, config.Save(&cfg))
+			svc := service.NewProfileService(nil)
+			state := State{svc: svc}.ApplySubs(cfg.Subs, "")
+			page := state.ToPageState(150, 25)
+			grid := layoutSubList(page)
+			x, y, width := grid.CardOrigin(2)
+			require.Positive(t, x)
+			heading := strings.Split(ansi.Strip(renderSubCard(*target, false, false, false, width, grid.CardHeight)), "\n")[1]
+			at := strings.Index(heading, route.label)
+			require.NotEqual(t, -1, at)
+			// Click the second terminal cell of the first CJK character.
+			buttonX, buttonY := x+lipgloss.Width(heading[:at])+1, y+subFixedLines+1
+			state, cmd := state.HandleMouseLeft(buttonX, buttonY, page.Width, page.Height)
+			require.NotNil(t, cmd)
+			require.Equal(t, 2, state.selected)
+			_, duplicate := state.HandleMouseLeft(buttonX, buttonY, page.Width, page.Height)
+			require.Nil(t, duplicate)
+
+			checkDownload := func(cmd tea.Cmd) {
+				t.Helper()
+				require.NotNil(t, cmd)
+				result := cmd()
+				require.IsType(t, messages.SubFetchDoneMsg{}, result, "%+v", result)
+				require.Equal(t, target.UID, result.(messages.SubFetchDoneMsg).Result.UID)
+				subs, _, err := svc.ListProfiles()
+				require.NoError(t, err)
+				require.Equal(t, target.Source.UseProxy, subs[2].Source.UseProxy)
+				require.NotNil(t, subs[2].Usage)
+				require.Equal(t, route.total, subs[2].Usage.TotalBytes)
+			}
+			checkDownload(cmd)
+			state = state.ClearUpdating(target.UID)
+			_, shortcut := state.Update(tea.KeyMsg{Type: tea.KeyRunes, Alt: true, Runes: []rune{route.key}})
+			checkDownload(shortcut)
+		})
+	}
 }
 
 func TestRenderSubPage_AddFormOverlay(t *testing.T) {

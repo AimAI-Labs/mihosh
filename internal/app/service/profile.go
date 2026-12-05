@@ -297,6 +297,11 @@ func (s *ProfileService) acquireFetchSlot(ctx context.Context) (func(), error) {
 }
 
 func (s *ProfileService) UpdateProfile(ctx context.Context, uid string) (ProfileUpdateResult, error) {
+	return s.UpdateProfileWithProxy(ctx, uid, nil)
+}
+
+// UpdateProfileWithProxy optionally overrides the proxy setting for this download.
+func (s *ProfileService) UpdateProfileWithProxy(ctx context.Context, uid string, useProxy *bool) (ProfileUpdateResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -316,6 +321,9 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, uid string) (Profile
 	p, err := profileByUID(cfg, uid)
 	if err != nil {
 		return result, err
+	}
+	if useProxy != nil {
+		p.Source.UseProxy = *useProxy
 	}
 	result.Name = p.Name
 	result.Stage, err = fetchSubscription(ctx, cfg, p)

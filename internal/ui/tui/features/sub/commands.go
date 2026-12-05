@@ -79,11 +79,15 @@ func deleteSubCmd(svc *service.ProfileService, uid string) tea.Cmd {
 
 // UpdateSubCmd 拉取/更新某订阅的原始配置。
 func UpdateSubCmd(svc *service.ProfileService, uid string) tea.Cmd {
+	return updateSubCmd(svc, uid, nil)
+}
+
+func updateSubCmd(svc *service.ProfileService, uid string, useProxy *bool) tea.Cmd {
 	return func() tea.Msg {
 		if svc == nil {
 			return messages.SubFetchErrorMsg{UID: uid, Err: errNoService}
 		}
-		result, err := svc.UpdateProfile(context.Background(), uid)
+		result, err := svc.UpdateProfileWithProxy(context.Background(), uid, useProxy)
 		if err != nil {
 			return messages.SubFetchErrorMsg{UID: uid, Err: err}
 		}
