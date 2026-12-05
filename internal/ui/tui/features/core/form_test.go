@@ -134,9 +134,7 @@ func TestDownloadAllowsNetworkPreferencesWithoutReplacingActiveTask(t *testing.T
 		t.Fatal("download settings remained in Advanced")
 	}
 	s, _ = s.Update(coreKey("2"))
-	page := s.layout(120, 30-footerHeight)
-	hit := page.controls[len(page.controls)-1].actionHit
-	s, _ = s.Update(messages.PageMouseClickMsg{X: hit.x, Y: hit.y, Width: 120, Height: 30})
+	s, _ = s.Update(coreKey("e"))
 	if s.tab != 1 || !s.Editing || s.form != "network" || !s.Busy || s.task != "install" || s.generation != id {
 		t.Fatal("download blocked settings or lost its active task")
 	}
@@ -187,11 +185,10 @@ func TestDownloadRoutePickerSharesSavedPreference(t *testing.T) {
 	s = completeSave(s, cmd, "accelerator")
 	s = s.selectTab(1)
 	const width, height = 24, 24
-	button := s.layout(width, height-footerHeight).controls[2]
-	if !strings.Contains(ansi.Strip(s.Render(width, height)), "Mirror [f]") {
-		t.Fatal("saved route is missing from the narrow versions view")
+	if !strings.Contains(ansi.Strip(common.FormatInlineHintRow(s.InlineHelpHints())), "f Mirror") {
+		t.Fatal("saved route is missing from the Downloads help")
 	}
-	s, _ = s.Update(messages.PageMouseClickMsg{X: button.x, Y: button.y, Width: width, Height: height})
+	s, _ = s.Update(coreKey("f"))
 	if !s.Editing || s.choice != 2 {
 		t.Fatal("the versions panel did not open the picker on the saved GEO selection")
 	}

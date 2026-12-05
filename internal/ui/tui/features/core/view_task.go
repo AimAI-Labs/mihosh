@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -131,7 +132,16 @@ func (s State) ClearTaskNotice() State {
 }
 
 func (s State) InlineHelpHints() []common.InlineHelpHint {
-	return s.inlineHelpHints()
+	hints := s.inlineHelpHints()
+	if s.isDownloadsPage() && !s.Editing && !s.doctor.open {
+		return slices.Insert(hints, len(hints)-1,
+			common.InlineHelpHint{Key: "r", Desc: i18n.T("core.catalog.refresh_button")},
+			common.InlineHelpHint{Key: "d", Desc: i18n.T("core.catalog.delete_button")},
+			common.InlineHelpHint{Key: "f", Desc: i18n.T("core.download_route." + downloadRoutes[s.downloadRouteIndex()])},
+			common.InlineHelpHint{Key: "e", Desc: i18n.T("core.action.network")},
+		)
+	}
+	return hints
 }
 
 func (s State) InlineHelpFirstWidth(width int) int {

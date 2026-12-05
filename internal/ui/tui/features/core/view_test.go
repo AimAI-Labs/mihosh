@@ -219,32 +219,25 @@ func TestCoreVisibleMouseTargetsMatchAfterViewportScrolling(t *testing.T) {
 		i18n.SetLanguageOverride(language)
 		for _, width := range []int{64, 80, 100, 120} {
 			for _, height := range []int{12, 28} {
-				for _, action := range []string{"network", "configure"} {
-					s := NewState(svc, nil, nil)
-					if action == "network" {
-						s = s.selectTab(1)
-					} else {
-						s = selectTestAction(t, s.selectTab(2), action)
+				s := selectTestAction(t, NewState(svc, nil, nil).selectTab(2), "configure")
+				label := i18n.T("core.action.configure")
+				view := ansi.Strip(s.Render(width, height))
+				found := false
+				for y, line := range strings.Split(view, "\n") {
+					at := strings.Index(line, label)
+					if at < 0 {
+						continue
 					}
-					label := i18n.T("core.action." + action)
-					view := ansi.Strip(s.Render(width, height))
-					found := false
-					for y, line := range strings.Split(view, "\n") {
-						at := strings.Index(line, label)
-						if at < 0 {
-							continue
-						}
-						x := lipgloss.Width(line[:at]) + 1
-						next, _ := s.Update(messages.PageMouseClickMsg{X: x, Y: y, Width: width, Height: height})
-						if !next.Editing || next.form != action {
-							t.Fatalf("%s %dx%d: click on visible %s did not open its form", language, width, height, action)
-						}
-						found = true
-						break
+					x := lipgloss.Width(line[:at]) + 1
+					next, _ := s.Update(messages.PageMouseClickMsg{X: x, Y: y, Width: width, Height: height})
+					if !next.Editing || next.form != "configure" {
+						t.Fatalf("%s %dx%d: click on visible configure action did not open its form", language, width, height)
 					}
-					if !found {
-						t.Fatalf("%s %dx%d: selected %s is not visible:\n%s", language, width, height, action, view)
-					}
+					found = true
+					break
+				}
+				if !found {
+					t.Fatalf("%s %dx%d: selected configure action is not visible:\n%s", language, width, height, view)
 				}
 			}
 		}

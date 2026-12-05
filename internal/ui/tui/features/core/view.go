@@ -318,50 +318,6 @@ func (s State) layout(width, height int) pageLayout {
 
 func (s State) downloadsLayout(width, height int, parts []string, result pageLayout) pageLayout {
 	top := lipgloss.Height(strings.Join(parts, "\n"))
-	controls := []struct{ action, label, key string }{
-		{"refresh", i18n.T("core.catalog.refresh_button"), "[r]"},
-		{"delete-version", i18n.T("core.catalog.delete_button"), "[d]"},
-		{"download-route", i18n.T("core.download_route." + downloadRoutes[s.downloadRouteIndex()]), "[f]"},
-		{"network", i18n.T("core.action.network"), "[e]"},
-	}
-	labels := make([]string, len(controls))
-	gap := 2
-	if width < 32 {
-		gap = 1
-	}
-	totalWidth := gap * (len(controls) - 1)
-	for i, control := range controls {
-		labels[i] = control.key
-		totalWidth += lipgloss.Width(control.key)
-	}
-	// Prioritize the active route and the settings label as space allows.
-	for _, i := range []int{2, 3, 0, 1} {
-		control := controls[i]
-		extra := lipgloss.Width(control.label) + 1
-		limit := width - 4
-		if control.action == "download-route" {
-			limit = width - 2
-		}
-		if totalWidth+extra <= limit {
-			labels[i] = control.label + " " + control.key
-			totalWidth += extra
-		}
-	}
-	x := width - 2 - totalWidth
-	parts[len(parts)-1] = strings.Repeat(" ", x)
-	for i, control := range controls {
-		if i > 0 {
-			parts[len(parts)-1] += strings.Repeat(" ", gap)
-			x += gap
-		}
-		labelWidth := lipgloss.Width(labels[i])
-		parts[len(parts)-1] += common.HighlightStyle().Render(labels[i])
-		result.controls = append(result.controls, releaseControl{
-			actionHit: actionHit{x: x, y: top - 1, width: labelWidth, height: 1},
-			action:    control.action,
-		})
-		x += labelWidth
-	}
 	result.pinnedRows = top
 	releaseWidth, geoWidth := width, width
 	releaseHeight := max(3, height-top)

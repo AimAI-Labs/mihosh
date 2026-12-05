@@ -786,7 +786,7 @@ func TestCoreOperationLabelsResolveInBothLanguages(t *testing.T) {
 	}
 }
 
-func TestDownloadToolbarRefreshAndDeleteInstalledVersion(t *testing.T) {
+func TestDownloadRefreshAndDeleteInstalledVersion(t *testing.T) {
 	i18n.Init()
 	i18n.SetLanguageOverride("en-US")
 	t.Cleanup(func() { i18n.SetLanguageOverride("") })
@@ -811,21 +811,18 @@ func TestDownloadToolbarRefreshAndDeleteInstalledVersion(t *testing.T) {
 	}
 
 	const width, height = 80, 24
-	controls := s.layout(width, height-footerHeight).controls
-	click := func(s State, hit releaseControl) (State, tea.Cmd) {
-		return s.Update(messages.PageMouseClickMsg{X: hit.x, Y: hit.y, Width: width, Height: height})
-	}
-	s, cmd := click(s, controls[0])
+	s, cmd := s.Update(coreKey("r"))
 	defer s.Close()
 	if cmd == nil || !s.catalog.forceRefresh || s.Busy {
 		t.Fatal("refresh button did not start a non-blocking manual refresh")
 	}
-	s, _ = click(s, controls[1])
+	s, _ = s.Update(coreKey("d"))
 	if !s.Editing || s.form != "delete-picker" || len(s.args) != 1 || s.args[0] != imported {
 		t.Fatalf("picker does not list only inactive installed versions: %+v", s.args)
 	}
 	picker, _ := s.formDialog(width, height)
-	s, _ = click(s, picker.controls[0])
+	hit := picker.controls[0]
+	s, _ = s.Update(messages.PageMouseClickMsg{X: hit.x, Y: hit.y, Width: width, Height: height})
 	if !s.Editing || s.form != "delete-version" || !strings.Contains(ansi.Strip(s.Render(width, height)), imported) {
 		t.Fatal("confirmation does not identify the installed version")
 	}

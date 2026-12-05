@@ -120,6 +120,66 @@ func TestCoreReleaseCatalogueSurvivesPageChangeAndGlobalRefresh(t *testing.T) {
 	}
 }
 
+func TestCoreDownloadActionsMoveToClickableFooter(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	svc := service.NewCoreService()
+	defer svc.Close()
+	for _, language := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(language)
+		for _, width := range []int{24, 120} {
+			for _, tab := range []string{"2", "4"} {
+				s := corepage.NewState(svc, nil, nil)
+				s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(tab)})
+				s, _ = s.Update(messages.CoreReleasePageMsg{ID: 1, Page: service.ReleasePage{Page: 1, Releases: []service.Release{service.PinnedRelease()}}})
+				s.Status.Installed = []string{"v1.2.3"}
+				m := Model{currentPage: layout.PageCore, coreState: s, width: width, height: 30}
+				page := m.mainPageLayout()
+				view := strings.Split(ansi.Strip(m.View()), "\n")
+				body := strings.Join(view[:page.noticeRow()], "\n")
+				for _, item := range []struct{ key, label string }{
+					{"d", "core.catalog.delete_button"},
+					{"f", "core.download_route.auto"},
+					{"e", "core.action.network"},
+					{"r", "core.catalog.refresh_button"},
+				} {
+					label := ansi.Truncate(item.key+" "+i18n.T(item.label), width-1, "…")
+					if strings.Contains(body, "["+item.key+"]") || strings.Contains(body, label) {
+						t.Fatalf("%s width=%d tab=%s: %q still appears above the footer", language, width, tab, label)
+					}
+					found := false
+					for y := page.noticeRow() + 1; y < page.statusRow(); y++ {
+						at := strings.Index(view[y], label)
+						if at < 0 {
+							continue
+						}
+						found = true
+						x := lipgloss.Width(view[y][:at])
+						if lipgloss.Width(strings.TrimRight(view[y], " ")) != width-1 {
+							t.Fatalf("footer row is not right-aligned: %q", view[y])
+						}
+						next, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+						updated := next.(Model)
+						if item.key == "r" {
+							defer updated.coreState.Close()
+							if cmd == nil || updated.coreState.Busy || !strings.Contains(ansi.Strip(updated.coreState.Render(120, 30)), i18n.T("core.catalog.manual_loading")) {
+								t.Fatal("clicking refresh did not start a background catalogue refresh")
+							}
+						} else if !updated.coreState.Editing {
+							t.Fatalf("clicking %q did not open its dialog", label)
+						}
+						break
+					}
+					if !found {
+						t.Fatalf("%s width=%d tab=%s: %q missing from footer", language, width, tab, label)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestCoreDownloadTaskAllowsGlobalNavigationAndMouse(t *testing.T) {
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
 	svc := service.NewCoreService()

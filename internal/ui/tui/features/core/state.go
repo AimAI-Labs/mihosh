@@ -473,20 +473,6 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			}
 		}
 		if s.isDownloadsPage() {
-			for _, control := range page.controls {
-				hit := control.actionHit
-				if msg.X >= hit.x && msg.X < hit.x+hit.width && y == hit.y {
-					s.releaseClicks = common.DoubleClickDetector[string]{}
-					switch control.action {
-					case "refresh":
-						return s.releaseAction("refresh")
-					case "delete-version":
-						return s.openDeleteVersion()
-					default:
-						return s.editForm(control.action)
-					}
-				}
-			}
 			for _, hit := range page.actions {
 				if msg.X >= hit.x && msg.X < hit.x+hit.width && y >= hit.y && y < hit.y+hit.height {
 					if s.tab != 3 {
