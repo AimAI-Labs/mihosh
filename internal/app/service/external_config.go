@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	coreinfra "github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 )
@@ -84,12 +86,42 @@ type externalReloadResult struct {
 	applied, restarted, needsRestart bool
 }
 
-func reloadExternalConfig(client *api.Client, path string, restartNeeded, allowOffline bool, restart func() error) (externalReloadResult, error) {
+func reloadExternalConfig(ctx context.Context, client *api.Client, path string, restartNeeded, allowOffline bool, restart func() error) (externalReloadResult, error) {
 	if client == nil {
 		return externalReloadResult{needsRestart: true}, nil
 	}
-	if restartNeeded && restart != nil && restart() == nil {
-		return externalReloadResult{applied: true, restarted: true}, nil
+	if restartNeeded && restart != nil {
+		if err := ctx.Err(); err != nil {
+			return externalReloadResult{}, err
+		}
+		var readyClient *api.Client
+		if !allowOffline {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return externalReloadResult{}, err
+			}
+			controller, secret, _ := controllerIdentityFromYAML(raw)
+			if controller == "" {
+				return externalReloadResult{}, errors.New("candidate has no controller to verify after restart")
+			}
+			readyClient = api.NewClient(config.MihomoEndpoint{ExternalController: controller, Secret: secret}, 500)
+			if api.ControllerHTTPURL(controller) != api.ControllerHTTPURL(client.EndpointSnapshot().ExternalController) &&
+				externalControllerReady(ctx, readyClient) {
+				return externalReloadResult{}, errors.New("candidate controller is already responding before restart")
+			}
+		}
+		if err := restart(); err == nil {
+			result := externalReloadResult{restarted: true}
+			if readyClient != nil {
+				if err := waitExternalController(ctx, readyClient); err != nil {
+					return result, err
+				}
+			}
+			result.applied = true
+			return result, nil
+		} else if readyClient != nil {
+			return externalReloadResult{}, err
+		}
 	}
 	if err := client.ReloadConfig(path); err != nil {
 		var transport *url.Error
@@ -99,4 +131,24 @@ func reloadExternalConfig(client *api.Client, path string, restartNeeded, allowO
 		return externalReloadResult{}, err
 	}
 	return externalReloadResult{applied: true, needsRestart: restartNeeded}, nil
+}
+
+func externalControllerReady(ctx context.Context, client *api.Client) bool {
+	info, err := client.GetVersionContext(ctx)
+	return err == nil && info.Version != ""
+}
+
+func waitExternalController(ctx context.Context, client *api.Client) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for !externalControllerReady(ctx, client) {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("external controller did not become ready after restart: %w", ctx.Err())
+		case <-ticker.C:
+		}
+	}
+	return nil
 }

@@ -566,7 +566,7 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 		if err != nil {
 			return result, err
 		}
-		identityChanged = existed && localControllerIdentityChanged(existing, generated.Data, client)
+		identityChanged = (existed || len(snapshot.candidate) > 0) && localControllerIdentityChanged(existing, generated.Data, client)
 		unchanged = existed && bytes.Equal(existing, generated.Data)
 		if !unchanged {
 			s.applied = nil
@@ -592,7 +592,7 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 			result.CoreApplied = reloadErr == nil
 		} else {
 			var reload externalReloadResult
-			reload, reloadErr = reloadExternalConfig(client, path, identityChanged, len(snapshot.candidate) == 0, config.RestartMihomoService)
+			reload, reloadErr = reloadExternalConfig(ctx, client, path, identityChanged, len(snapshot.candidate) == 0, config.RestartMihomoService)
 			result.CoreApplied, result.Restarted, result.NeedsRestart = reload.applied, reload.restarted, reload.needsRestart
 		}
 		if reloadErr != nil {
@@ -606,6 +606,10 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 				restoreErr := written.restore()
 				result.ConfigWritten = restoreErr != nil
 				reloadErr = errors.Join(reloadErr, restoreErr)
+				if restoreErr == nil && result.Restarted {
+					reloadErr = errors.Join(reloadErr, config.RestartMihomoService())
+					result.Restarted = false
+				}
 			}
 			key := "sub.err.activation_reload"
 			if result.ConfigWritten {

@@ -356,7 +356,7 @@ func (s *ConfigService) applyLocalExternalOverrides(ctx context.Context, cfg *co
 			Err:      errors.Join(fmt.Errorf("write external config failed: %w", err), restoreMergeErr),
 		}
 	}
-	reload, err := reloadExternalConfig(client, path, identityChanged, true, s.restartMihomo)
+	reload, err := reloadExternalConfig(ctx, client, path, identityChanged, true, s.restartMihomo)
 	if err != nil {
 		restoreCfgErr := change.restore()
 		restoreMergeErr := next.restore(mergePath, mergeExisted, oldMerge)
