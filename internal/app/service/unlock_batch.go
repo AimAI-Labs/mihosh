@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -64,7 +63,7 @@ func StartUnlockBatch(ctx context.Context, client *Client, nodes []model.UnlockN
 	}
 	target := config.ResolveMihomoTarget(cfg)
 	controller := client.EndpointSnapshot().ExternalController
-	if target.ConfigPath == "" || api.ControllerHTTPURL(controller) != api.ControllerHTTPURL(target.Endpoint.ExternalController) {
+	if target.ConfigPath == "" || target.DataDir == "" || api.ControllerHTTPURL(controller) != api.ControllerHTTPURL(target.Endpoint.ExternalController) {
 		return nil, ErrUnlockLocalCore
 	}
 	var binary string
@@ -82,5 +81,5 @@ func StartUnlockBatch(ctx context.Context, client *Client, nodes []model.UnlockN
 	if err != nil {
 		return nil, ErrUnlockLocalCore
 	}
-	return coreinfra.StartUnlockProxies(ctx, binary, filepath.Dir(target.ConfigPath), active, nodes)
+	return coreinfra.StartUnlockProxies(ctx, binary, target.DataDir, active, nodes)
 }

@@ -67,31 +67,45 @@ func GetConfigDir() (string, error) {
 // 找不到时再搜索已知目录。
 func GetMihomoConfigPath() (string, error) {
 	cfg, _ := Load()
-	return resolveMihomoConfigPath(cfg)
+	paths, err := resolveMihomoPaths(cfg)
+	return paths.file, err
 }
 
-func resolveMihomoConfigPath(cfg *Config) (string, error) {
+type mihomoPaths struct {
+	file    string
+	dataDir string
+}
+
+func pathsForConfig(file string) mihomoPaths {
+	if file == "" {
+		return mihomoPaths{}
+	}
+	return mihomoPaths{file: file, dataDir: filepath.Dir(file)}
+}
+
+func resolveMihomoPaths(cfg *Config) (mihomoPaths, error) {
 	if cfg != nil {
 		if cfg.Core.Mode == "managed" {
-			return ManagedMihomoConfigPath()
+			file, err := ManagedMihomoConfigPath()
+			return pathsForConfig(file), err
 		}
 		if cfg.Core.ExternalController != "" {
-			return "", ErrExternalConfig
+			return mihomoPaths{}, ErrExternalConfig
 		}
 	}
 	// 优先从运行中的 mihomo 进程解析实际配置路径。
 	if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
-		if configFile, err := GetMihomoConfigPathFromProcess(); err == nil {
-			return configFile, nil
+		if paths, err := mihomoPathsFromProcess(); err == nil {
+			return paths, nil
 		}
 	}
 
 	// 降级：搜索已知目录（Clash Verge 等桌面客户端场景）
 	if configFile := searchKnownMihomoDirectories(); configFile != "" {
-		return configFile, nil
+		return pathsForConfig(configFile), nil
 	}
 
-	return "", buildMihomoConfigPathNotFoundError()
+	return mihomoPaths{}, buildMihomoConfigPathNotFoundError()
 }
 
 // GetMihomoConfigPathForWrite 获取用于写入的 mihomo 配置文件路径。
@@ -123,29 +137,36 @@ func GetDefaultMihomoConfigPath() (string, error) {
 // GetMihomoConfigPathFromProcess 从运行中的 mihomo 进程定位配置文件。
 // 先查 systemd 服务（系统服务场景），再扫描进程命令行（手动启动场景）。
 func GetMihomoConfigPathFromProcess() (string, error) {
+	paths, err := mihomoPathsFromProcess()
+	return paths.file, err
+}
+
+func mihomoPathsFromProcess() (mihomoPaths, error) {
 	var hasServiceCommand bool
 	if runtime.GOOS == "linux" {
-		var configFile string
-		configFile, hasServiceCommand = mihomoConfigPathFromSystemd()
-		if configFile != "" {
-			return configFile, nil
+		var paths mihomoPaths
+		paths, hasServiceCommand = mihomoPathsFromSystemd()
+		if paths.file != "" {
+			return paths, nil
 		}
 	}
-	if configFile := mihomoConfigPathFromRunningProcess(); configFile != "" {
-		return configFile, nil
+	if output, err := processListRunner(); err == nil {
+		if paths := parseMihomoPathsFromProcessList(string(output)); paths.file != "" {
+			return paths, nil
+		}
 	}
 	if hasServiceCommand {
 		if configFile := searchFallbackDirectories(); configFile != "" {
-			return configFile, nil
+			return pathsForConfig(configFile), nil
 		}
 	}
-	return "", buildMihomoConfigPathNotFoundError()
+	return mihomoPaths{}, buildMihomoConfigPathNotFoundError()
 }
 
-func mihomoConfigPathFromSystemd() (string, bool) {
+func mihomoPathsFromSystemd() (mihomoPaths, bool) {
 	output, err := systemctlStatusRunner()
 	if err != nil {
-		return "", false
+		return mihomoPaths{}, false
 	}
 	status := string(output)
 	var args []string
@@ -167,25 +188,17 @@ func mihomoConfigPathFromSystemd() (string, bool) {
 		args, cwd = utils.SplitCommandLine(parseSystemctlStatus(status)), ""
 	}
 	if len(args) == 0 {
-		return "", false
+		return mihomoPaths{}, false
 	}
 	configFile, configDir := parseMihomoProcessArgs(args[1:])
 	if configFile == "" && configDir == "" {
 		configDir = filepath.Dir(args[0])
 	}
-	return resolveProcessConfigPath(configFile, configDir, cwd), true
+	return resolveProcessConfigPaths(configFile, configDir, cwd), true
 }
 
-func mihomoConfigPathFromRunningProcess() string {
-	output, err := processListRunner()
-	if err != nil {
-		return ""
-	}
-	return parseMihomoConfigFromProcessList(string(output))
-}
-
-// parseMihomoConfigFromProcessList reads original argv for candidate Mihomo PIDs.
-func parseMihomoConfigFromProcessList(output string) string {
+// parseMihomoPathsFromProcessList reads original argv for candidate Mihomo PIDs.
+func parseMihomoPathsFromProcessList(output string) mihomoPaths {
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimSpace(line)
 		end := strings.IndexAny(line, " \t")
@@ -201,23 +214,27 @@ func parseMihomoConfigFromProcessList(output string) string {
 			continue
 		}
 		file, dir := parseMihomoProcessArgs(args[1:])
-		if configFile := resolveProcessConfigPath(file, dir, cwd); configFile != "" {
-			return configFile
+		if paths := resolveProcessConfigPaths(file, dir, cwd); paths.file != "" {
+			return paths
 		}
 	}
-	return ""
+	return mihomoPaths{}
 }
 
-func resolveProcessConfigPath(file, dir, cwd string) string {
+func resolveProcessConfigPaths(file, dir, cwd string) mihomoPaths {
+	dataDir := resolveProcessPath(dir, cwd)
 	if file = resolveProcessPath(file, cwd); file != "" {
 		if info, err := os.Stat(file); err == nil && !info.IsDir() {
-			return file
+			if dir == "" {
+				return pathsForConfig(file)
+			}
+			return mihomoPaths{file: file, dataDir: dataDir}
 		}
 	}
-	if dir = resolveProcessPath(dir, cwd); dir != "" {
-		return findConfigFileInDirectory(dir)
+	if dataDir != "" {
+		return pathsForConfig(findConfigFileInDirectory(dataDir))
 	}
-	return ""
+	return mihomoPaths{}
 }
 
 func resolveProcessPath(path, cwd string) string {

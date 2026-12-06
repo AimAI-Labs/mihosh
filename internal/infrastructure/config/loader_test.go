@@ -177,7 +177,7 @@ func TestParseMihomoConfigFromProcessListPrefersConfigFile(t *testing.T) {
 
 	stubMihomoProcessArguments(t, "-d", dir, "-f", customConfig)
 	output := " 123 /usr/local/bin/mihomo -d " + dir + " -f " + customConfig + "\n"
-	assert.Equal(t, customConfig, parseMihomoConfigFromProcessList(output))
+	assert.Equal(t, customConfig, parseMihomoPathsFromProcessList(output).file)
 }
 
 // TestParseMihomoConfigFromProcessListUsesDirectory 验证只有 -d 时使用目录下的 config.yaml。
@@ -188,7 +188,7 @@ func TestParseMihomoConfigFromProcessListUsesDirectory(t *testing.T) {
 
 	stubMihomoProcessArguments(t, "-d", dir)
 	output := " 123 /usr/local/bin/mihomo -d " + dir + "\n"
-	assert.Equal(t, configPath, parseMihomoConfigFromProcessList(output))
+	assert.Equal(t, configPath, parseMihomoPathsFromProcessList(output).file)
 }
 
 // TestParseMihomoConfigFromProcessListSupportsEqualsSyntax 验证 -f=path 写法。
@@ -199,7 +199,7 @@ func TestParseMihomoConfigFromProcessListSupportsEqualsSyntax(t *testing.T) {
 
 	stubMihomoProcessArguments(t, "-f="+configPath)
 	output := " 123 /usr/local/bin/mihomo -f=" + configPath + "\n"
-	assert.Equal(t, configPath, parseMihomoConfigFromProcessList(output))
+	assert.Equal(t, configPath, parseMihomoPathsFromProcessList(output).file)
 }
 
 // TestParseMihomoConfigFromProcessListIgnoresUnrelatedProcesses 防止误匹配编辑器、
@@ -209,7 +209,7 @@ func TestParseMihomoConfigFromProcessListIgnoresUnrelatedProcesses(t *testing.T)
 		" 2 /home/u/mihosh\n" +
 		" 3 /usr/bin/grep mihomo\n" +
 		" 4 /usr/bin/zsh -c ./mihomo -d /tmp"
-	assert.Empty(t, parseMihomoConfigFromProcessList(output))
+	assert.Empty(t, parseMihomoPathsFromProcessList(output).file)
 }
 
 // TestSearchKnownMihomoDirectoriesFindsClashVerge 验证 Clash Verge Rev（基于 Tauri）
@@ -312,7 +312,7 @@ func TestDarwinDiscoveryKeepsArgumentBoundaries(t *testing.T) {
 	processArgumentsReader = func(int) ([]string, string) { return argv, "" }
 	t.Cleanup(func() { processArgumentsReader = saved })
 	ps := " 126 " + executable + " -d " + configDir + "\n"
-	require.Equal(t, configFile, parseMihomoConfigFromProcessList(ps))
+	require.Equal(t, configFile, parseMihomoPathsFromProcessList(ps).file)
 }
 
 func TestSystemdDiscoveryKeepsExplicitConfigFile(t *testing.T) {
@@ -323,7 +323,7 @@ func TestSystemdDiscoveryKeepsExplicitConfigFile(t *testing.T) {
 	stubEmptyProcessList(t)
 	dir := filepath.Join(t.TempDir(), "active configuration")
 	require.NoError(t, os.Mkdir(dir, 0700))
-	configFile := filepath.Join(dir, "custom config.yaml")
+	configFile := filepath.Join(t.TempDir(), "custom config.yaml")
 	require.NoError(t, os.WriteFile(configFile, []byte("mixed-port: 7891\n"), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("mixed-port: 7892\n"), 0600))
 	restore := systemctlStatusRunner
@@ -335,4 +335,5 @@ func TestSystemdDiscoveryKeepsExplicitConfigFile(t *testing.T) {
 	got, err := GetMihomoConfigPathFromProcess()
 	require.NoError(t, err)
 	assert.Equal(t, configFile, got)
+	assert.Equal(t, dir, ResolveMihomoTarget(nil).DataDir)
 }

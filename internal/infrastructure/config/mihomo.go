@@ -19,6 +19,7 @@ type MihomoEndpoint struct {
 type MihomoTarget struct {
 	Endpoint   MihomoEndpoint
 	ConfigPath string
+	DataDir    string
 	AllowLan   bool
 	LogLevel   string
 }
@@ -49,14 +50,16 @@ func ResolveMihomoTarget(cfg *Config) MihomoTarget {
 		target.Endpoint = MihomoEndpoint{ExternalController: cfg.Core.ExternalController, Secret: cfg.Core.ExternalSecret, MixedPort: port}
 		return target
 	}
-	path, err := resolveMihomoConfigPath(cfg)
+	paths, err := resolveMihomoPaths(cfg)
 	if err != nil {
-		target.ConfigPath, _ = GetDefaultMihomoConfigPath()
+		file, _ := GetDefaultMihomoConfigPath()
+		paths = pathsForConfig(file)
+		target.ConfigPath, target.DataDir = paths.file, paths.dataDir
 		return target
 	}
-	target.ConfigPath = path
+	target.ConfigPath, target.DataDir = paths.file, paths.dataDir
 
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(paths.file)
 	if err != nil {
 		return target
 	}
