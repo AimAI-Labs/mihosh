@@ -90,6 +90,38 @@ make build
 
 Run `mihosh` to launch the TUI.
 
+## TUI Screenshots
+
+Screenshots were captured on a Linux test machine using the `en-US` interface and sample data.
+
+### Nodes
+
+![Nodes page with proxy groups, sample nodes, and latency results](assets/screenshots/nodes.png)
+
+### Connections
+
+![Connections page showing active connections and their traffic totals](assets/screenshots/connections.png)
+
+### Logs
+
+![Logs page showing Mihomo routing events](assets/screenshots/logs.png)
+
+### Rules
+
+![Rules page listing domain and IP routing rules](assets/screenshots/rules.png)
+
+### Subscriptions
+
+![Subscription cards showing the active plan, traffic usage, remaining quota, and expiration dates](assets/screenshots/subscriptions.png)
+
+### Settings
+
+![Settings page showing the en-US interface language and theme](assets/screenshots/settings.png)
+
+### Core
+
+![Core page showing Mihomo status and management options](assets/screenshots/core.png)
+
 ## License
 
 [MIT](LICENSE)
