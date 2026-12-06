@@ -79,6 +79,9 @@ func (s State) Listed(msg messages.ControllersListedMsg) State {
 	if s.editor != nil {
 		name := strings.TrimSpace(s.editor.fields[0].Value())
 		s.selected = s.indexOf(name)
+		if s.selected > 0 && s.Current.Name != "" && strings.EqualFold(s.editor.originalName, s.Current.Name) {
+			s.Current.Name = s.entries[s.selected-1].Name
+		}
 		s.editor = nil
 		s.message = i18n.T("controllers.saved")
 	} else if msg.Deleted {
@@ -121,7 +124,10 @@ func (s State) Label() string {
 
 func (s State) Key(msg tea.KeyMsg) (State, tea.Cmd) {
 	if msg.String() == "esc" {
-		if s.editor != nil && !s.busy {
+		if s.editor != nil {
+			if s.busy {
+				return s, nil
+			}
 			s.editor, s.message = nil, ""
 		} else {
 			s.Open, s.busy, s.editor = false, false, nil
