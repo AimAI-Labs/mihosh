@@ -2,11 +2,15 @@ package tui
 
 import (
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections"
@@ -16,7 +20,26 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/require"
 )
+
+func TestControllerErrorBodyStaysInTheCurrentSession(t *testing.T) {
+	i18n.Init()
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+	var m Model
+	stop, err := m.OpenNoticeHistory()
+	require.NoError(t, err)
+	const body = `{"secret":"fixture-secret","token":"fixture-token","details":"fixture-response"}`
+	m.publishError(fmt.Errorf("controller request: %w", &api.APIError{StatusCode: 400, Status: "400 Bad Request", Body: body}))
+	require.NoError(t, stop())
+
+	require.Contains(t, m.notice.Message.Detail, body)
+	require.Equal(t, i18n.T("status.err.history_summary"), m.notice.HistoryAt(0).Text)
+	data, err := os.ReadFile(filepath.Join(root, "runtime", "notice-history.json"))
+	require.NoError(t, err)
+	require.NotContains(t, string(data), "fixture-")
+}
 
 func TestActivationMetadataFailureNoticeKeepsRetryAvailable(t *testing.T) {
 	i18n.Init()

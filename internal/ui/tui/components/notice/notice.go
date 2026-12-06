@@ -9,6 +9,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -55,6 +56,13 @@ func (s *State) Publish(msg messages.NoticeMsg) {
 // Record saves a display summary, including notices suppressed by priority.
 func (s *State) Record(msg messages.NoticeMsg) {
 	text := strings.Join(strings.Fields(ansi.Strip(msg.Text)), " ")
+	if text == "" {
+		return
+	}
+	if msg.Level == messages.NoticeError {
+		// Error text can contain an arbitrary response body.
+		text = i18n.T("status.err.history_summary")
+	}
 	text = historyURL.ReplaceAllString(text, "[URL]")
 	text = historyCredential.ReplaceAllString(text, "${1}[redacted]")
 	text = ansi.Truncate(text, 512, "…")
@@ -64,9 +72,6 @@ func (s *State) Record(msg messages.NoticeMsg) {
 			end--
 		}
 		text = text[:end] + "…"
-	}
-	if text == "" {
-		return
 	}
 	start := max(0, len(s.history)-service.NoticeHistoryLimit+1)
 	next := make([]service.NoticeHistoryEntry, len(s.history)-start+1)

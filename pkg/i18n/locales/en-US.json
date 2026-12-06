@@ -15,6 +15,7 @@
   "status.err.refused": "Cannot connect to mihomo API, is it running?",
   "status.err.timeout": "Request timeout",
   "status.err.detail": "Error Details",
+  "status.err.history_summary": "Operation failed",
   "status.testing": "⟳ Testing",
   "status.normal": "Normal",
   "status.help_hint": "1-5 Switch │ / Search │ ? Help │ q Quit",

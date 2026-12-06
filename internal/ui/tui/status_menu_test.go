@@ -319,9 +319,9 @@ func TestStatusBarHistoryRestoresNoticeSummariesAfterRestart(t *testing.T) {
 	require.Equal(t, 3, reopened.notice.HistoryLen())
 	require.Equal(t, "suppressed warning", reopened.notice.HistoryAt(0).Text)
 	require.Equal(t, "suppressed warning", reopened.notice.HistoryAt(1).Text)
-	require.Equal(t, "Fetch [URL] failed", reopened.notice.HistoryAt(2).Text)
+	require.Equal(t, i18n.T("status.err.history_summary"), reopened.notice.HistoryAt(2).Text)
 	reopened, _ = clickStatusMenu(reopened, reopened.statusBar().History.Start, reopened.mainPageLayout().statusRow()+1)
-	require.Contains(t, ansi.Strip(reopened.View()), "Fetch [URL] failed")
+	require.Contains(t, ansi.Strip(reopened.View()), i18n.T("status.err.history_summary"))
 }
 
 func TestStatusBarMetricDetailClickSwitchSlowCloseAndDoubleClickUpgrade(t *testing.T) {
