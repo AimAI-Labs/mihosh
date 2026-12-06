@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -226,7 +227,11 @@ func subscriptionSource(input io.Reader, args []string, stdin bool) (service.Sub
 		return service.SubSource{}, errors.New(i18n.T("cli.sub.err_source"))
 	}
 	if kind == service.SourceLocal {
-		return service.SubSource{Kind: kind, Path: text}, nil
+		path, err := filepath.Abs(text)
+		if err != nil {
+			return service.SubSource{}, errors.New(i18n.T("cli.sub.err_source"))
+		}
+		return service.SubSource{Kind: kind, Path: path}, nil
 	}
 	parsed, err := url.ParseRequestURI(text)
 	if err != nil || parsed.Hostname() == "" {

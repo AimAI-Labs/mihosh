@@ -6,15 +6,50 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSubscriptionCLIResolvesLocalSourceWhenAdded(t *testing.T) {
+	i18n.Init()
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	addDir, updateDir := t.TempDir(), t.TempDir()
+	const original = "proxies: []\nrules: ['MATCH,DIRECT']\n"
+	require.NoError(t, os.WriteFile(filepath.Join(addDir, "source.yaml"), []byte(original), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(updateDir, "source.yaml"), []byte("proxies: []\nrules: ['MATCH,REJECT']\n"), 0600))
+	cfg := config.DefaultConfig
+	cfg.Core.ExternalController = "http://127.0.0.1:1"
+	require.NoError(t, config.Save(&cfg))
+	run := func(args ...string) {
+		t.Helper()
+		cmd := newSubscriptionCommand()
+		cmd.SetOut(io.Discard)
+		cmd.SetArgs(args)
+		require.NoError(t, cmd.ExecuteContext(t.Context()))
+	}
+	t.Chdir(addDir)
+	run("add", "Work", "./source.yaml")
+	t.Chdir(updateDir)
+	run("update", "Work")
+
+	loaded, err := config.Load()
+	require.NoError(t, err)
+	require.Len(t, loaded.Subs, 1)
+	p := loaded.Subs[0]
+	require.Equal(t, filepath.Join(addDir, "source.yaml"), p.Source.Path)
+	pending, err := profile.ReadPendingUpdate(p)
+	require.NoError(t, err)
+	require.Equal(t, original, string(pending))
+}
 
 func TestSubscriptionCLIWorkflow(t *testing.T) {
 	i18n.Init()
