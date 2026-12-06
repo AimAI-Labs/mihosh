@@ -3,7 +3,9 @@ package service
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"runtime"
 	"time"
@@ -48,6 +50,7 @@ func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profil
 		if current.Update.AttemptAt >= started.UnixNano() {
 			return nil, errors.New(i18n.T("sub.update.superseded"))
 		}
+		current.Update.PendingAt = current.Update.PendingCandidateAt()
 		var files []profile.RawFileUpdate
 		switch stage {
 		case profile.FetchPending:
@@ -56,7 +59,9 @@ func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profil
 				return nil, err
 			}
 			files = append(files, file)
+			current.Update.PendingAt = started.UnixNano()
 			current.Update.Apply = profile.ApplyWaiting
+			current.Update.WaitingConfigDigest = ""
 		case profile.FetchReady:
 			existing, _ := profile.ReadRawFile(current.UID)
 			files, err = profile.PrepareRawUpdate(*current, raw)
@@ -65,7 +70,9 @@ func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profil
 			}
 			if !bytes.Equal(existing, raw) || current.Update.Apply == "" {
 				current.Update.Apply = profile.ApplyWaiting
+				current.Update.WaitingConfigDigest = ""
 			}
+			current.Update.PendingAt = 0
 		}
 		current.Update.Fetch = stage
 		current.Update.AttemptAt = started.UnixNano()
@@ -147,9 +154,10 @@ func subscriptionForMutation(cfg *config.Config, p profile.Profile) (*profile.Pr
 }
 
 type activationSnapshot struct {
-	raw       *yaml.Node
-	candidate []byte
-	usage     *profile.SubscriptionUsage
+	raw                 *yaml.Node
+	candidate           []byte
+	usage               *profile.SubscriptionUsage
+	waitingConfigDigest string
 }
 
 // snapshotForActivation pins the selected source without publishing new raw bytes.
@@ -161,7 +169,7 @@ func snapshotForActivation(ctx context.Context, p profile.Profile) (activationSn
 		if err != nil {
 			return err
 		}
-		if current.Update.AttemptAt != p.Update.AttemptAt {
+		if !sameActivationCandidate(p.Update, current.Update) {
 			return errors.New(i18n.T("sub.update.superseded"))
 		}
 		snapshot.candidate, err = profile.ReadPendingUpdate(*current)
@@ -211,22 +219,26 @@ func recordProfileActivation(cfg *config.Config, p profile.Profile, snap activat
 		return nil, err
 	}
 	var files []profile.RawFileUpdate
-	if current.Update.AttemptAt == p.Update.AttemptAt {
+	if sameActivationCandidate(p.Update, current.Update) {
 		if len(snap.candidate) > 0 {
 			files, err = profile.PrepareRawUpdate(*current, snap.candidate)
 			if err != nil {
 				return nil, err
 			}
-			current.Update.Fetch = profile.FetchReady
-			if p.Update.Fetch != profile.FetchPending {
+			if p.Update.PendingCandidateAt() == 0 {
+				current.Update.Fetch = profile.FetchReady
 				current.Update.AttemptAt = time.Now().UnixNano()
 				current.UpdatedAt = time.Now().Unix()
+			} else if current.Update.Fetch == profile.FetchPending {
+				current.Update.Fetch = profile.FetchReady
 			}
+			current.Update.PendingAt = 0
 			if snap.usage != nil {
 				current.Usage = snap.usage
 			}
 		}
 		current.Update.Apply = profile.ApplyWaiting
+		current.Update.WaitingConfigDigest = snap.waitingConfigDigest
 		if applied {
 			current.Update.Apply = profile.ApplyApplied
 		}
@@ -235,13 +247,43 @@ func recordProfileActivation(cfg *config.Config, p profile.Profile, snap activat
 	return files, nil
 }
 
+func sameActivationCandidate(before, current profile.UpdateState) bool {
+	if pending := before.PendingCandidateAt(); pending != 0 {
+		return pending == current.PendingCandidateAt()
+	}
+	return before.AttemptAt == current.AttemptAt && current.PendingCandidateAt() == 0
+}
+
+func runtimeConfigDigest(raw []byte) string {
+	return fmt.Sprintf("%x", sha256.Sum256(raw))
+}
+
+func confirmManagedProfileStart(started profile.Profile, raw []byte) error {
+	digest := started.Update.WaitingConfigDigest
+	if started.UID == "" || started.Update.Apply != profile.ApplyWaiting || digest == "" || digest != runtimeConfigDigest(raw) {
+		return nil
+	}
+	return config.Update(func(cfg *config.Config) error {
+		if cfg.Core.Mode != "managed" || cfg.ActiveSub != started.UID {
+			return nil
+		}
+		current, err := subscriptionForMutation(cfg, started)
+		if err == nil && current.Update.Apply == profile.ApplyWaiting && current.Update.WaitingConfigDigest == digest &&
+			current.Update.PendingCandidateAt() == 0 {
+			current.Update.Apply = profile.ApplyApplied
+			current.Update.WaitingConfigDigest = ""
+		}
+		return nil
+	})
+}
+
 func markProfileApplyFailure(p profile.Profile) error {
 	return config.Update(func(cfg *config.Config) error {
 		current, err := subscriptionForMutation(cfg, p)
 		if err != nil {
 			return err
 		}
-		if current.Update.AttemptAt == p.Update.AttemptAt {
+		if sameActivationCandidate(p.Update, current.Update) {
 			current.Update.Apply = profile.ApplyFailed
 		}
 		return nil

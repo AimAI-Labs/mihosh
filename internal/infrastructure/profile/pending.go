@@ -22,7 +22,7 @@ func PreparePendingUpdate(p Profile, attemptAt int64, data []byte) (RawFileUpdat
 	records := []pendingUpdate{{Origin: rawOrigin(p.Source), AttemptAt: attemptAt, Content: data}}
 	// Keep the currently recorded candidate usable until its metadata is saved.
 	if old, err := ReadPendingUpdate(p); err == nil && len(old) > 0 {
-		records = append(records, pendingUpdate{Origin: rawOrigin(p.Source), AttemptAt: p.Update.AttemptAt, Content: old})
+		records = append(records, pendingUpdate{Origin: rawOrigin(p.Source), AttemptAt: p.Update.PendingCandidateAt(), Content: old})
 	}
 	encoded, err := json.Marshal(records)
 	return RawFileUpdate{Path: filepath.Join(filepath.Dir(path), "pending.json"), Data: encoded}, err
@@ -30,7 +30,8 @@ func PreparePendingUpdate(p Profile, attemptAt int64, data []byte) (RawFileUpdat
 
 // ReadPendingUpdate only returns the bytes belonging to the recorded attempt.
 func ReadPendingUpdate(p Profile) ([]byte, error) {
-	if p.Update.Fetch != FetchPending {
+	attempt := p.Update.PendingCandidateAt()
+	if attempt == 0 {
 		return nil, nil
 	}
 	path, err := rawStoragePath(p.UID)
@@ -47,7 +48,7 @@ func ReadPendingUpdate(p Profile) ([]byte, error) {
 	}
 	origin := rawOrigin(p.Source)
 	for _, pending := range records {
-		if pending.AttemptAt == p.Update.AttemptAt && pending.Origin == origin && len(pending.Content) > 0 {
+		if pending.AttemptAt == attempt && pending.Origin == origin && len(pending.Content) > 0 {
 			return pending.Content, nil
 		}
 	}

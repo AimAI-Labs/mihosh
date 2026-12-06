@@ -259,6 +259,11 @@ func (s *CoreService) start(ctx context.Context, skipRecovery ...bool) error {
 					if err = s.activateNetwork(ctx, root, cfg); err != nil {
 						return errors.Join(err, s.stopLocked())
 					}
+					if len(skipRecovery) == 0 || !skipRecovery[0] {
+						if err = confirmManagedProfileStart(activeProfile(cfg), raw); err != nil {
+							_, _ = io.WriteString(&s.logs, "level=warn msg=\"Could not record the active subscription after startup\"\n")
+						}
+					}
 					succeeded = true
 					return nil
 				}

@@ -68,6 +68,54 @@ func TestManagedProfileCanBeSavedOfflineAndSanitizesInbound(t *testing.T) {
 	require.True(t, os.IsNotExist(err))
 }
 
+func TestManagedStartupConfirmsOnlyTheSavedActivation(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		newDownload bool
+	}{
+		{"saved activation", false},
+		{"newer download", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, _ := prepareManagedProfile(t)
+			source := filepath.Join(t.TempDir(), "source.yaml")
+			profiles := NewProfileService(nil)
+			p, err := profiles.AddProfile("startup", profile.SubSource{Kind: profile.SourceLocal, Path: source})
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(source, []byte("proxies: []\nrules: ['MATCH,DIRECT']\n"), 0600))
+			_, err = svc.ApplyProfile(t.Context(), p.UID, false)
+			require.NoError(t, err)
+			started, err := profiles.findProfile(p.UID)
+			require.NoError(t, err)
+			require.Equal(t, profile.ApplyWaiting, started.Update.Apply)
+			require.NotEmpty(t, started.Update.WaitingConfigDigest)
+			path, err := config.ManagedMihomoConfigPath()
+			require.NoError(t, err)
+			raw, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.NoError(t, confirmManagedProfileStart(started, append([]byte("# different\n"), raw...)))
+			stillWaiting, err := profiles.findProfile(p.UID)
+			require.NoError(t, err)
+			require.Equal(t, profile.ApplyWaiting, stillWaiting.Update.Apply)
+			if tc.newDownload {
+				require.NoError(t, os.WriteFile(source, []byte("proxies: []\nrules: ['MATCH,REJECT']\n"), 0600))
+				fetched, err := profiles.UpdateProfile(t.Context(), p.UID)
+				require.NoError(t, err)
+				require.Equal(t, profile.FetchReady, fetched.Stage)
+			}
+			require.NoError(t, confirmManagedProfileStart(started, raw))
+			current, err := profiles.findProfile(p.UID)
+			require.NoError(t, err)
+			require.Empty(t, current.Update.WaitingConfigDigest)
+			if tc.newDownload {
+				require.Equal(t, profile.ApplyWaiting, current.Update.Apply)
+			} else {
+				require.Equal(t, profile.ApplyApplied, current.Update.Apply)
+			}
+		})
+	}
+}
+
 func TestManagedProfileRecoveryFollowsSubscriptionCommit(t *testing.T) {
 	for _, phase := range []string{"before commit", "after commit", "invalid metadata"} {
 		t.Run(phase, func(t *testing.T) {

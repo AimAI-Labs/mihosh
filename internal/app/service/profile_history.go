@@ -96,7 +96,9 @@ func (s *ProfileService) rollbackRawSnapshot(uid, snapshotID string) (*ActivateR
 			return err
 		}
 		current.Update.Fetch = profile.FetchReady
+		current.Update.PendingAt = 0
 		current.Update.Apply = profile.ApplyWaiting
+		current.Update.WaitingConfigDigest = ""
 		return nil
 	})
 	if errors.Is(err, profile.ErrStaleRaw) {

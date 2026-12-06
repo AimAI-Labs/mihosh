@@ -416,7 +416,7 @@ func restoredSubscriptionStatus(sub profile.Profile) string {
 			return "available"
 		}
 	}
-	if sub.Update.Fetch == profile.FetchPending {
+	if sub.Update.PendingCandidateAt() != 0 {
 		if candidate, err := profile.ReadPendingUpdate(sub); err == nil && len(candidate) > 0 {
 			return "validation_required"
 		}

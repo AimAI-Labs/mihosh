@@ -19,11 +19,15 @@ func TestPendingSubscriptionIsPublishedOnlyAfterRemoteActivation(t *testing.T) {
 	const previous = "proxies: []\nrules: ['MATCH,DIRECT']\n"
 	const candidate = "proxies: []\nrules: ['MATCH,REJECT']\n"
 	var requests, applies atomic.Int32
-	var accept atomic.Bool
+	var accept, sourceUnavailable atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/sub":
 			requests.Add(1)
+			if sourceUnavailable.Load() {
+				http.Error(w, "source unavailable", http.StatusServiceUnavailable)
+				return
+			}
 			_, _ = io.WriteString(w, candidate)
 		case "/configs":
 			applies.Add(1)
@@ -56,11 +60,29 @@ func TestPendingSubscriptionIsPublishedOnlyAfterRemoteActivation(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, previous, string(got))
 
-	_, err = svc.Activate(p.UID)
+	// Simulate a candidate written by the older format, before PendingAt existed.
+	require.NoError(t, config.Update(func(latest *config.Config) error {
+		latest.Subs[0].Update.PendingAt = 0
+		return nil
+	}))
+	sourceUnavailable.Store(true)
+	failed, err := svc.UpdateProfile(t.Context(), p.UID)
 	require.Error(t, err)
+	require.Equal(t, profile.FetchDownloadFailed, failed.Stage)
 	state, err := svc.findProfile(p.UID)
 	require.NoError(t, err)
-	require.Equal(t, profile.FetchPending, state.Update.Fetch)
+	require.Equal(t, profile.FetchDownloadFailed, state.Update.Fetch)
+	require.Greater(t, state.Update.AttemptAt, state.Update.PendingCandidateAt())
+	require.NotZero(t, state.Update.PendingCandidateAt())
+	pending, err := profile.ReadPendingUpdate(state)
+	require.NoError(t, err)
+	require.Equal(t, candidate, string(pending))
+
+	_, err = svc.Activate(p.UID)
+	require.Error(t, err)
+	state, err = svc.findProfile(p.UID)
+	require.NoError(t, err)
+	require.Equal(t, profile.FetchDownloadFailed, state.Update.Fetch)
 	require.Equal(t, profile.ApplyFailed, state.Update.Apply)
 	got, err = profile.ReadRawFile(p.UID)
 	require.NoError(t, err)
@@ -72,12 +94,13 @@ func TestPendingSubscriptionIsPublishedOnlyAfterRemoteActivation(t *testing.T) {
 	require.True(t, result.CoreApplied)
 	state, err = svc.findProfile(p.UID)
 	require.NoError(t, err)
-	require.Equal(t, profile.FetchReady, state.Update.Fetch)
+	require.Equal(t, profile.FetchDownloadFailed, state.Update.Fetch)
+	require.Zero(t, state.Update.PendingCandidateAt())
 	require.Equal(t, profile.ApplyApplied, state.Update.Apply)
 	got, err = profile.ReadRawFile(p.UID)
 	require.NoError(t, err)
 	require.Equal(t, candidate, string(got))
-	require.Equal(t, int32(1), requests.Load(), "activation must use the already downloaded candidate")
+	require.Equal(t, int32(2), requests.Load(), "activation must use the already downloaded candidate")
 	require.Equal(t, int32(2), applies.Load())
 }
 

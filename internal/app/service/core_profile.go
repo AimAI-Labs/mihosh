@@ -473,6 +473,9 @@ func (s *CoreService) applyProfile(ctx context.Context, uid string, startIfStopp
 	}
 	recovery := profileRecovery{ActivationID: rand.Text(), Config: old}
 	updateActiveSub := func(applied bool) error {
+		if !applied {
+			snapshot.waitingConfigDigest = runtimeConfigDigest(data)
+		}
 		return commitProfileActivation(selected, snapshot, applied, recovery.ActivationID)
 	}
 	journal := filepath.Join(root, "runtime", "profile-recovery.json")

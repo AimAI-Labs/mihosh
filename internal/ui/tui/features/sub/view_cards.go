@@ -204,6 +204,7 @@ func subscriptionStatusBadges(p service.Profile, active bool) string {
 		return lipgloss.NewStyle().Foreground(theme.Resolve(color)).Bold(true).Render("[" + label + "]")
 	}
 	var badges []string
+	hasPending := p.Update.Fetch == service.ProfileFetchPending || p.Update.PendingCandidateAt() != 0
 	if p.Update.Fetch != "" && p.Update.Fetch != service.ProfileFetchReady {
 		color := palette.Danger
 		if p.Update.Fetch == service.ProfileFetchPending {
@@ -211,11 +212,14 @@ func subscriptionStatusBadges(p service.Profile, active bool) string {
 		}
 		badges = append(badges, renderBadge(i18n.T("sub.update."+p.Update.Fetch), color))
 	}
+	if p.Update.Fetch != service.ProfileFetchPending && hasPending {
+		badges = append(badges, renderBadge(i18n.T("sub.update.pending"), palette.Warning))
+	}
 	apply := p.Update.Apply
 	if !active && apply == service.ProfileApplyApplied {
 		apply = service.ProfileApplyWaiting
 	}
-	if apply != "" && (apply != service.ProfileApplyWaiting || p.Update.Fetch != service.ProfileFetchPending) {
+	if apply != "" && (apply != service.ProfileApplyWaiting || !hasPending) {
 		color := palette.Danger
 		switch apply {
 		case service.ProfileApplyApplied:
