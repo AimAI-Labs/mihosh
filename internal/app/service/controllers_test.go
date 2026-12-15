@@ -51,6 +51,21 @@ func TestSavedControllersCRUDAndValidation(t *testing.T) {
 	_, err = SaveControllerEntry("Zeta", SavedController{Name: "Alpha", Address: "10.0.0.2:9090"})
 	require.Error(t, err)
 
+	// Unix socket and SSH tunnel addresses are validated and preserved.
+	entries, err = SaveControllerEntry("", SavedController{Name: "local-sock", Address: "unix:///run/mihomo/api.sock"})
+	require.NoError(t, err)
+	entries, err = SaveControllerEntry("", SavedController{Name: "ssh-vps", Address: "ssh://ops@vps.lan:2222/127.0.0.1:9090"})
+	require.NoError(t, err)
+	require.Len(t, entries, 4)
+
+	_, err = SaveControllerEntry("", SavedController{Name: "ssh-inject", Address: "ssh://-oProxyCommand=id/127.0.0.1:9090"})
+	require.Error(t, err)
+	entries, err = DeleteController("local-sock")
+	require.NoError(t, err)
+	entries, err = DeleteController("ssh-vps")
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+
 	// Rename + update existing entry.
 	entries, err = SaveControllerEntry("Zeta", SavedController{Name: "Beta", Address: "10.0.0.20:9091", Secret: "sec-b"})
 	require.NoError(t, err)

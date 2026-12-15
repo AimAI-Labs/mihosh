@@ -105,7 +105,7 @@ func NewClient(endpoint config.MihomoEndpoint, timeout int) *Client {
 		access:  ControllerAccessFull,
 		httpClient: &http.Client{
 			Timeout:   time.Duration(timeout) * time.Millisecond,
-			Transport: noProxyTransport,
+			Transport: controllerTransportFor(endpoint.ExternalController),
 		},
 	}
 }
@@ -133,6 +133,14 @@ func (c *Client) UpdateAccess(baseURL, secret string, access ControllerAccess) {
 	c.secret = secret
 	c.access = access
 	c.generation++
+	var timeout time.Duration
+	if c.httpClient != nil {
+		timeout = c.httpClient.Timeout
+	}
+	c.httpClient = &http.Client{
+		Timeout:   timeout,
+		Transport: controllerTransportFor(baseURL),
+	}
 	c.mu.Unlock()
 }
 
@@ -174,6 +182,14 @@ func (c *Client) Generation() uint64 {
 // 并将通配监听地址（如 ":9090"、"0.0.0.0:9090"、"[::]:9090"）归一为可拨号的 127.0.0.1。
 func ControllerHTTPURL(baseURL string) string {
 	raw := strings.TrimSpace(baseURL)
+	if spec, err := ParseControllerAddress(raw); err == nil {
+		switch spec.Kind {
+		case TransportUnix:
+			return "http://mihomo.unix"
+		case TransportSSH:
+			return "http://mihomo.ssh"
+		}
+	}
 	if !strings.Contains(raw, "://") {
 		raw = "http://" + raw
 	}
@@ -214,6 +230,7 @@ func (c *Client) doRawRequest(ctx context.Context, method, path string, body int
 	baseURL := c.baseURL
 	secret := c.secret
 	access := c.access
+	httpClient := c.httpClient
 	if access == "" {
 		access = ControllerAccessFull
 	}
@@ -250,7 +267,7 @@ func (c *Client) doRawRequest(ctx context.Context, method, path string, body int
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

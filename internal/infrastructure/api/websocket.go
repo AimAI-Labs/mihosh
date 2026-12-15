@@ -296,7 +296,7 @@ func connectStream[T any](c *WSClient, run *wsRun, stream WSStream, endpoint str
 			}
 		}
 		wait := time.Second
-		healthy, err := readWSStream(ctx, buildWSURL(baseURL, secret, endpoint), generation, readLimit, idle, func() { report(nil) }, handler)
+		healthy, err := readWSStream(ctx, baseURL, buildWSURL(baseURL, secret, endpoint), generation, readLimit, idle, func() { report(nil) }, handler)
 		report(err)
 		if healthy {
 			backoff = minBackoff
@@ -313,7 +313,7 @@ func connectStream[T any](c *WSClient, run *wsRun, stream WSStream, endpoint str
 	}
 }
 
-func readWSStream[T any](ctx context.Context, wsURL string, generation uint64, readLimit int64, idle time.Duration, ready func(), handler func(T, uint64)) (bool, error) {
+func readWSStream[T any](ctx context.Context, baseURL, wsURL string, generation uint64, readLimit int64, idle time.Duration, ready func(), handler func(T, uint64)) (bool, error) {
 	if wsURL == "" || ctx.Err() != nil {
 		return false, ErrStreamDisconnected
 	}
@@ -323,11 +323,10 @@ func readWSStream[T any](ctx context.Context, wsURL string, generation uint64, r
 	// Mihomo's log feed can be silent indefinitely and does not read WebSocket
 	// pings. Probe that connection at the TCP layer and use data deadlines for
 	// streams that publish periodic updates.
-	tcpDialer := net.Dialer{KeepAliveConfig: net.KeepAliveConfig{Enable: true, Idle: 15 * time.Second, Interval: 5 * time.Second, Count: 3}}
 	dialer := websocket.Dialer{
 		HandshakeTimeout: 10 * time.Second,
 		NetDialContext: func(dialCtx context.Context, network, addr string) (net.Conn, error) {
-			conn, err := tcpDialer.DialContext(dialCtx, network, addr)
+			conn, err := dialControllerContext(dialCtx, baseURL, network, addr)
 			if err == nil {
 				stopClose = context.AfterFunc(ctx, func() { _ = conn.Close() })
 			}

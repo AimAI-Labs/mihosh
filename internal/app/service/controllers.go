@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -184,15 +183,11 @@ func writeSavedControllers(entries []SavedController) error {
 }
 
 func parseControllerAddress(address string) (string, error) {
-	if !strings.Contains(address, "://") {
-		address = "http://" + address
-	}
-	u, err := url.Parse(address)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.ForceQuery || u.RawQuery != "" ||
-		(u.Scheme != "http" && u.Scheme != "https") {
+	normalized, err := api.NormalizeControllerAddress(address)
+	if err != nil {
 		return "", errors.New(i18n.T("controllers.invalid_address"))
 	}
-	return api.ControllerHTTPURL(address), nil
+	return normalized, nil
 }
 
 func CheckController(ctx context.Context, endpoint MihomoEndpoint) (string, error) {
