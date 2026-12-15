@@ -57,6 +57,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
+      runtime: ${{ steps.scope.outputs.runtime }}
       macos: ${{ steps.scope.outputs.macos }}
       postgres: ${{ steps.scope.outputs.postgres }}
       docs: ${{ steps.scope.outputs.docs }}
@@ -77,9 +78,45 @@ jobs:
               echo "$1=false" >> "$GITHUB_OUTPUT"
             fi
           }
+          check runtime '(^|/)go\.(mod|sum)$|\.go$|^pkg/i18n/|^\.github/workflows/ci\.yml$'
           check macos '(^|/)go\.(mod|sum)$|\.go$|^pkg/i18n/|^install\.sh$|^scripts/(test-macos|package-release|test-install)\.sh$|^\.github/workflows/(ci|release)\.yml$'
           check postgres '(^|/)go\.(mod|sum)$|^internal/(infrastructure/(sync|config|profile)/|app/service/sync|cli/sync)|^\.github/workflows/ci\.yml$'
           check docs '^docs/fumadocs/|^\.github/workflows/(ci|deploy-docs)\.yml$'
+
+  race:
+    name: Race detection and TUI benchmarks
+    needs: changes
+    if: needs.changes.outputs.runtime == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test -race -count=1 ./...
+      - name: Record connection and log benchmarks
+        shell: bash
+        env:
+          GOMAXPROCS: '2'
+        run: |
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          go test -p 1 -run '^$' -bench '^(BenchmarkWSConnections|BenchmarkLogBurst)$' -benchtime=350ms -benchmem ./internal/ui/tui/features/{connections,logs} | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    name: Windows configuration and process lifetime
+    needs: changes
+    if: needs.changes.outputs.runtime == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test ./internal/infrastructure/config -run '^Test(ConfigurationUpdatesAreAtomicAcrossProcesses|ConfigurationLockReturnsRetryableConflict|ProfileRestoreRollsBackFinalWriteFailure|ProfileRestoreRecoversInterruptedProcess)$' -count=1
+      - run: go test ./internal/infrastructure/core -run '^Test(RuntimeLockReleasesWithoutDeletingLockFile|WindowsJobClosesChild)$' -count=1
 
   macos:
     name: macOS core and portable tests
@@ -153,17 +190,32 @@ jobs:
           grep -Fq '<html lang="en"' out/en/docs.html
           grep -Fq '<html lang="zh"' out/zh/docs.html
           grep -Fq '/mihosh/_next/' out/en/docs.html
+          for lang in zh en; do
+            page="out/$lang/docs/commands/core.html"
+            content="llms.mdx/docs/$lang/commands/core/content.md"
+            image="og/docs/$lang/commands/core/image.png"
+            grep -Fq "/mihosh/$content" "$page"
+            grep -Fq "/mihosh/$image" "$page"
+            grep -Fq "(/$lang/docs/commands/core)" "out/$content"
+            test -s "out/$image"
+          done
+          grep -Fq '首次使用' out/llms.mdx/docs/zh/commands/core/content.md
+          grep -Fq 'First use' out/llms.mdx/docs/en/commands/core/content.md
+          cmp out/llms.mdx/docs/{en/,}commands/core/content.md
 
   test:
     name: Test
     if: always()
-    needs: [linux, changes, macos, postgres, docs]
+    needs: [linux, changes, race, windows, macos, postgres, docs]
     runs-on: ubuntu-latest
     steps:
       - name: Require all applicable checks
         env:
           LINUX: ${{ needs.linux.result }}
           CHANGES: ${{ needs.changes.result }}
+          RACE: ${{ needs.race.result }}
+          WINDOWS: ${{ needs.windows.result }}
+          EXPECT_RUNTIME: ${{ needs.changes.outputs.runtime }}
           MACOS: ${{ needs.macos.result }}
           POSTGRES: ${{ needs.postgres.result }}
           DOCS: ${{ needs.docs.result }}
@@ -187,6 +239,8 @@ jobs:
               return 1
             fi
           }
+          require_check Race "$EXPECT_RUNTIME" "$RACE"
+          require_check Windows "$EXPECT_RUNTIME" "$WINDOWS"
           require_check macOS "$EXPECT_MACOS" "$MACOS"
           require_check PostgreSQL "$EXPECT_POSTGRES" "$POSTGRES"
           require_check Pages "$EXPECT_DOCS" "$DOCS"

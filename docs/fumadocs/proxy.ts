@@ -16,16 +16,21 @@ const { rewrite: rewriteSuffix } = rewritePath(
 const i18nMiddleware = createI18nMiddleware(i18n);
 
 export default function middleware(request: NextRequest, event: any) {
-  const result = rewriteSuffix(request.nextUrl.pathname);
+  const path = request.nextUrl.pathname;
+  const locale = i18n.languages.find((lang) => path.startsWith(`/${lang}/docs`));
+  const docsPath = locale ? path.slice(locale.length + 1) : path;
+  const asset = (result: string) =>
+    locale ? result.replace(docsContentRoute, `${docsContentRoute}/${locale}`) : result;
+  const result = rewriteSuffix(docsPath);
   if (result) {
-    return NextResponse.rewrite(new URL(result, request.nextUrl));
+    return NextResponse.rewrite(new URL(asset(result), request.nextUrl));
   }
 
   if (isMarkdownPreferred(request)) {
-    const result = rewriteDocs(request.nextUrl.pathname);
+    const result = rewriteDocs(docsPath);
 
     if (result) {
-      return NextResponse.rewrite(new URL(result, request.nextUrl));
+      return NextResponse.rewrite(new URL(asset(result), request.nextUrl));
     }
   }
 

@@ -12,25 +12,46 @@ export const source = loader({
   plugins: [lucideIconsPlugin()],
 });
 
-export function getPageImage(page: (typeof source)['$inferPage']) {
-  const segments = [...page.slugs, 'image.png'];
+const basePath = process.env.GITHUB_PAGES === 'true' ? '/mihosh' : '';
+
+type Page = (typeof source)['$inferPage'];
+
+export function localizedParams(route: (page: Page) => { segments: string[] }) {
+  return i18n.languages.flatMap((lang) =>
+    source.getPages(lang).flatMap((page) => {
+      const slug = route(page).segments;
+      // Preserve links published before the language was part of the route.
+      return lang === i18n.defaultLanguage ? [{ slug }, { slug: slug.slice(1) }] : [{ slug }];
+    }),
+  );
+}
+
+export function getAssetPage(slug: string[], filename: string) {
+  if (slug.at(-1) !== filename) return;
+  const localized = i18n.languages.includes(slug[0]);
+  const lang = localized ? slug[0] : i18n.defaultLanguage;
+  return source.getPage(slug.slice(localized ? 1 : 0, -1), lang);
+}
+
+export function getPageImage(page: Page) {
+  const segments = [page.locale ?? i18n.defaultLanguage, ...page.slugs, 'image.png'];
 
   return {
     segments,
-    url: `${docsImageRoute}/${segments.join('/')}`,
+    url: `${basePath}${docsImageRoute}/${segments.join('/')}`,
   };
 }
 
-export function getPageMarkdownUrl(page: (typeof source)['$inferPage']) {
-  const segments = [...page.slugs, 'content.md'];
+export function getPageMarkdownUrl(page: Page) {
+  const segments = [page.locale ?? i18n.defaultLanguage, ...page.slugs, 'content.md'];
 
   return {
     segments,
-    url: `${docsContentRoute}/${segments.join('/')}`,
+    url: `${basePath}${docsContentRoute}/${segments.join('/')}`,
   };
 }
 
-export async function getLLMText(page: (typeof source)['$inferPage']) {
+export async function getLLMText(page: Page) {
   const processed = await page.data.getText('processed');
 
   return `# ${page.data.title} (${page.url})
