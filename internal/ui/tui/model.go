@@ -40,6 +40,7 @@ type Model struct {
 	width                                       int
 	height                                      int
 	showHelp                                    bool
+	showTopNavBrand                             bool
 	autoRefreshRemaining                        int
 	refreshPending, modeSequence, proxySequence uint64
 	refreshAgain                                bool

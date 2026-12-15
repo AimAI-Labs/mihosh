@@ -14,6 +14,17 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+func (m *Model) topNavStatus() layout.TopNavRefreshStatus {
+	interval := m.autoRefreshInterval()
+	return layout.TopNavRefreshStatus{
+		Enabled:          interval > 0,
+		SecondsRemaining: m.autoRefreshRemaining,
+		Interval:         interval,
+		Synced:           m.autoRefreshSynced,
+		ShowBrand:        m.showTopNavBrand,
+	}
+}
+
 // View 渲染视图
 func (m Model) View() string {
 	if m.width == 0 {
@@ -24,12 +35,7 @@ func (m Model) View() string {
 	page := m.mainPageLayout()
 
 	// ── 顶部导航 ──
-	topNav := layout.RenderTopNav(m.currentPage, m.width, layout.TopNavRefreshStatus{
-		Enabled:          m.autoRefreshInterval() > 0,
-		SecondsRemaining: m.autoRefreshRemaining,
-		Interval:         m.autoRefreshInterval(),
-		Synced:           m.autoRefreshSynced,
-	})
+	topNav := layout.RenderTopNav(m.currentPage, m.width, m.topNavStatus())
 
 	// ── 渲染当前页面内容（固定高度，确保状态栏不崩塌）──
 	pageContent := clampToHeight(m.renderPage(page.width, page.height), page.height)

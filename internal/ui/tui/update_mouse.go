@@ -124,7 +124,11 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 
 		if msg.Y >= 0 && msg.Y < layout.TopNavHeight {
-			clickedPage := layout.GetClickedTopNavPageForState(msg.X, msg.Y, m.width, m.currentPage, layout.TopNavRefreshStatus{Enabled: m.autoRefreshInterval() > 0, SecondsRemaining: m.autoRefreshRemaining, Interval: m.autoRefreshInterval(), Synced: m.autoRefreshSynced})
+			clickedPage, statusHit := layout.HitTestTopNav(msg.X, msg.Y, m.width, m.currentPage, m.topNavStatus())
+			if statusHit {
+				m.showTopNavBrand = !m.showTopNavBrand
+				return m, nil
+			}
 			if clickedPage >= 0 && clickedPage < layout.PageCount {
 				if clickedPage == m.currentPage {
 					return m, m.refreshMenu()

@@ -34,6 +34,7 @@ type TopNavRefreshStatus struct {
 	SecondsRemaining int
 	Interval         int // configured refresh interval (seconds), used for stable width
 	Synced           bool
+	ShowBrand        bool
 }
 
 type topNavItemBounds struct {
@@ -150,6 +151,9 @@ func topNavViewport(currentPage PageType, width int, bounds []topNavItemBounds, 
 		if fullWidth+lipgloss.Width(right)+1 > width {
 			right = renderTopNavRefreshStatus(status[0], false)
 		}
+		if right != "" && status[0].ShowBrand {
+			right = renderTopNavBrand(lipgloss.Width(right))
+		}
 	}
 	visible := width
 	if right != "" {
@@ -215,22 +219,40 @@ func GetClickedTopNavPage(x, y, width int) PageType {
 }
 
 func GetClickedTopNavPageForState(x, y, width int, currentPage PageType, status ...TopNavRefreshStatus) PageType {
+	page, _ := HitTestTopNav(x, y, width, currentPage, status...)
+	return page
+}
+
+// HitTestTopNav 区分页面标签和右侧可切换的状态区。
+func HitTestTopNav(x, y, width int, currentPage PageType, status ...TopNavRefreshStatus) (page PageType, statusHit bool) {
 	if y != 1 || x <= 0 || x >= width-1 {
-		return -1
+		return -1, false
 	}
 	nav := currentTopNavLabels()
-	offset, visible, _ := topNavViewport(currentPage, width-2, nav.bounds[:], status...)
+	innerWidth := max(width, commonMinTopNavWidth()) - 2
+	offset, visible, right := topNavViewport(currentPage, innerWidth, nav.bounds[:], status...)
 	contentX := x - 1
 	if contentX >= visible {
-		return -1
+		return -1, contentX >= innerWidth-lipgloss.Width(right)
 	}
 	contentX += offset
 	for _, bounds := range nav.bounds {
 		if contentX >= bounds.StartX && contentX < bounds.EndX {
-			return bounds.Page
+			return bounds.Page, false
 		}
 	}
-	return -1
+	return -1, false
+}
+
+func renderTopNavBrand(refreshWidth int) string {
+	// 保留原来的点击范围，方便在同一位置切回倒计时。
+	const brand = "MIHOSH"
+	return lipgloss.NewStyle().
+		Width(max(refreshWidth, lipgloss.Width(brand))).
+		Align(lipgloss.Right).
+		Foreground(theme.Resolve(styles.Primary())).
+		Bold(true).
+		Render(brand)
 }
 
 func renderTopNavRefreshStatus(status TopNavRefreshStatus, includeLabel bool) string {

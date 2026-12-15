@@ -13,6 +13,8 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/stretchr/testify/require"
 )
 
 func TestResolveMainPageMouseHitUsesTopNavOffset(t *testing.T) {
@@ -286,6 +288,86 @@ func TestViewShowsAutoRefreshHintInTopNav(t *testing.T) {
 	if !strings.Contains(view, "自动刷新") || !strings.Contains(view, "5s") {
 		t.Fatalf("expected top nav to show auto refresh hint and countdown, got %q", view)
 	}
+}
+
+func TestTopNavTogglesBrandWhileRefreshContinues(t *testing.T) {
+	i18n.Init()
+	for _, tc := range []struct {
+		lang  string
+		width int
+		label string
+	}{
+		{"zh-CN", 104, "自动刷新 5s"},
+		{"en-US", 104, "Auto 5s"},
+		{"en-US", 24, "5s"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			i18n.SetLanguageOverride(tc.lang)
+			m := Model{
+				currentPage:          layout.PageNodes,
+				width:                tc.width,
+				height:               30,
+				config:               &config.Config{AutoRefreshInterval: 5},
+				autoRefreshRemaining: 5,
+				uiTickPending:        true,
+			}
+			nav := func() string {
+				return strings.Split(stripANSITUI(m.View()), "\n")[1]
+			}
+			click := func(x int) {
+				next, cmd := m.Update(tea.MouseMsg{X: x, Y: 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+				m = next.(Model)
+				require.Nil(t, cmd)
+				require.Equal(t, layout.PageNodes, m.currentPage)
+			}
+			require.Contains(t, nav(), tc.label)
+			x := tc.width - 1 - lipgloss.Width(tc.label)
+			click(x)
+			require.Contains(t, nav(), "MIHOSH")
+			require.NotContains(t, nav(), tc.label)
+
+			next, _ := m.Update(messages.AutoRefreshTickMsg{})
+			m = next.(Model)
+			require.Contains(t, nav(), "MIHOSH")
+			click(x)
+			require.NotContains(t, nav(), "MIHOSH")
+			require.Contains(t, nav(), "4s")
+		})
+	}
+}
+
+func TestTopNavBrandRespectsStatusBoundsAndHelp(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("en-US")
+	m := Model{
+		width: 24, height: 30,
+		config:            &config.Config{AutoRefreshInterval: 5},
+		autoRefreshSynced: true,
+	}
+	click := func(x, y int) {
+		next, _ := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m = next.(Model)
+	}
+	// 窄屏同步标记占两列，左侧留一列空隙，右侧为边框。
+	click(20, 1)
+	require.False(t, m.showTopNavBrand)
+	click(23, 1)
+	require.False(t, m.showTopNavBrand)
+	click(21, 0)
+	require.False(t, m.showTopNavBrand)
+	m.showHelp = true
+	click(21, 1)
+	require.False(t, m.showHelp)
+	require.False(t, m.showTopNavBrand)
+	click(21, 1)
+	require.True(t, m.showTopNavBrand)
+	click(17, 1)
+	require.False(t, m.showTopNavBrand)
+
+	m.config.AutoRefreshInterval = 0
+	m.width = 104
+	click(102, 1)
+	require.False(t, m.showTopNavBrand)
 }
 
 func stripANSITUI(s string) string {
