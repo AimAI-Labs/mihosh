@@ -148,8 +148,11 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 
 	case messages.ConnectionsMsg:
 		m.connsState = m.connsState.ApplyConnections(msg.Resp)
-		if msg.Resp != nil && m.chartData != nil {
-			m.chartData.AddConnCountData(len(msg.Resp.Connections))
+		if msg.Resp != nil {
+			m.rulesState = m.rulesState.RecordConnectionHits(msg.Resp.Connections)
+			if m.chartData != nil {
+				m.chartData.AddConnCountData(len(msg.Resp.Connections))
+			}
 		}
 
 	case messages.MemoryWSMsg:

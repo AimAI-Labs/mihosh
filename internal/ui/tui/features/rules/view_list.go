@@ -33,6 +33,10 @@ func renderRuleSearchBox(filterText string, filterMode bool, engine FilterEngine
 
 // renderRuleList 渲染规则列表（含整体垂直滚动条）
 func renderRuleList(rules []filteredRule, selectedIdx, scrollTop, maxLines, width int, colorAdjustLight, colorAdjustDark float64) string {
+	return renderRuleListWithStats(rules, selectedIdx, scrollTop, maxLines, width, colorAdjustLight, colorAdjustDark, nil, nil)
+}
+
+func renderRuleListWithStats(rules []filteredRule, selectedIdx, scrollTop, maxLines, width int, colorAdjustLight, colorAdjustDark float64, runtimeDisabled map[int]bool, hitCounts map[string]int) string {
 	if len(rules) == 0 {
 		return common.MutedStyle().Render(i18n.T("rules.empty"))
 	}
@@ -48,7 +52,9 @@ func renderRuleList(rules []filteredRule, selectedIdx, scrollTop, maxLines, widt
 	var lines []string
 	for i := scrollTop; i < window.End; i++ {
 		fr := rules[i]
-		line := renderRuleEntry(fr.Rule, fr.Index, i == selectedIdx, listWidth, adjustedColors)
+		disabled := fr.Rule.IsDisabled() || runtimeDisabled[fr.Index]
+		hits := hitCounts[ruleHitKey(fr.Rule.Type, fr.Rule.Payload)]
+		line := renderRuleEntryWithStats(fr.Rule, fr.Index, i == selectedIdx, listWidth, adjustedColors, disabled, hits)
 		lines = append(lines, line)
 	}
 	listStr := strings.Join(lines, "\n")
@@ -97,6 +103,10 @@ func buildScrollbar(viewHeight, total, scrollTop int) string {
 
 // renderRuleEntry 渲染单条规则
 func renderRuleEntry(rule model.Rule, index int, selected bool, width int, adjustedColors map[string]lipgloss.Color) string {
+	return renderRuleEntryWithStats(rule, index, selected, width, adjustedColors, rule.IsDisabled(), 0)
+}
+
+func renderRuleEntryWithStats(rule model.Rule, index int, selected bool, width int, adjustedColors map[string]lipgloss.Color, disabled bool, hits int) string {
 	// 获取规则类型颜色（可能已被调整）
 	color := getAdjustedRuleTypeColor(rule.Type, adjustedColors)
 	prefixWidth := common.DisplayWidth(common.SymbolSelectInactive)
@@ -146,7 +156,18 @@ func renderRuleEntry(rule model.Rule, index int, selected bool, width int, adjus
 
 	// 代理
 	proxyStyle := lipgloss.NewStyle().Foreground(common.Bright())
+	if disabled {
+		proxyStyle = common.MutedStyle()
+	}
 	proxyStr := proxyStyle.Render(rule.Proxy)
+	badge := formatRuleHitBadge(hits, disabled)
+	if badge != "" {
+		badgeStyle := common.MutedStyle()
+		if !disabled && hits > 0 {
+			badgeStyle = lipgloss.NewStyle().Foreground(common.TokyoCyan())
+		}
+		proxyStr += " " + badgeStyle.Render(badge)
+	}
 
 	// 构建行 (顺序: 序号 类型 Payload [no-resolve] 代理)
 	var line string

@@ -66,8 +66,9 @@ const (
 )
 
 var (
-	ErrResponseTooLarge = api.ErrResponseTooLarge
-	ErrStreamStalled    = api.ErrStreamStalled
+	ErrResponseTooLarge       = api.ErrResponseTooLarge
+	ErrStreamStalled          = api.ErrStreamStalled
+	ErrRuleDisableUnsupported = api.ErrRuleDisableUnsupported
 )
 
 const (

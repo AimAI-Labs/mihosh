@@ -57,6 +57,11 @@ type PageState struct {
 	ShowEditForm    bool // 是否显示编辑规则弹窗
 	EditOriginIndex int  // 原始规则在 rules 列表中的原始索引
 	ReadOnly        bool
+	APIReadOnly     bool
+	RuntimeDisabled map[int]bool
+	HitCounts       map[string]int
+	HitSortMode     int
+	MatchModal      ruleMatchModal
 }
 
 // RenderRulesPage 渲染规则页面
@@ -73,8 +78,14 @@ func RenderRulesPage(state PageState) string {
 
 	// 渲染统计信息
 	stats := i18n.Tf("rules.stats", len(filteredRules))
-	if state.FilterText != "" || len(state.SelectedTypes) > 0 {
+	if state.FilterText != "" || len(state.SelectedTypes) > 0 || state.HitSortMode == 2 {
 		stats += i18n.Tf("rules.stats_filtered", len(state.Rules))
+	}
+	switch state.HitSortMode {
+	case 1:
+		stats += " · " + i18n.T("rules.hits.sort_desc")
+	case 2:
+		stats += " · " + i18n.T("rules.hits.only")
 	}
 
 	// 渲染带边框的头部组件（包含标题、统计和搜索框）
@@ -91,7 +102,7 @@ func RenderRulesPage(state PageState) string {
 	availableHeight := ruleListHeight(state)
 
 	// 渲染规则列表（传入颜色调整参数）
-	ruleList := renderRuleList(filteredRules, state.SelectedRule, state.ScrollTop, availableHeight, state.Width, state.ColorAdjustLight, state.ColorAdjustDark)
+	ruleList := renderRuleListWithStats(filteredRules, state.SelectedRule, state.ScrollTop, availableHeight, state.Width, state.ColorAdjustLight, state.ColorAdjustDark, state.RuntimeDisabled, state.HitCounts)
 	sections = append(sections, ruleList)
 
 	mainContent := strings.Join(sections, "\n")
@@ -129,6 +140,9 @@ func RenderRulesPage(state PageState) string {
 	if state.ProviderPanel.Open {
 		result = state.ProviderPanel.Overlay(result, state.Width, state.Height)
 	}
+	if state.MatchModal.open {
+		result = renderRuleMatchDialog(state.MatchModal, state.Width, state.Height).Overlay(result, true)
+	}
 
 	return result
 }
@@ -142,6 +156,12 @@ func RenderRulesPage(state PageState) string {
 
 // buildRulesInlineHelpHints 根据规则页上下文构建内联帮助条目
 func buildRulesInlineHelpHints(state PageState) []common.InlineHelpHint {
+	if state.MatchModal.open {
+		return []common.InlineHelpHint{
+			{Key: "↵", Desc: i18n.T("rules.match.hint_test"), Tone: common.InlineHelpToneSuccess},
+			{Key: "Esc", Desc: i18n.T("help.rules_search.cancel")},
+		}
+	}
 	if state.AddForm.typePickerOpen {
 		return []common.InlineHelpHint{
 			{Key: "↑/↓", Desc: i18n.T("help.rules_add.picker_pick")},
@@ -220,14 +240,22 @@ func buildRulesInlineHelpHints(state PageState) []common.InlineHelpHint {
 	}
 
 	if state.ReadOnly {
-		return []common.InlineHelpHint{
+		hints := []common.InlineHelpHint{
 			{Key: "↑↓", Desc: i18n.T("help.rules.hint_select")},
 			{Key: "/", Desc: i18n.T("help.rules.hint_search")},
 			{Key: "t", Desc: i18n.T("help.rules.hint_type"), Tone: common.InlineHelpToneInfo},
+			{Key: "s", Desc: i18n.T("rules.hits.hint_sort"), Tone: common.InlineHelpToneInfo},
+			{Key: "m", Desc: i18n.T("rules.match.hint_match"), Tone: common.InlineHelpToneInfo},
 			{Key: "p", Desc: i18n.T("providers.rules"), Tone: common.InlineHelpToneInfo},
-			{Key: "r", Desc: i18n.T("help.rules.hint_refresh")},
-			{Key: "?", Desc: i18n.T("core.inline.help")},
 		}
+		if !state.APIReadOnly {
+			hints = append(hints, common.InlineHelpHint{Key: "x", Desc: i18n.T("rules.disable.hint_toggle"), Tone: common.InlineHelpToneWarning})
+		}
+		hints = append(hints,
+			common.InlineHelpHint{Key: "r", Desc: i18n.T("help.rules.hint_refresh")},
+			common.InlineHelpHint{Key: "?", Desc: i18n.T("core.inline.help")},
+		)
+		return hints
 	}
 
 	// 普通模式：核心操作
@@ -236,6 +264,9 @@ func buildRulesInlineHelpHints(state PageState) []common.InlineHelpHint {
 		{Key: "↵", Desc: i18n.T("help.rules.hint_modify")},
 		{Key: "/", Desc: i18n.T("help.rules.hint_search")},
 		{Key: "t", Desc: i18n.T("help.rules.hint_type"), Tone: common.InlineHelpToneInfo},
+		{Key: "s", Desc: i18n.T("rules.hits.hint_sort"), Tone: common.InlineHelpToneInfo},
+		{Key: "m", Desc: i18n.T("rules.match.hint_match"), Tone: common.InlineHelpToneInfo},
+		{Key: "x", Desc: i18n.T("rules.disable.hint_toggle"), Tone: common.InlineHelpToneWarning},
 		{Key: "p", Desc: i18n.T("providers.rules"), Tone: common.InlineHelpToneInfo},
 		{Key: "n", Desc: i18n.T("help.rules.hint_add")},
 		{Key: "d", Desc: i18n.T("help.rules.hint_delete")},

@@ -2,6 +2,7 @@ package rules
 
 import (
 	"slices"
+	"sort"
 	"strconv"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
@@ -51,11 +52,15 @@ func (s *State) updateFilteredRules() {
 
 	hasTextFilter := s.ruleFilter != ""
 	hasTypeFilter := len(s.selectedTypes) > 0
+	hitsOnly := s.hitSortMode == 2
 
 	// 无过滤条件时显示全部
-	if !hasTextFilter && !hasTypeFilter {
+	if !hasTextFilter && !hasTypeFilter && !hitsOnly {
 		for i := range s.rules {
 			s.filteredRuleIndices = append(s.filteredRuleIndices, i)
+		}
+		if s.hitSortMode == 1 {
+			s.sortFilteredRulesByHits()
 		}
 		return
 	}
@@ -63,6 +68,9 @@ func (s *State) updateFilteredRules() {
 	match := (common.SearchQuery{Text: s.ruleFilter, Engine: s.FilterEngine}).Matcher(common.MatchAllKeywords)
 
 	for i, rule := range s.rules {
+		if hitsOnly && s.hitCounts[ruleHitKey(rule.Type, rule.Payload)] <= 0 {
+			continue
+		}
 		// 类型过滤检查
 		if hasTypeFilter {
 			matched := false
@@ -94,6 +102,17 @@ func (s *State) updateFilteredRules() {
 
 		s.filteredRuleIndices = append(s.filteredRuleIndices, i)
 	}
+	if s.hitSortMode >= 1 {
+		s.sortFilteredRulesByHits()
+	}
+}
+
+func (s *State) sortFilteredRulesByHits() {
+	sort.SliceStable(s.filteredRuleIndices, func(i, j int) bool {
+		ri := s.rules[s.filteredRuleIndices[i]]
+		rj := s.rules[s.filteredRuleIndices[j]]
+		return s.hitCounts[ruleHitKey(ri.Type, ri.Payload)] > s.hitCounts[ruleHitKey(rj.Type, rj.Payload)]
+	})
 }
 
 // extractAvailableTypes 从规则中提取所有可用的规则类型

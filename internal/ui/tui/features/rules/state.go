@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"errors"
 	"slices"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -8,6 +9,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/providers"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -61,9 +63,22 @@ type State struct {
 	ColorAdjustLight float64 // 0.2-0.4 建议明度增加比例
 	ColorAdjustDark  float64 // 0.15-0.25 建议明度降低比例
 	readOnly         bool
+	apiReadOnly      bool
+	runtimeDisabled  map[int]bool
+	hitCounts        map[string]int
+	seenConnIDs      []string
+	seenConnSet      map[string]struct{}
+	hitSortMode      int // 0=default, 1=hits desc, 2=hits only
+	matchModal       ruleMatchModal
 	client           *service.Client
 	configSvc        *service.ConfigService
 	coreSvc          *service.CoreService
+}
+
+type ruleDisableToggledMsg struct {
+	index    int
+	disabled bool
+	err      error
 }
 
 // NewState 初始化规则状态
@@ -102,6 +117,11 @@ func (s State) ToPageState(width, height int) PageState {
 		ShowEditForm:    s.showEditForm,
 		EditOriginIndex: s.editOriginIndex,
 		ReadOnly:        s.readOnly,
+		APIReadOnly:     s.apiReadOnly,
+		RuntimeDisabled: s.runtimeDisabled,
+		HitCounts:       s.hitCounts,
+		HitSortMode:     s.hitSortMode,
+		MatchModal:      s.matchModal,
 	}
 }
 
@@ -128,20 +148,49 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			next.FilterEngine = s.FilterEngine
 			next.ColorAdjustLight, next.ColorAdjustDark = s.ColorAdjustLight, s.ColorAdjustDark
 			next.readOnly = localReadOnly
+			next.apiReadOnly = msg.ReadOnly
 			s = next
 		} else {
 			s.readOnly = localReadOnly
+			s.apiReadOnly = msg.ReadOnly
 			if localReadOnly {
 				s.showAddForm = false
 				s.showEditForm = false
 				s.showDeleteConfirm = false
 				s.addForm = addForm{}
 			}
+			if msg.ReadOnly {
+				s.matchModal = ruleMatchModal{}
+			}
 			if msg.Invalidate {
 				s.providerPanel = s.providerPanel.Reset()
 			}
 		}
 		return s.SetConfigPath(msg.ConfigPath), nil
+	case ruleDisableToggledMsg:
+		if msg.err != nil {
+			if errors.Is(msg.err, service.ErrRuleDisableUnsupported) {
+				return s, func() tea.Msg {
+					return messages.NoticeMsg{Text: i18n.T("rules.disable.unsupported"), Level: messages.NoticeWarning}
+				}
+			}
+			return s, func() tea.Msg {
+				return messages.ErrMsg{Err: msg.err}
+			}
+		}
+		if s.runtimeDisabled == nil {
+			s.runtimeDisabled = make(map[int]bool)
+		}
+		if msg.disabled {
+			s.runtimeDisabled[msg.index] = true
+			return s, func() tea.Msg {
+				return messages.NoticeMsg{Text: i18n.Tf("rules.disable.disabled_notice", msg.index+1), Level: messages.NoticeInfo}
+			}
+		}
+		delete(s.runtimeDisabled, msg.index)
+		return s, func() tea.Msg {
+			return messages.NoticeMsg{Text: i18n.Tf("rules.disable.enabled_notice", msg.index+1), Level: messages.NoticeSuccess}
+		}
 
 	case messages.PageMouseScrollMsg:
 		if s.providerPanel.Open {
@@ -179,6 +228,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		// 删除确认弹窗拦截（吞掉所有按键）
 		if s.showDeleteConfirm {
 			return s.handleDeleteConfirmMode(msg)
+		}
+
+		if s.matchModal.open {
+			return s.handleRuleMatchModalKey(msg)
 		}
 
 		if s.ruleFilterMode {
@@ -246,6 +299,18 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			// 在外部编辑器中打开配置文件
 			return s.openConfigEditor()
 
+		case msg.String() == "x":
+			return s.toggleSelectedRuleDisable()
+
+		case msg.String() == "s":
+			s.hitSortMode = (s.hitSortMode + 1) % 3
+			s.selectedRule = 0
+			s.ruleScrollTop = 0
+			s.updateFilteredRules()
+
+		case msg.String() == "m":
+			s.matchModal = newRuleMatchModal()
+
 		case key.Matches(msg, common.Keys.Refresh):
 			return s, FetchRules(s.client)
 
@@ -267,6 +332,18 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 // ApplyRules 应用新规则列表并重建过滤缓存
 func (s State) ApplyRules(rules []model.Rule) State {
 	s.rules = rules
+	if s.runtimeDisabled == nil {
+		s.runtimeDisabled = make(map[int]bool)
+	}
+	for i, r := range rules {
+		if r.Extra != nil {
+			if r.Extra.Disabled {
+				s.runtimeDisabled[i] = true
+			} else {
+				delete(s.runtimeDisabled, i)
+			}
+		}
+	}
 	s.extractAvailableTypes()
 	s.typeFilterCursor = min(s.typeFilterCursor, len(ruleFilterTypes(s.availableTypes))-1)
 	// 预分配容量与规则数相同，避免动态扩容
@@ -321,9 +398,59 @@ func (s State) ShowEditForm() bool { return s.showEditForm }
 // FilterMode 返回是否处于规则过滤模式
 func (s State) FilterMode() bool { return s.ruleFilterMode }
 
+// RecordConnectionHits records unique connection rule hits into bounded session counters.
+func (s State) RecordConnectionHits(conns []model.Connection) State {
+	if len(conns) == 0 {
+		return s
+	}
+	if s.seenConnSet == nil {
+		s.seenConnSet = make(map[string]struct{}, 256)
+	}
+	const maxSeenIDs = 4096
+	changed := false
+	for _, conn := range conns {
+		if conn.Rule == "" {
+			continue
+		}
+		if conn.ID != "" {
+			if _, ok := s.seenConnSet[conn.ID]; ok {
+				continue
+			}
+			if len(s.seenConnIDs) >= maxSeenIDs {
+				evict := s.seenConnIDs[0]
+				s.seenConnIDs = s.seenConnIDs[1:]
+				delete(s.seenConnSet, evict)
+			}
+			s.seenConnIDs = append(s.seenConnIDs, conn.ID)
+			s.seenConnSet[conn.ID] = struct{}{}
+		}
+		s.recordSingleRuleHit(conn.Rule, conn.RulePayload)
+		changed = true
+	}
+	if changed && s.hitSortMode > 0 && len(s.rules) > 0 {
+		s.updateFilteredRules()
+	}
+	return s
+}
+
+func (s State) toggleSelectedRuleDisable() (State, tea.Cmd) {
+	if s.apiReadOnly || s.client == nil {
+		return s, nil
+	}
+	if s.selectedRule < 0 || s.selectedRule >= len(s.filteredRuleIndices) {
+		return s, nil
+	}
+	origIdx := s.filteredRuleIndices[s.selectedRule]
+	if origIdx < 0 || origIdx >= len(s.rules) {
+		return s, nil
+	}
+	nextDisabled := !(s.rules[origIdx].IsDisabled() || s.runtimeDisabled[origIdx])
+	return s, toggleRuleDisableCmd(s.client, origIdx, nextDisabled)
+}
+
 // InputCapture declares which input belongs to the current page mode.
 func (s State) InputCapture() common.InputCapture {
-	textInput := s.ruleFilterMode || s.showAddForm || s.showEditForm
+	textInput := s.ruleFilterMode || s.showAddForm || s.showEditForm || s.matchModal.open
 	active := textInput || s.showDeleteConfirm
 	return common.InputCapture{Active: s.providerPanel.Open || active, Modal: s.providerPanel.Open, Help: s.providerPanel.Open || textInput, Interrupt: active}
 }

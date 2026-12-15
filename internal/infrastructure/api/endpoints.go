@@ -3,9 +3,12 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -173,6 +176,32 @@ func (c *Client) GetRules() (*model.RulesResponse, error) {
 	}
 
 	return &resp, nil
+}
+
+// ErrRuleDisableUnsupported indicates the connected controller does not expose PATCH /rules/disable.
+var ErrRuleDisableUnsupported = errors.New("controller does not support PATCH /rules/disable")
+
+// DisableRules temporarily enables or disables indexed rules in Mihomo runtime memory.
+func (c *Client) DisableRules(disabled map[int]bool) error {
+	if len(disabled) == 0 {
+		return fmt.Errorf("at least one rule index is required")
+	}
+	payload := make(map[string]bool, len(disabled))
+	for idx, off := range disabled {
+		if idx < 0 {
+			return fmt.Errorf("invalid negative rule index: %d", idx)
+		}
+		payload[strconv.Itoa(idx)] = off
+	}
+	_, err := c.DoRequest(http.MethodPatch, "/rules/disable", payload)
+	if err != nil {
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusMethodNotAllowed) {
+			return fmt.Errorf("%w: %s", ErrRuleDisableUnsupported, apiErr.Status)
+		}
+		return err
+	}
+	return nil
 }
 
 // ReloadConfig 通知 mihomo 核心重新加载配置文件

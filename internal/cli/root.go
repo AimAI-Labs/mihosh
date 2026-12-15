@@ -98,6 +98,7 @@ func init() {
 	rootCmd.AddCommand(newDNSCommand())
 	rootCmd.AddCommand(newSyncCommand())
 	rootCmd.AddCommand(newSubscriptionCommand())
+	rootCmd.AddCommand(newRulesCommand())
 	rootCmd.AddCommand(newUninstallCommand())
 }
 

@@ -72,3 +72,10 @@ func originalRuleLine(ruleType, payload, proxy string, noResolve bool) string {
 func buildRuleLine(ruleType, payload, proxy string, noResolve bool) string {
 	return domainrules.BuildLine(ruleType, payload, proxy, noResolve)
 }
+
+func toggleRuleDisableCmd(client *service.Client, index int, disabled bool) tea.Cmd {
+	return messages.CoreRequest(client, func(client *service.Client) tea.Msg {
+		err := client.DisableRules(map[int]bool{index: disabled})
+		return ruleDisableToggledMsg{index: index, disabled: disabled, err: err}
+	})
+}
