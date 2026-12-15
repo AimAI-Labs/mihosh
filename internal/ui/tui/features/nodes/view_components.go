@@ -244,6 +244,19 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 		}
 	}
 
+	if s.ShowInspector {
+		if s.readOnly {
+			return []common.InlineHelpHint{
+				{Key: "i/Esc", Desc: i18n.T("nodes.inspector.hint_close")},
+			}
+		}
+		return []common.InlineHelpHint{
+			{Key: "t", Desc: i18n.T("nodes.inspector.hint_test")},
+			{Key: "↵", Desc: i18n.T("nodes.inspector.hint_select"), Tone: common.InlineHelpToneSuccess},
+			{Key: "i/Esc", Desc: i18n.T("nodes.inspector.hint_close")},
+		}
+	}
+
 	if s.ShowTestDetail {
 		return []common.InlineHelpHint{
 			{Key: "↑/↓", Desc: i18n.T("help.nodes_test_detail.scroll")},

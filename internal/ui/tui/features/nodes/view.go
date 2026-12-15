@@ -35,8 +35,10 @@ type PageState struct {
 	Testing          bool
 	TestingTarget    string
 	TestResults      []TestResultEntry
-	ShowTestDetail   bool           // 是否显示测速结果弹窗
-	DetailScrollTop  int            // 测速结果弹窗滚动偏移
+	ShowTestDetail   bool // 是否显示测速结果弹窗
+	DetailScrollTop  int  // 测速结果弹窗滚动偏移
+	ShowInspector    bool
+	InspectorProxy   string
 	CurrentSortOrder ProxySortOrder // 当前排序模式
 	Width            int
 	Height           int    // 终端高度
@@ -86,6 +88,8 @@ func RenderNodesPage(state PageState) string {
 	} else if state.ChainModal.Open {
 		modal := buildChainModal(state)
 		mainContent = dialog.New(modal, state.Width, state.Height).Clipped().Overlay(mainContent, true)
+	} else if state.ShowInspector {
+		mainContent = renderNodeInspectorDialog(state).Overlay(mainContent, true)
 	} else if state.ShowTestDetail {
 		modal := buildTestResultModal(state)
 		mainContent = dialog.New(modal, state.Width, state.Height).Clipped().Overlay(mainContent, true)

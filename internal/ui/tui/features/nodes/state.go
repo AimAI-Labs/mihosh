@@ -111,6 +111,8 @@ type State struct {
 	resultCache      *testResultCache
 	ShowTestDetail   bool
 	DetailScrollTop  int
+	ShowInspector    bool
+	InspectorProxy   string
 	// 排序
 	ProxySortOrder  ProxySortOrder
 	OriginalProxies []string // 记录原始顺序，便于恢复
@@ -288,6 +290,8 @@ func (s State) ToPageState(width, height int) PageState {
 		TestResults:      results,
 		ShowTestDetail:   s.ShowTestDetail,
 		DetailScrollTop:  s.DetailScrollTop,
+		ShowInspector:    s.ShowInspector,
+		InspectorProxy:   s.InspectorProxy,
 		CurrentSortOrder: s.ProxySortOrder,
 		Width:            width,
 		Height:           height,
@@ -363,6 +367,27 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return s.handleNodeFilterMode(msg)
 		}
 
+		if s.ShowInspector {
+			switch {
+			case key.Matches(msg, common.Keys.Escape), msg.String() == "q", msg.String() == "i":
+				s.ShowInspector = false
+				s.InspectorProxy = ""
+			case msg.String() == "t":
+				if !s.readOnly && s.InspectorProxy != "" {
+					return s.StartSingleTest(s.InspectorProxy)
+				}
+			case key.Matches(msg, common.Keys.Enter):
+				if !s.readOnly && s.InspectorProxy != "" && len(s.GroupNames) > 0 && s.SelectedGroup >= 0 && s.SelectedGroup < len(s.GroupNames) {
+					groupName := s.GroupNames[s.SelectedGroup]
+					proxyName := s.InspectorProxy
+					s.ShowInspector = false
+					s.InspectorProxy = ""
+					return s, SelectProxy(s.client, groupName, proxyName)
+				}
+			}
+			return s, nil
+		}
+
 		// 测速结果弹窗打开时，↑/↓ 控制弹窗滚动，f/Esc 关闭弹窗
 		if s.ShowTestDetail {
 			switch {
@@ -433,6 +458,12 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			if !s.readOnly {
 				s.ShowTestDetail = true
 				s.DetailScrollTop = 0
+			}
+
+		case msg.String() == "i":
+			if len(display) > 0 && s.SelectedProxy >= 0 && s.SelectedProxy < len(display) {
+				s.ShowInspector = true
+				s.InspectorProxy = display[s.SelectedProxy]
 			}
 
 		case msg.String() == "m":
@@ -549,6 +580,11 @@ func (s *State) updateFilteredProxies() {
 func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, tea.Cmd) {
 	if s.ChainModal.Open {
 		return s.handleChainModalClick(pageX, pageY, pageWidth, pageHeight)
+	}
+	if s.ShowInspector {
+		s.ShowInspector = false
+		s.InspectorProxy = ""
+		return s, nil
 	}
 	if s.NodeFilterMode {
 		if pageY >= cardsModeSwitchHeight {
@@ -693,6 +729,9 @@ func (s State) FocusConnectionGroup(name string) (State, bool) {
 func (s State) HandleMouseScroll(up bool, pageX, pageY, pageWidth, pageHeight int) State {
 	if s.ChainModal.Open {
 		return s.handleChainModalScroll(up)
+	}
+	if s.ShowInspector {
+		return s
 	}
 	if s.NodeFilterMode {
 		return s
@@ -1248,7 +1287,7 @@ func (s State) UpdateTestConfig(testURL string, timeout int) State {
 // InputCapture declares which input belongs to the current page mode.
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
-		Active:    s.providerPanel.Open || s.NodeFilterMode || s.ShowTestDetail || s.ChainModal.Open,
+		Active:    s.providerPanel.Open || s.NodeFilterMode || s.ShowTestDetail || s.ChainModal.Open || s.ShowInspector,
 		Modal:     s.providerPanel.Open,
 		Help:      s.providerPanel.Open || s.NodeFilterMode,
 		Interrupt: s.NodeFilterMode,
