@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/palette"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/preferences"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/help"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/nodes"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -130,6 +132,13 @@ func (m Model) buildCommandPaletteItems() []palette.Command {
 		items = append(items,
 			palette.Command{ID: "action:flush_dns", Category: catAction, Title: i18n.T("settings.action.flush_dns"), Keywords: "flush dns cache"},
 			palette.Command{ID: "action:flush_fakeip", Category: catAction, Title: i18n.T("settings.action.flush_fakeip"), Keywords: "flush fakeip cache"},
+			palette.Command{
+				ID:       "action:cycle_auto_disconnect",
+				Category: catAction,
+				Title:    i18n.T("palette.action.auto_disconnect"),
+				Subtitle: currentAutoDisconnectLabel(m.config),
+				Keywords: "disconnect switch stale connections",
+			},
 		)
 	}
 
@@ -209,6 +218,9 @@ func (m Model) executePaletteCommand(id string) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case id == "action:cycle_auto_disconnect":
+		return m.cycleAutoDisconnectStrategy()
+
 	case id == "action:quit":
 		m.onAppQuit()
 		return m, tea.Quit
@@ -234,5 +246,46 @@ func palettePageTarget(key string) (layout.PageType, bool) {
 		return layout.PageSettings, true
 	default:
 		return layout.PageCore, false
+	}
+}
+
+func currentAutoDisconnectLabel(cfg *service.Config) string {
+	if cfg == nil || cfg.AutoDisconnect == "" {
+		return "none"
+	}
+	return cfg.AutoDisconnect
+}
+
+func (m Model) cycleAutoDisconnectStrategy() (tea.Model, tea.Cmd) {
+	modes := []string{"none", "group", "all"}
+	cur := currentAutoDisconnectLabel(m.config)
+	nextMode := "group"
+	for i, mode := range modes {
+		if cur == mode {
+			nextMode = modes[(i+1)%len(modes)]
+			break
+		}
+	}
+	if m.config != nil {
+		cp := *m.config
+		if nextMode == "none" {
+			cp.AutoDisconnect = ""
+		} else {
+			cp.AutoDisconnect = nextMode
+		}
+		m.config = &cp
+		m.nodesState = m.nodesState.UpdateTestPreferences(cp.TestURL, cp.Timeout, nextMode, cp.GroupTestURLs)
+	}
+	cfgSvc := m.configSvc
+	return m, func() tea.Msg {
+		if cfgSvc != nil {
+			if err := cfgSvc.SetAutoDisconnect(nextMode); err != nil {
+				return messages.ErrMsg{Err: err}
+			}
+		}
+		return messages.NoticeMsg{
+			Text:  i18n.Tf("nodes.disconnect.strategy_changed", nextMode),
+			Level: messages.NoticeInfo,
+		}
 	}
 }

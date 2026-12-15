@@ -273,3 +273,31 @@ func TestSaveAndLoadCustomProbesRoundTrip(t *testing.T) {
 	require.Empty(t, loaded.SiteTests)
 	require.Empty(t, loaded.CustomUnlockProbes)
 }
+
+func TestSaveAndLoadAutoDisconnectAndGroupTestURLs(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+
+	cfg := DefaultConfig
+	cfg.AutoDisconnect = "group"
+	cfg.GroupTestURLs = map[string]string{
+		"🚀 AI.Group": "https://api.openai.com/v1/models",
+		"Streaming":  "https://www.netflix.com",
+	}
+	require.NoError(t, Save(&cfg))
+
+	loaded, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, "group", loaded.AutoDisconnect)
+	require.Equal(t, cfg.GroupTestURLs, loaded.GroupTestURLs)
+
+	// Clearing resets both cleanly.
+	cfg.AutoDisconnect = "none"
+	cfg.GroupTestURLs = nil
+	require.NoError(t, Save(&cfg))
+
+	loaded, err = Load()
+	require.NoError(t, err)
+	require.Empty(t, loaded.AutoDisconnect)
+	require.Empty(t, loaded.GroupTestURLs)
+}

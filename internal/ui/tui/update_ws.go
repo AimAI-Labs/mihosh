@@ -431,7 +431,7 @@ func (m *Model) applyStoredConfig(cfg *service.Config) {
 	m.config = cfg
 	m.settingsState.SetConfig(cfg)
 	m.subState = m.subState.WithDiffOptions(cfg.FileDiffOptions)
-	m.nodesState = m.nodesState.UpdateTestConfig(cfg.TestURL, cfg.Timeout).ApplyGroupPrefs(cfg.PinnedGroups, cfg.HiddenGroups)
+	m.nodesState = m.nodesState.UpdateTestPreferences(cfg.TestURL, cfg.Timeout, cfg.AutoDisconnect, cfg.GroupTestURLs).ApplyGroupPrefs(cfg.PinnedGroups, cfg.HiddenGroups)
 	m.connsState = m.connsState.UpdateTimeout(cfg.Timeout).SetDeviceAliases(cfg.DeviceAliases).SetCustomProbes(cfg.SiteTests, cfg.CustomUnlockProbes).SetServices(m.configSvc, m.coreSvc)
 	if cfg.Language != previousLanguage {
 		i18n.SetLanguageOverride(cfg.Language)

@@ -79,7 +79,11 @@ type State struct {
 	readOnly         bool
 	remote           bool
 	testURL          string
+	activeTestURL    string
 	timeout          int
+	autoDisconnect   string
+	groupTestURLs    map[string]string
+	groupURLModal    groupTestURLModal
 	Mode             string // 运行模式 "Rule", "Global", "Direct", in mihomo API lowercase.
 	Groups           map[string]model.Group
 	Proxies          map[string]model.Proxy
@@ -292,6 +296,7 @@ func (s State) ToPageState(width, height int) PageState {
 		DetailScrollTop:  s.DetailScrollTop,
 		ShowInspector:    s.ShowInspector,
 		InspectorProxy:   s.InspectorProxy,
+		GroupURLModal:    s.groupURLModal,
 		CurrentSortOrder: s.ProxySortOrder,
 		Width:            width,
 		Height:           height,
@@ -316,11 +321,36 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	case messages.ProviderResultMsg:
 		s.providerPanel = s.providerPanel.Complete(msg)
 		return s, nil
+	case proxySwitchCompletedMsg:
+		snap := msg.snapshot
+		closed := msg.closed
+		return s, tea.Batch(
+			func() tea.Msg { return snap },
+			nodesNoticeCmd(i18n.Tf("nodes.disconnect.closed", closed), messages.NoticeInfo),
+		)
+	case modeSwitchCompletedMsg:
+		modeMsg := msg.modeMsg
+		closed := msg.closed
+		return s, tea.Batch(
+			func() tea.Msg { return modeMsg },
+			nodesNoticeCmd(i18n.Tf("nodes.disconnect.closed", closed), messages.NoticeInfo),
+		)
+	case groupTestURLSavedMsg:
+		s.groupURLModal.saving = false
+		if msg.err != nil {
+			s.groupURLModal.errText = msg.err.Error()
+			return s, nil
+		}
+		s = s.setGroupTestURLMemory(msg.group, msg.url)
+		s.groupURLModal = groupTestURLModal{}
+		return s, groupURLNoticeCmd(msg.group, msg.url)
 	case messages.CoreTargetChangedMsg:
 		if msg.Reset {
 			s = s.ResetTesting()
 			next := NewState(s.client, s.testURL, s.timeout).SetServices(s.configSvc, s.coreSvc).SetTestLifetime(s.testLifetime)
 			next.Layout = s.Layout
+			next.autoDisconnect = s.autoDisconnect
+			next.groupTestURLs = s.groupTestURLs
 			next.pinnedGroups = append([]string(nil), s.pinnedGroups...)
 			next.hiddenGroups = append([]string(nil), s.hiddenGroups...)
 			next.showHiddenGroups = s.showHiddenGroups
@@ -367,6 +397,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return s.handleNodeFilterMode(msg)
 		}
 
+		if s.groupURLModal.open {
+			return s.handleGroupURLModalKey(msg)
+		}
+
 		if s.ShowInspector {
 			switch {
 			case key.Matches(msg, common.Keys.Escape), msg.String() == "q", msg.String() == "i":
@@ -382,7 +416,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 					proxyName := s.InspectorProxy
 					s.ShowInspector = false
 					s.InspectorProxy = ""
-					return s, SelectProxy(s.client, groupName, proxyName)
+					return s, SelectProxyWithDisconnect(s.client, groupName, proxyName, s.autoDisconnect)
 				}
 			}
 			return s, nil
@@ -440,7 +474,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				len(display) > 0 && s.SelectedProxy < len(display) {
 				groupName := s.GroupNames[s.SelectedGroup]
 				proxyName := display[s.SelectedProxy]
-				return s, SelectProxy(s.client, groupName, proxyName)
+				return s, SelectProxyWithDisconnect(s.client, groupName, proxyName, s.autoDisconnect)
 			}
 
 		case key.Matches(msg, common.Keys.Test):
@@ -482,7 +516,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				currentIdx = 0
 			}
 			nextMode := modes[(currentIdx+1)%len(modes)]
-			return s, UpdateConfigMode(s.client, nextMode)
+			return s, UpdateConfigModeWithDisconnect(s.client, nextMode, s.autoDisconnect)
 
 		case msg.String() == "v":
 			if s.Layout == LayoutColumns {
@@ -510,6 +544,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 
 		case msg.String() == "H":
 			return s.toggleSelectedGroupHide()
+
+		case msg.String() == "U":
+			return s.openSelectedGroupURLModal(), nil
 
 		case msg.String() == "ctrl+h":
 			s.showHiddenGroups = !s.showHiddenGroups
@@ -586,6 +623,10 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 		s.InspectorProxy = ""
 		return s, nil
 	}
+	if s.groupURLModal.open {
+		s.groupURLModal = groupTestURLModal{}
+		return s, nil
+	}
 	if s.NodeFilterMode {
 		if pageY >= cardsModeSwitchHeight {
 			s.NodeFilterMode = false
@@ -637,8 +678,9 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 			return s, nil
 		}
 		s.MouseFocus = nodesMouseFocusGroup
-		group := s.Groups[s.GroupNames[hit.Index]]
-		return s.startBatchTest(group.All)
+		groupName := s.GroupNames[hit.Index]
+		group := s.Groups[groupName]
+		return s.startBatchTestForGroup(groupName, group.All)
 
 	case MouseTargetProxy:
 		display := s.displayProxies()
@@ -657,7 +699,7 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 		}
 		groupName := s.GroupNames[s.SelectedGroup]
 		proxyName := display[s.SelectedProxy]
-		return s, SelectProxy(s.client, groupName, proxyName)
+		return s, SelectProxyWithDisconnect(s.client, groupName, proxyName, s.autoDisconnect)
 
 	case MouseTargetSort:
 		s.cycleSortOrder()
@@ -674,7 +716,7 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 		modes := []string{"rule", "global", "direct"}
 		if hit.Index >= 0 && hit.Index < len(modes) {
 			mode := modes[hit.Index]
-			return s, UpdateConfigMode(s.client, mode)
+			return s, UpdateConfigModeWithDisconnect(s.client, mode, s.autoDisconnect)
 		}
 		return s, nil
 
@@ -730,7 +772,7 @@ func (s State) HandleMouseScroll(up bool, pageX, pageY, pageWidth, pageHeight in
 	if s.ChainModal.Open {
 		return s.handleChainModalScroll(up)
 	}
-	if s.ShowInspector {
+	if s.ShowInspector || s.groupURLModal.open {
 		return s
 	}
 	if s.NodeFilterMode {
@@ -982,7 +1024,7 @@ func (s State) selectFastestProxy() (State, tea.Cmd) {
 		return s, nodesNoticeCmd(notice, messages.NoticeSuccess)
 	}
 	return s, tea.Batch(
-		SelectProxy(s.client, groupName, bestName),
+		SelectProxyWithDisconnect(s.client, groupName, bestName, s.autoDisconnect),
 		nodesNoticeCmd(notice, messages.NoticeSuccess),
 	)
 }
@@ -1045,7 +1087,7 @@ func (s State) LaunchBatchTests() (State, tea.Cmd) {
 			}
 			s.testContext, s.testCancel = context.WithCancel(parent)
 		}
-		cmds = append(cmds, TestProxy(s.testContext, s.client, task, s.testURL, s.timeout))
+		cmds = append(cmds, TestProxy(s.testContext, s.client, task, s.activeOrDefaultTestURL(), s.timeout))
 	}
 	s.Testing = s.testBatch.Active()
 	s.TestingTarget = s.testBatch.Current()
@@ -1118,21 +1160,49 @@ func (s *State) getProxyDelayUnsafe(name string) int {
 	return 0
 }
 
+// EffectiveTestURL returns the custom test URL configured for groupName, falling back to global TestURL.
+func (s State) EffectiveTestURL(groupName string) string {
+	if u := strings.TrimSpace(s.groupTestURLs[groupName]); u != "" {
+		return u
+	}
+	return s.testURL
+}
+
+func (s State) activeOrDefaultTestURL() string {
+	if s.activeTestURL != "" {
+		return s.activeTestURL
+	}
+	return s.EffectiveTestURL(s.selectedGroupName())
+}
+
+func (s State) selectedGroupName() string {
+	if len(s.GroupNames) > 0 && s.SelectedGroup >= 0 && s.SelectedGroup < len(s.GroupNames) {
+		return s.GroupNames[s.SelectedGroup]
+	}
+	return ""
+}
+
 // StartSingleTest 封装单节点测速的状态重置逻辑
 func (s State) StartSingleTest(proxyName string) (State, tea.Cmd) {
 	s = s.ResetTesting()
+	s.activeTestURL = s.EffectiveTestURL(s.selectedGroupName())
 	s.testBatch = service.NewTestBatch([]string{proxyName})
 	return s.LaunchBatchTests()
 }
 
 // startBatchTest 封装策略组/批量节点测速逻辑
 func (s State) startBatchTest(targets []string) (State, tea.Cmd) {
+	return s.startBatchTestForGroup(s.selectedGroupName(), targets)
+}
+
+func (s State) startBatchTestForGroup(groupName string, targets []string) (State, tea.Cmd) {
 	if len(targets) == 0 {
 		return s, nil
 	}
 	s = s.ResetTesting()
 	s.clearTestResults()
 	s.ShowTestDetail = false
+	s.activeTestURL = s.EffectiveTestURL(groupName)
 	s.testBatch = service.NewTestBatch(targets)
 	s.batchMode = true
 	return s.LaunchBatchTests()
@@ -1284,13 +1354,31 @@ func (s State) UpdateTestConfig(testURL string, timeout int) State {
 	return s
 }
 
+// UpdateTestPreferences updates test URL, timeout, auto-disconnect policy, and per-group test URLs.
+func (s State) UpdateTestPreferences(testURL string, timeout int, autoDisconnect string, groupURLs map[string]string) State {
+	s = s.UpdateTestConfig(testURL, timeout)
+	if normalized, err := service.NormalizeAutoDisconnect(autoDisconnect); err == nil {
+		s.autoDisconnect = normalized
+	}
+	if len(groupURLs) == 0 {
+		s.groupTestURLs = nil
+	} else {
+		copied := make(map[string]string, len(groupURLs))
+		for k, v := range groupURLs {
+			copied[k] = v
+		}
+		s.groupTestURLs = copied
+	}
+	return s
+}
+
 // InputCapture declares which input belongs to the current page mode.
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
-		Active:    s.providerPanel.Open || s.NodeFilterMode || s.ShowTestDetail || s.ChainModal.Open || s.ShowInspector,
+		Active:    s.providerPanel.Open || s.NodeFilterMode || s.ShowTestDetail || s.ChainModal.Open || s.ShowInspector || s.groupURLModal.open,
 		Modal:     s.providerPanel.Open,
-		Help:      s.providerPanel.Open || s.NodeFilterMode,
-		Interrupt: s.NodeFilterMode,
+		Help:      s.providerPanel.Open || s.NodeFilterMode || s.groupURLModal.open,
+		Interrupt: s.NodeFilterMode || s.groupURLModal.open,
 	}
 }
 

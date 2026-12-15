@@ -470,6 +470,7 @@ func loadLocked() (*Config, error) {
 	}
 
 	cfg.DeviceAliases = readYAMLTopLevelStringMap(raw, "device_aliases")
+	cfg.GroupTestURLs = readYAMLTopLevelStringMap(raw, "group_test_urls")
 	restoreSubscriptionUsage(reader, &cfg)
 	return &cfg, nil
 }

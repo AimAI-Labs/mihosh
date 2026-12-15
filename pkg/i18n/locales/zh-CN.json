@@ -506,6 +506,16 @@
   "nodes.inspector.hint_test": "重测",
   "nodes.inspector.hint_select": "选中",
   "nodes.inspector.hint_close": "关闭",
+  "nodes.group_url.title": "策略组专属测速 URL",
+  "nodes.group_url.group": "策略组",
+  "nodes.group_url.global_default": "全局默认",
+  "nodes.group_url.url_label": "专属网址",
+  "nodes.group_url.clear_hint": "留空将清除专属覆盖并回退至全局 TestURL",
+  "nodes.group_url.saved": "已保存策略组 %s 的专属测速 URL: %s",
+  "nodes.group_url.cleared": "已清除策略组 %s 的专属测速 URL（回退全局默认）",
+  "nodes.group_url.footer": "↵ 保存  Esc 取消",
+  "nodes.disconnect.closed": "切换后已自动断开 %d 条旧连接",
+  "nodes.disconnect.strategy_changed": "切线自动断流策略已切换为: %s",
 
   "conns.loading": "正在加载连接信息...",
   "conns.unlock.title": "解锁测试",
@@ -1859,5 +1869,6 @@
   "palette.action.test_active": "测试当前节点延迟",
   "palette.action.flush_dns": "清空 DNS 缓存",
   "palette.action.flush_fakeip": "清空 FakeIP 缓存",
+  "palette.action.auto_disconnect": "切换自动断流策略 (none/group/all)",
   "palette.action.quit": "退出 Mihosh"
 }

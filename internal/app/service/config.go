@@ -214,6 +214,66 @@ func (s *ConfigService) SetCustomUnlockProbes(probes []model.CustomUnlockProbe) 
 	})
 }
 
+// NormalizeAutoDisconnect validates and canonicalizes auto_disconnect_on_switch values ("none", "group", "all").
+func NormalizeAutoDisconnect(mode string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "", "none":
+		return "none", nil
+	case "group":
+		return "group", nil
+	case "all":
+		return "all", nil
+	default:
+		return "", fmt.Errorf("%w: auto_disconnect_on_switch must be none, group, or all", ErrInvalidConfigValue)
+	}
+}
+
+// SetAutoDisconnect validates and persists the auto_disconnect_on_switch strategy.
+func (s *ConfigService) SetAutoDisconnect(mode string) error {
+	normalized, err := NormalizeAutoDisconnect(mode)
+	if err != nil {
+		return err
+	}
+	return config.Update(func(cfg *config.Config) error {
+		if normalized == "none" {
+			cfg.AutoDisconnect = ""
+		} else {
+			cfg.AutoDisconnect = normalized
+		}
+		return nil
+	})
+}
+
+// SetGroupTestURL assigns or clears (when testURL is empty) a per-group custom latency test URL.
+func (s *ConfigService) SetGroupTestURL(group, testURL string) error {
+	groupName := strings.TrimSpace(group)
+	if groupName == "" {
+		return fmt.Errorf("%w: policy group name cannot be empty", ErrInvalidConfigValue)
+	}
+	trimmedURL := strings.TrimSpace(testURL)
+	if trimmedURL != "" {
+		validated, err := validateHTTPProbeURL(trimmedURL)
+		if err != nil {
+			return err
+		}
+		trimmedURL = validated
+	}
+	return config.Update(func(cfg *config.Config) error {
+		if trimmedURL == "" {
+			delete(cfg.GroupTestURLs, groupName)
+			if len(cfg.GroupTestURLs) == 0 {
+				cfg.GroupTestURLs = nil
+			}
+			return nil
+		}
+		if cfg.GroupTestURLs == nil {
+			cfg.GroupTestURLs = make(map[string]string)
+		}
+		cfg.GroupTestURLs[groupName] = trimmedURL
+		return nil
+	})
+}
+
 // SetConfigValue 设置单个配置项。
 // 连接信息（external-controller/secret/mixed-port）已迁移至 mihomo 配置文件，
 // 不再通过本方法管理；请用 TUI 的 Mihomo 标签页或 config edit 编辑 mihomo 配置。
@@ -279,8 +339,18 @@ func (s *ConfigService) SetConfigValue(key, value string) error {
 				}
 				cfg.DeviceAliases[addr.String()] = cleanAlias
 			}
+		case "auto_disconnect_on_switch", "auto-disconnect-on-switch":
+			normalized, err := NormalizeAutoDisconnect(value)
+			if err != nil {
+				return err
+			}
+			if normalized == "none" {
+				cfg.AutoDisconnect = ""
+			} else {
+				cfg.AutoDisconnect = normalized
+			}
 		default:
-			return fmt.Errorf("%w: 未知的配置项: %s (可用: test_url, timeout, language, auto_refresh_interval, theme, border_style, device_alias)", ErrInvalidConfigValue, key)
+			return fmt.Errorf("%w: 未知的配置项: %s (可用: test_url, timeout, language, auto_refresh_interval, theme, border_style, device_alias, auto_disconnect_on_switch)", ErrInvalidConfigValue, key)
 		}
 
 		return nil

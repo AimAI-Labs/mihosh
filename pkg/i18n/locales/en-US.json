@@ -506,6 +506,16 @@
   "nodes.inspector.hint_test": "Test",
   "nodes.inspector.hint_select": "Select",
   "nodes.inspector.hint_close": "Close",
+  "nodes.group_url.title": "Group Test URL",
+  "nodes.group_url.group": "Group",
+  "nodes.group_url.global_default": "Global default",
+  "nodes.group_url.url_label": "Custom URL",
+  "nodes.group_url.clear_hint": "Leave empty to inherit global TestURL",
+  "nodes.group_url.saved": "Saved test URL for %s: %s",
+  "nodes.group_url.cleared": "Cleared custom test URL for %s (using global default)",
+  "nodes.group_url.footer": "↵ save  Esc cancel",
+  "nodes.disconnect.closed": "Auto-disconnected %d stale connection(s)",
+  "nodes.disconnect.strategy_changed": "Auto-disconnect on switch set to: %s",
 
   "conns.loading": "Loading connections...",
   "conns.unlock.title": "Unlock test",
@@ -1859,5 +1869,6 @@
   "palette.action.test_active": "Test active node latency",
   "palette.action.flush_dns": "Flush DNS cache",
   "palette.action.flush_fakeip": "Flush FakeIP cache",
+  "palette.action.auto_disconnect": "Cycle auto-disconnect strategy (none/group/all)",
   "palette.action.quit": "Quit Mihosh"
 }

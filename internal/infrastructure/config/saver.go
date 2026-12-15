@@ -139,6 +139,8 @@ func writeConfigFile(cfg *Config, configDir, destination string) error {
 		setYAMLTopLevelStringSlice(&after, "hidden_groups", cfg.HiddenGroups)
 		setYAMLTopLevelValue(&after, "site_tests", cfg.SiteTests, len(cfg.SiteTests) == 0)
 		setYAMLTopLevelValue(&after, "custom_unlock_probes", cfg.CustomUnlockProbes, len(cfg.CustomUnlockProbes) == 0)
+		setYAMLTopLevelValue(&after, "auto_disconnect_on_switch", cfg.AutoDisconnect, cfg.AutoDisconnect == "" || cfg.AutoDisconnect == "none")
+		setYAMLTopLevelStringMap(&after, "group_test_urls", cfg.GroupTestURLs)
 
 		if len(bytes.TrimSpace(existing)) > 0 {
 			var before yaml.Node

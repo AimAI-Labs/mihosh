@@ -76,6 +76,8 @@ type PortablePreferences struct {
 	HiddenGroups        []string                  `yaml:"hidden_groups,omitempty" json:"hidden_groups,omitempty"`
 	SiteTests           []model.SiteTestConfig    `yaml:"site_tests,omitempty" json:"site_tests,omitempty"`
 	CustomUnlockProbes  []model.CustomUnlockProbe `yaml:"custom_unlock_probes,omitempty" json:"custom_unlock_probes,omitempty"`
+	AutoDisconnect      string                    `yaml:"auto_disconnect_on_switch,omitempty" json:"auto_disconnect_on_switch,omitempty"`
+	GroupTestURLs       map[string]string         `yaml:"group_test_urls,omitempty" json:"group_test_urls,omitempty"`
 }
 
 // BundleConfig stores portable preferences and subscription metadata inside the archive.
@@ -151,6 +153,19 @@ func BuildBundle(cfg *config.Config, mergeYAML, ruleEdits, chainEdits []byte, re
 			}
 		}
 		prefs.CustomUnlockProbes = append(prefs.CustomUnlockProbes, cloned)
+	}
+	if cfg.AutoDisconnect != "" {
+		prefs.AutoDisconnect = cfg.AutoDisconnect
+	}
+	for group, rawURL := range cfg.GroupTestURLs {
+		if redact && rawURL != "" && rawURL != config.DefaultConfig.TestURL {
+			redactedCount++
+			continue
+		}
+		if prefs.GroupTestURLs == nil {
+			prefs.GroupTestURLs = make(map[string]string)
+		}
+		prefs.GroupTestURLs[group] = rawURL
 	}
 
 	subs := make([]profile.Profile, 0, len(cfg.Subs))

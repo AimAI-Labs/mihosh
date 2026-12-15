@@ -254,3 +254,51 @@ func TestConfigServiceGroupPrefsCRUD(t *testing.T) {
 		t.Fatalf("HiddenGroups after update = %v, want [Fallback]", cfg.HiddenGroups)
 	}
 }
+
+func TestConfigServiceAutoDisconnectAndGroupTestURLs(t *testing.T) {
+	tempHome := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", tempHome)
+	if err := os.WriteFile(filepath.Join(tempHome, "config.yaml"), []byte("test_url: http://www.gstatic.com/generate_204\n"), 0600); err != nil {
+		t.Fatalf("seed config.yaml: %v", err)
+	}
+
+	s := NewConfigService()
+	if err := s.SetAutoDisconnect("invalid"); err == nil {
+		t.Fatal("expected error for invalid auto_disconnect_on_switch")
+	}
+	if err := s.SetAutoDisconnect("group"); err != nil {
+		t.Fatalf("SetAutoDisconnect failed: %v", err)
+	}
+	if err := s.SetConfigValue("auto_disconnect_on_switch", "all"); err != nil {
+		t.Fatalf("SetConfigValue auto_disconnect_on_switch failed: %v", err)
+	}
+
+	if err := s.SetGroupTestURL("AI", "not-a-url"); err == nil {
+		t.Fatal("expected error for invalid group test URL")
+	}
+	if err := s.SetGroupTestURL("AI", "https://api.openai.com/v1/models"); err != nil {
+		t.Fatalf("SetGroupTestURL failed: %v", err)
+	}
+
+	cfg, err := s.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+	if cfg.AutoDisconnect != "all" {
+		t.Fatalf("AutoDisconnect = %q, want all", cfg.AutoDisconnect)
+	}
+	if cfg.GroupTestURLs["AI"] != "https://api.openai.com/v1/models" {
+		t.Fatalf("GroupTestURLs = %v, want AI entry", cfg.GroupTestURLs)
+	}
+
+	if err := s.SetGroupTestURL("AI", ""); err != nil {
+		t.Fatalf("clear GroupTestURL failed: %v", err)
+	}
+	cfg, err = s.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig after clear failed: %v", err)
+	}
+	if len(cfg.GroupTestURLs) != 0 {
+		t.Fatalf("expected empty GroupTestURLs, got %v", cfg.GroupTestURLs)
+	}
+}

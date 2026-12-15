@@ -317,6 +317,12 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 		cfg.HiddenGroups = append([]string(nil), prefs.HiddenGroups...)
 		cfg.SiteTests = append([]model.SiteTestConfig(nil), prefs.SiteTests...)
 		cfg.CustomUnlockProbes = append([]model.CustomUnlockProbe(nil), prefs.CustomUnlockProbes...)
+		cfg.AutoDisconnect = prefs.AutoDisconnect
+		if len(prefs.GroupTestURLs) > 0 {
+			cfg.GroupTestURLs = maps.Clone(prefs.GroupTestURLs)
+		} else {
+			cfg.GroupTestURLs = nil
+		}
 
 		// Index existing local subs by UID so redacted remote URLs & local absolute paths are preserved.
 		existingByUID := make(map[string]profile.Profile, len(cfg.Subs))

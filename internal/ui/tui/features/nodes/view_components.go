@@ -244,6 +244,12 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 		}
 	}
 
+	if s.groupURLModal.open {
+		return []common.InlineHelpHint{
+			{Key: "↵", Desc: i18n.T("help.nodes_search.confirm"), Tone: common.InlineHelpToneSuccess},
+			{Key: "Esc", Desc: i18n.T("help.nodes_search.cancel")},
+		}
+	}
 	if s.ShowInspector {
 		if s.readOnly {
 			return []common.InlineHelpHint{
