@@ -420,7 +420,13 @@ func cardHeader(state PageState, name string, group model.Group, b cardBox) stri
 	if color, ok := parseHexColor(name); ok {
 		nameStyle = nameStyle.Foreground(theme.Resolve(color))
 	}
-	left := nameStyle.Render(name) +
+	displayTitle := name
+	if state.HiddenGroups[name] {
+		displayTitle = "◌ " + displayTitle
+	} else if state.PinnedGroups[name] {
+		displayTitle = "★ " + displayTitle
+	}
+	left := nameStyle.Render(displayTitle) +
 		common.MutedStyle().Render(fmt.Sprintf(" : %s (%d/%d)", group.Type, alive, len(group.All)))
 
 	rightText, d := cardHeaderDelayText(state, group)

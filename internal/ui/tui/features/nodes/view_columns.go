@@ -287,7 +287,13 @@ func RenderGroupListComponentWidth(state PageState, groupMaxLines, width int) st
 			prefix = common.TokyoCyanStyle().Render("┃ ")
 		}
 
-		namePart := fitCell(name, nameLen)
+		displayName := name
+		if state.HiddenGroups[name] {
+			displayName = "◌ " + displayName
+		} else if state.PinnedGroups[name] {
+			displayName = "★ " + displayName
+		}
+		namePart := fitCell(displayName, nameLen)
 		if color, ok := parseHexColor(name); ok {
 			namePart = lipgloss.NewStyle().Foreground(theme.Resolve(color)).Render(namePart)
 		} else if i == state.SelectedGroup {

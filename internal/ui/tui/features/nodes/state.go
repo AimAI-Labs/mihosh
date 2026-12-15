@@ -72,31 +72,36 @@ func NewState(client *service.Client, testURL string, timeout int) State {
 
 // State 节点页面完整状态
 type State struct {
-	client         *service.Client
-	configSvc      *service.ConfigService
-	coreSvc        *service.CoreService
-	providerPanel  providers.State
-	readOnly       bool
-	remote         bool
-	testURL        string
-	timeout        int
-	Mode           string // 运行模式 "Rule", "Global", "Direct", in mihomo API lowercase.
-	Groups         map[string]model.Group
-	Proxies        map[string]model.Proxy
-	GroupNames     []string
-	CurrentProxies []string
-	SelectedGroup  int
-	SelectedProxy  int
-	Layout         NodesLayout
-	GroupScrollTop int
-	ProxyScrollTop int
-	Testing        bool
-	TestingTarget  string
-	testBatch      service.TestBatch
-	testLifetime   context.Context
-	testContext    context.Context
-	testCancel     context.CancelFunc
-	batchMode      bool
+	client           *service.Client
+	configSvc        *service.ConfigService
+	coreSvc          *service.CoreService
+	providerPanel    providers.State
+	readOnly         bool
+	remote           bool
+	testURL          string
+	timeout          int
+	Mode             string // 运行模式 "Rule", "Global", "Direct", in mihomo API lowercase.
+	Groups           map[string]model.Group
+	Proxies          map[string]model.Proxy
+	GroupNames       []string
+	rawGroupNames    []string
+	pinnedGroups     []string
+	hiddenGroups     []string
+	showHiddenGroups bool
+	hiddenCount      int
+	CurrentProxies   []string
+	SelectedGroup    int
+	SelectedProxy    int
+	Layout           NodesLayout
+	GroupScrollTop   int
+	ProxyScrollTop   int
+	Testing          bool
+	TestingTarget    string
+	testBatch        service.TestBatch
+	testLifetime     context.Context
+	testContext      context.Context
+	testCancel       context.CancelFunc
+	batchMode        bool
 	// Ring Buffer for test results (success + failure)
 	TestResultsArr   []TestResultEntry
 	resultHead       int // 写入位置
@@ -254,6 +259,14 @@ func (s State) ToPageState(width, height int) PageState {
 	if s.ShowTestDetail {
 		results = s.sortedTestResults()
 	}
+	pinnedSet := make(map[string]bool, len(s.pinnedGroups))
+	for _, name := range s.pinnedGroups {
+		pinnedSet[name] = true
+	}
+	hiddenSet := make(map[string]bool, len(s.hiddenGroups))
+	for _, name := range s.hiddenGroups {
+		hiddenSet[name] = true
+	}
 	return PageState{
 		Mode:             s.Mode,
 		Layout:           s.Layout,
@@ -262,6 +275,10 @@ func (s State) ToPageState(width, height int) PageState {
 		Groups:           s.Groups,
 		Proxies:          s.Proxies,
 		GroupNames:       s.GroupNames,
+		PinnedGroups:     pinnedSet,
+		HiddenGroups:     hiddenSet,
+		ShowHiddenGroups: s.showHiddenGroups,
+		HiddenCount:      s.hiddenCount,
 		SelectedGroup:    s.SelectedGroup,
 		SelectedProxy:    s.SelectedProxy,
 		CurrentProxies:   s.displayProxies(),
@@ -300,6 +317,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			s = s.ResetTesting()
 			next := NewState(s.client, s.testURL, s.timeout).SetServices(s.configSvc, s.coreSvc).SetTestLifetime(s.testLifetime)
 			next.Layout = s.Layout
+			next.pinnedGroups = append([]string(nil), s.pinnedGroups...)
+			next.hiddenGroups = append([]string(nil), s.hiddenGroups...)
+			next.showHiddenGroups = s.showHiddenGroups
 			next.readOnly = msg.ReadOnly
 			next.remote = msg.Remote
 			if msg.ReadOnly || msg.Remote {
@@ -450,6 +470,26 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 
 		case msg.String() == "s":
 			s.cycleSortOrder()
+
+		case msg.String() == "b":
+			return s.selectFastestProxy()
+
+		case msg.String() == "P":
+			return s.toggleSelectedGroupPin()
+
+		case msg.String() == "H":
+			return s.toggleSelectedGroupHide()
+
+		case msg.String() == "ctrl+h":
+			s.showHiddenGroups = !s.showHiddenGroups
+			if len(s.rawGroupNames) > 0 {
+				s = s.ApplyGroups(s.Groups, s.rawGroupNames)
+			}
+			key := "nodes.group_prefs.hide_hidden"
+			if s.showHiddenGroups {
+				key = "nodes.group_prefs.show_hidden"
+			}
+			return s, nodesNoticeCmd(i18n.T(key), messages.NoticeInfo)
 
 		case msg.String() == "/":
 			s.NodeFilterMode = true
@@ -704,9 +744,12 @@ func (s State) ApplyGroups(Groups map[string]model.Group, orderedNames []string)
 	}
 
 	s.Groups = Groups
-	s.GroupNames = orderedNames
-	s.SelectedGroup = clampInt(s.SelectedGroup, 0, max(0, len(orderedNames)-1))
-	for i, name := range orderedNames {
+	s.rawGroupNames = append([]string(nil), orderedNames...)
+	visibleNames, hiddenCount := computeVisibleGroupNames(s.rawGroupNames, s.pinnedGroups, s.hiddenGroups, s.showHiddenGroups)
+	s.GroupNames = visibleNames
+	s.hiddenCount = hiddenCount
+	s.SelectedGroup = clampInt(s.SelectedGroup, 0, max(0, len(visibleNames)-1))
+	for i, name := range visibleNames {
 		if name == selectedGroupName {
 			s.SelectedGroup = i
 			break
@@ -724,6 +767,185 @@ func (s State) ApplyGroups(Groups map[string]model.Group, orderedNames []string)
 	}
 	s.ProxyScrollTop = min(s.ProxyScrollTop, s.SelectedProxy)
 	return s
+}
+
+// ApplyGroupPrefs updates pinned/hidden group preferences and refreshes visible group ordering.
+func (s State) ApplyGroupPrefs(pinned, hidden []string) State {
+	s.pinnedGroups = normalizePrefList(pinned)
+	s.hiddenGroups = normalizePrefList(hidden)
+	if len(s.rawGroupNames) > 0 {
+		return s.ApplyGroups(s.Groups, s.rawGroupNames)
+	}
+	return s
+}
+
+func normalizePrefList(names []string) []string {
+	if len(names) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(names))
+	out := make([]string, 0, len(names))
+	for _, name := range names {
+		trimmed := strings.TrimSpace(name)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	return out
+}
+
+func computeVisibleGroupNames(raw, pinned, hidden []string, showHidden bool) ([]string, int) {
+	if len(raw) == 0 {
+		return nil, 0
+	}
+	rawSet := make(map[string]struct{}, len(raw))
+	for _, name := range raw {
+		rawSet[name] = struct{}{}
+	}
+	hiddenSet := make(map[string]struct{}, len(hidden))
+	hiddenCount := 0
+	for _, name := range hidden {
+		hiddenSet[name] = struct{}{}
+		if _, exists := rawSet[name]; exists {
+			hiddenCount++
+		}
+	}
+	pinnedUsed := make(map[string]struct{}, len(pinned))
+	visible := make([]string, 0, len(raw))
+	for _, name := range pinned {
+		if _, exists := rawSet[name]; !exists {
+			continue
+		}
+		if _, dup := pinnedUsed[name]; dup {
+			continue
+		}
+		if !showHidden {
+			if _, isHidden := hiddenSet[name]; isHidden {
+				continue
+			}
+		}
+		pinnedUsed[name] = struct{}{}
+		visible = append(visible, name)
+	}
+	for _, name := range raw {
+		if _, alreadyPinned := pinnedUsed[name]; alreadyPinned {
+			continue
+		}
+		if !showHidden {
+			if _, isHidden := hiddenSet[name]; isHidden {
+				continue
+			}
+		}
+		visible = append(visible, name)
+	}
+	if len(visible) == 0 {
+		return append([]string(nil), raw...), hiddenCount
+	}
+	return visible, hiddenCount
+}
+
+func (s State) toggleSelectedGroupPin() (State, tea.Cmd) {
+	if s.SelectedGroup < 0 || s.SelectedGroup >= len(s.GroupNames) {
+		return s, nil
+	}
+	groupName := s.GroupNames[s.SelectedGroup]
+	idx := slices.Index(s.pinnedGroups, groupName)
+	var notice string
+	if idx >= 0 {
+		s.pinnedGroups = append(slices.Clone(s.pinnedGroups[:idx]), s.pinnedGroups[idx+1:]...)
+		notice = i18n.Tf("nodes.group_prefs.unpinned", groupName)
+	} else {
+		s.pinnedGroups = append(slices.Clone(s.pinnedGroups), groupName)
+		if hIdx := slices.Index(s.hiddenGroups, groupName); hIdx >= 0 {
+			s.hiddenGroups = append(slices.Clone(s.hiddenGroups[:hIdx]), s.hiddenGroups[hIdx+1:]...)
+		}
+		notice = i18n.Tf("nodes.group_prefs.pinned", groupName)
+	}
+	if len(s.rawGroupNames) > 0 {
+		s = s.ApplyGroups(s.Groups, s.rawGroupNames)
+	}
+	return s, s.saveGroupPrefsCmd(notice)
+}
+
+func (s State) toggleSelectedGroupHide() (State, tea.Cmd) {
+	if s.SelectedGroup < 0 || s.SelectedGroup >= len(s.GroupNames) {
+		return s, nil
+	}
+	groupName := s.GroupNames[s.SelectedGroup]
+	idx := slices.Index(s.hiddenGroups, groupName)
+	var notice string
+	if idx >= 0 {
+		s.hiddenGroups = append(slices.Clone(s.hiddenGroups[:idx]), s.hiddenGroups[idx+1:]...)
+		notice = i18n.Tf("nodes.group_prefs.unhidden", groupName)
+	} else {
+		s.hiddenGroups = append(slices.Clone(s.hiddenGroups), groupName)
+		if pIdx := slices.Index(s.pinnedGroups, groupName); pIdx >= 0 {
+			s.pinnedGroups = append(slices.Clone(s.pinnedGroups[:pIdx]), s.pinnedGroups[pIdx+1:]...)
+		}
+		notice = i18n.Tf("nodes.group_prefs.hidden", groupName)
+	}
+	if len(s.rawGroupNames) > 0 {
+		s = s.ApplyGroups(s.Groups, s.rawGroupNames)
+	}
+	return s, s.saveGroupPrefsCmd(notice)
+}
+
+func (s State) saveGroupPrefsCmd(successNotice string) tea.Cmd {
+	cfgSvc := s.configSvc
+	if cfgSvc == nil {
+		return nodesNoticeCmd(successNotice, messages.NoticeInfo)
+	}
+	pinned := slices.Clone(s.pinnedGroups)
+	hidden := slices.Clone(s.hiddenGroups)
+	return func() tea.Msg {
+		if err := cfgSvc.UpdateGroupPrefs(pinned, hidden); err != nil {
+			return messages.NoticeMsg{Text: i18n.Tf("nodes.group_prefs.save_failed", err), Level: messages.NoticeError}
+		}
+		return messages.NoticeMsg{Text: successNotice, Level: messages.NoticeInfo}
+	}
+}
+
+func (s State) selectFastestProxy() (State, tea.Cmd) {
+	if s.readOnly || len(s.GroupNames) == 0 || s.SelectedGroup < 0 || s.SelectedGroup >= len(s.GroupNames) {
+		return s, nil
+	}
+	groupName := s.GroupNames[s.SelectedGroup]
+	bestName := ""
+	bestDelay := 0
+	for _, name := range s.CurrentProxies {
+		p, ok := s.Proxies[name]
+		if !ok || len(p.History) == 0 {
+			continue
+		}
+		last := p.History[len(p.History)-1]
+		if last.Error != "" || last.Delay <= 0 {
+			continue
+		}
+		if bestName == "" || last.Delay < bestDelay {
+			bestName = name
+			bestDelay = last.Delay
+		}
+	}
+	if bestName == "" {
+		return s, nodesNoticeCmd(i18n.T("nodes.fastest.none"), messages.NoticeWarning)
+	}
+	if idx := slices.Index(s.displayProxies(), bestName); idx >= 0 {
+		s.SelectedProxy = idx
+		s.ProxyScrollTop = min(s.ProxyScrollTop, s.SelectedProxy)
+	}
+	notice := i18n.Tf("nodes.fastest.selected", groupName, bestName, bestDelay)
+	if s.client == nil {
+		return s, nodesNoticeCmd(notice, messages.NoticeSuccess)
+	}
+	return s, tea.Batch(
+		SelectProxy(s.client, groupName, bestName),
+		nodesNoticeCmd(notice, messages.NoticeSuccess),
+	)
 }
 
 // ApplyProxies 应用节点数据

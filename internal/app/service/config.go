@@ -91,6 +91,58 @@ func (s *ConfigService) DeleteDeviceAlias(ip string) (map[string]string, error) 
 	return s.SetDeviceAlias(ip, "")
 }
 
+func normalizeGroupNames(names []string) []string {
+	if len(names) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(names))
+	out := make([]string, 0, len(names))
+	for _, name := range names {
+		trimmed := strings.TrimSpace(name)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// SetPinnedGroups persists pinned policy group names in config.yaml.
+func (s *ConfigService) SetPinnedGroups(groups []string) error {
+	clean := normalizeGroupNames(groups)
+	return config.Update(func(cfg *config.Config) error {
+		cfg.PinnedGroups = clean
+		return nil
+	})
+}
+
+// SetHiddenGroups persists hidden policy group names in config.yaml.
+func (s *ConfigService) SetHiddenGroups(groups []string) error {
+	clean := normalizeGroupNames(groups)
+	return config.Update(func(cfg *config.Config) error {
+		cfg.HiddenGroups = clean
+		return nil
+	})
+}
+
+// UpdateGroupPrefs persists both pinned and hidden policy group lists atomically.
+func (s *ConfigService) UpdateGroupPrefs(pinned, hidden []string) error {
+	cleanPinned := normalizeGroupNames(pinned)
+	cleanHidden := normalizeGroupNames(hidden)
+	return config.Update(func(cfg *config.Config) error {
+		cfg.PinnedGroups = cleanPinned
+		cfg.HiddenGroups = cleanHidden
+		return nil
+	})
+}
+
 // SetConfigValue 设置单个配置项。
 // 连接信息（external-controller/secret/mixed-port）已迁移至 mihomo 配置文件，
 // 不再通过本方法管理；请用 TUI 的 Mihomo 标签页或 config edit 编辑 mihomo 配置。

@@ -212,3 +212,45 @@ func TestConfigServiceDeviceAliasesCRUD(t *testing.T) {
 		t.Fatalf("aliases after delete = %v, want %v", aliases, want3)
 	}
 }
+
+func TestConfigServiceGroupPrefsCRUD(t *testing.T) {
+	tempHome := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", tempHome)
+
+	if err := os.WriteFile(filepath.Join(tempHome, "config.yaml"), []byte("test_url: http://www.gstatic.com/generate_204\n"), 0600); err != nil {
+		t.Fatalf("seed config.yaml: %v", err)
+	}
+
+	s := NewConfigService()
+	if err := s.SetPinnedGroups([]string{" Proxy ", "", "Proxy", "Stream"}); err != nil {
+		t.Fatalf("SetPinnedGroups failed: %v", err)
+	}
+	if err := s.SetHiddenGroups([]string{"Domestic", " Domestic "}); err != nil {
+		t.Fatalf("SetHiddenGroups failed: %v", err)
+	}
+
+	cfg, err := s.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+	if !reflect.DeepEqual([]string{"Proxy", "Stream"}, cfg.PinnedGroups) {
+		t.Fatalf("PinnedGroups = %v, want [Proxy Stream]", cfg.PinnedGroups)
+	}
+	if !reflect.DeepEqual([]string{"Domestic"}, cfg.HiddenGroups) {
+		t.Fatalf("HiddenGroups = %v, want [Domestic]", cfg.HiddenGroups)
+	}
+
+	if err := s.UpdateGroupPrefs(nil, []string{"Fallback"}); err != nil {
+		t.Fatalf("UpdateGroupPrefs failed: %v", err)
+	}
+	cfg, err = s.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig after update failed: %v", err)
+	}
+	if len(cfg.PinnedGroups) != 0 {
+		t.Fatalf("expected empty PinnedGroups, got %v", cfg.PinnedGroups)
+	}
+	if !reflect.DeepEqual([]string{"Fallback"}, cfg.HiddenGroups) {
+		t.Fatalf("HiddenGroups after update = %v, want [Fallback]", cfg.HiddenGroups)
+	}
+}

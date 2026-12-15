@@ -218,3 +218,28 @@ func TestSaveAndLoadDeviceAliasesDottedIP(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, loaded.DeviceAliases)
 }
+
+func TestSaveAndLoadGroupPrefsRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+
+	cfg := DefaultConfig
+	cfg.PinnedGroups = []string{"Proxy", "Stream"}
+	cfg.HiddenGroups = []string{"Domestic"}
+	require.NoError(t, Save(&cfg))
+
+	loaded, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, []string{"Proxy", "Stream"}, loaded.PinnedGroups)
+	require.Equal(t, []string{"Domestic"}, loaded.HiddenGroups)
+
+	// Clearing both removes stale entries from existing config.yaml.
+	cfg.PinnedGroups = nil
+	cfg.HiddenGroups = nil
+	require.NoError(t, Save(&cfg))
+
+	loaded, err = Load()
+	require.NoError(t, err)
+	require.Empty(t, loaded.PinnedGroups)
+	require.Empty(t, loaded.HiddenGroups)
+}

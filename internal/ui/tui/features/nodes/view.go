@@ -22,6 +22,10 @@ type PageState struct {
 	Groups           map[string]model.Group
 	Proxies          map[string]model.Proxy
 	GroupNames       []string
+	PinnedGroups     map[string]bool
+	HiddenGroups     map[string]bool
+	ShowHiddenGroups bool
+	HiddenCount      int
 	SelectedGroup    int
 	SelectedProxy    int
 	GroupScrollTop   int

@@ -313,6 +313,8 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 		if len(prefs.DeviceAliases) > 0 {
 			cfg.DeviceAliases = maps.Clone(prefs.DeviceAliases)
 		}
+		cfg.PinnedGroups = append([]string(nil), prefs.PinnedGroups...)
+		cfg.HiddenGroups = append([]string(nil), prefs.HiddenGroups...)
 
 		// Index existing local subs by UID so redacted remote URLs & local absolute paths are preserved.
 		existingByUID := make(map[string]profile.Profile, len(cfg.Subs))

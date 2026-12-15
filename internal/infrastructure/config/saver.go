@@ -135,6 +135,8 @@ func writeConfigFile(cfg *Config, configDir, destination string) error {
 			return err
 		}
 		setYAMLTopLevelStringMap(&after, "device_aliases", cfg.DeviceAliases)
+		setYAMLTopLevelStringSlice(&after, "pinned_groups", cfg.PinnedGroups)
+		setYAMLTopLevelStringSlice(&after, "hidden_groups", cfg.HiddenGroups)
 
 		if len(bytes.TrimSpace(existing)) > 0 {
 			var before yaml.Node
@@ -265,6 +267,39 @@ func setYAMLTopLevelStringMap(doc *yaml.Node, key string, entries map[string]str
 	root.Content = append(root.Content,
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
 		mapNode,
+	)
+}
+
+func setYAMLTopLevelStringSlice(doc *yaml.Node, key string, items []string) {
+	if doc == nil {
+		return
+	}
+	if len(doc.Content) == 0 {
+		doc.Kind = yaml.DocumentNode
+		doc.Content = []*yaml.Node{{Kind: yaml.MappingNode}}
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return
+	}
+	filtered := make([]*yaml.Node, 0, len(root.Content))
+	for i := 0; i < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			continue
+		}
+		filtered = append(filtered, root.Content[i], root.Content[i+1])
+	}
+	root.Content = filtered
+	if len(items) == 0 {
+		return
+	}
+	seqNode := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, item := range items {
+		seqNode.Content = append(seqNode.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: item})
+	}
+	root.Content = append(root.Content,
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
+		seqNode,
 	)
 }
 

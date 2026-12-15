@@ -72,6 +72,8 @@ type PortablePreferences struct {
 	ShellProxy          bool                     `yaml:"shell_proxy,omitempty" json:"shell_proxy,omitempty"` // Legacy bundles only.
 	FileDiffOptions     *profile.FileDiffOptions `yaml:"file_diff_options,omitempty" json:"file_diff_options,omitempty"`
 	DeviceAliases       map[string]string        `yaml:"device_aliases,omitempty" json:"device_aliases,omitempty"`
+	PinnedGroups        []string                 `yaml:"pinned_groups,omitempty" json:"pinned_groups,omitempty"`
+	HiddenGroups        []string                 `yaml:"hidden_groups,omitempty" json:"hidden_groups,omitempty"`
 }
 
 // BundleConfig stores portable preferences and subscription metadata inside the archive.
@@ -121,6 +123,12 @@ func BuildBundle(cfg *config.Config, mergeYAML, ruleEdits, chainEdits []byte, re
 	}
 	if len(cfg.DeviceAliases) > 0 {
 		prefs.DeviceAliases = maps.Clone(cfg.DeviceAliases)
+	}
+	if len(cfg.PinnedGroups) > 0 {
+		prefs.PinnedGroups = append([]string(nil), cfg.PinnedGroups...)
+	}
+	if len(cfg.HiddenGroups) > 0 {
+		prefs.HiddenGroups = append([]string(nil), cfg.HiddenGroups...)
 	}
 
 	subs := make([]profile.Profile, 0, len(cfg.Subs))

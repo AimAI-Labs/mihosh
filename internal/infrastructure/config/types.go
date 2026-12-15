@@ -52,6 +52,8 @@ type Config struct {
 	FileDiffOptions     *profile.FileDiffOptions `mapstructure:"file_diff_options"`
 	StatusBarMetrics    []string                 `mapstructure:"status_bar_metrics"`
 	DeviceAliases       map[string]string        `mapstructure:"-" yaml:"device_aliases,omitempty"`
+	PinnedGroups        []string                 `mapstructure:"pinned_groups" yaml:"pinned_groups,omitempty"`
+	HiddenGroups        []string                 `mapstructure:"hidden_groups" yaml:"hidden_groups,omitempty"`
 
 	// 订阅管理：subs 为订阅元数据列表，active_sub 为当前激活订阅 UID（空=未启用）。
 	// raw/merge 内容按 UID 存为独立文件（见 profile 包），不进本结构。
