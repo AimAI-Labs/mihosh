@@ -427,7 +427,7 @@ func (m *Model) applyStoredConfig(cfg *service.Config) {
 	m.settingsState.SetConfig(cfg)
 	m.subState = m.subState.WithDiffOptions(cfg.FileDiffOptions)
 	m.nodesState = m.nodesState.UpdateTestConfig(cfg.TestURL, cfg.Timeout)
-	m.connsState = m.connsState.UpdateTimeout(cfg.Timeout)
+	m.connsState = m.connsState.UpdateTimeout(cfg.Timeout).SetDeviceAliases(cfg.DeviceAliases)
 	if cfg.Language != previousLanguage {
 		i18n.SetLanguageOverride(cfg.Language)
 	}

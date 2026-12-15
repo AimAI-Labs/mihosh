@@ -167,3 +167,48 @@ func TestConfigSetThemeValidation(t *testing.T) {
 		t.Fatal("invalid theme was unexpectedly accepted")
 	}
 }
+
+func TestConfigServiceDeviceAliasesCRUD(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	s := NewConfigService()
+
+	if _, err := s.SetDeviceAlias("not-an-ip", "MacBook"); err == nil {
+		t.Fatal("expected invalid IP error")
+	}
+	if _, err := s.SetDeviceAlias("192.168.1.10", "Bad\nName"); err == nil {
+		t.Fatal("expected control character error")
+	}
+
+	aliases, err := s.SetDeviceAlias(" 192.168.1.10 ", " MacBook ")
+	if err != nil {
+		t.Fatalf("SetDeviceAlias failed: %v", err)
+	}
+	want1 := map[string]string{"192.168.1.10": "MacBook"}
+	if !reflect.DeepEqual(want1, aliases) {
+		t.Fatalf("aliases = %v, want %v", aliases, want1)
+	}
+
+	if err := s.SetConfigValue("device_alias", "192.168.1.20=AppleTV"); err != nil {
+		t.Fatalf("SetConfigValue device_alias failed: %v", err)
+	}
+	cfg, err := s.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+	want2 := map[string]string{
+		"192.168.1.10": "MacBook",
+		"192.168.1.20": "AppleTV",
+	}
+	if !reflect.DeepEqual(want2, cfg.DeviceAliases) {
+		t.Fatalf("DeviceAliases = %v, want %v", cfg.DeviceAliases, want2)
+	}
+
+	aliases, err = s.DeleteDeviceAlias("192.168.1.10")
+	if err != nil {
+		t.Fatalf("DeleteDeviceAlias failed: %v", err)
+	}
+	want3 := map[string]string{"192.168.1.20": "AppleTV"}
+	if !reflect.DeepEqual(want3, aliases) {
+		t.Fatalf("aliases after delete = %v, want %v", aliases, want3)
+	}
+}

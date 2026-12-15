@@ -43,6 +43,7 @@ type PageState struct {
 	SelectedSiteTest int              // 选中的网站索引
 	// Top N 排行榜
 	TopNItems            []components.TopNItem
+	TopNDim              components.TopNDimension
 	TopNModalMode        bool
 	TopNModalItems       []components.TopNItem
 	TopNModalScroll      int
@@ -70,7 +71,7 @@ func RenderConnectionsPage(state PageState) string {
 	}
 
 	if state.TopNModalMode {
-		return components.RenderTopNModal(state.TopNModalItems, state.Width, state.Height, state.TopNModalScroll)
+		return components.RenderTopNModalForDim(state.TopNModalItems, state.TopNDim, state.Width, state.Height, state.TopNModalScroll)
 	}
 
 	var page string
@@ -120,7 +121,7 @@ func renderTrafficTab(state PageState, content []string) string {
 
 	// 渲染 Top N 大盘
 	if len(state.TopNItems) > 0 {
-		topNSection := components.RenderTopNSection(state.TopNItems, state.Width)
+		topNSection := components.RenderTopNSectionForDim(state.TopNItems, state.TopNDim, state.Width)
 		if topNSection != "" {
 			content = append(content, topNSection)
 			content = append(content, "")

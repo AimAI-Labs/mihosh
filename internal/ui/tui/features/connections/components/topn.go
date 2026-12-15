@@ -1,6 +1,7 @@
 package components
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
@@ -8,10 +9,36 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+// TopNDimension selects which connection attribute is used for traffic aggregation.
+type TopNDimension uint8
+
+const (
+	TopNByProcess TopNDimension = iota
+	TopNByDevice
+	TopNByDomain
+	TopNByExitNode
+	TopNDimCount
+)
+
+// TopNDimensionTitle returns the localized label for a TopN aggregation dimension.
+func TopNDimensionTitle(dim TopNDimension) string {
+	switch dim {
+	case TopNByDevice:
+		return i18n.T("conns.topn.dim_device")
+	case TopNByDomain:
+		return i18n.T("conns.topn.dim_domain")
+	case TopNByExitNode:
+		return i18n.T("conns.topn.dim_node")
+	default:
+		return i18n.T("conns.topn.dim_process")
+	}
+}
+
 // TopNItem 上行+下行流量统计项
 type TopNItem struct {
 	Name       string
 	TotalBytes int64
+	ConnCount  int
 }
 
 func TopNSectionHeight(itemCount int) int {
@@ -23,6 +50,11 @@ func TopNSectionHeight(itemCount int) int {
 
 // RenderTopNSection 渲染吞吐量 Top N 排行榜
 func RenderTopNSection(items []TopNItem, width int) string {
+	return RenderTopNSectionForDim(items, TopNByProcess, width)
+}
+
+// RenderTopNSectionForDim 渲染指定聚合维度的吞吐量 Top N 排行榜
+func RenderTopNSectionForDim(items []TopNItem, dim TopNDimension, width int) string {
 	if len(items) == 0 {
 		return ""
 	}
@@ -46,7 +78,11 @@ func RenderTopNSection(items []TopNItem, width int) string {
 	// 动态计算名称所需的最大宽度
 	maxNameWidth := 0
 	for _, item := range items {
-		w := lipgloss.Width(item.Name)
+		label := item.Name
+		if item.ConnCount > 0 {
+			label = fmt.Sprintf("%s (%d)", label, item.ConnCount)
+		}
+		w := lipgloss.Width(label)
 		if w > maxNameWidth {
 			maxNameWidth = w
 		}
@@ -73,7 +109,11 @@ func RenderTopNSection(items []TopNItem, width int) string {
 	}
 
 	for _, item := range items {
-		name := strings.ReplaceAll(item.Name, "\n", " ")
+		name := item.Name
+		if item.ConnCount > 0 {
+			name = fmt.Sprintf("%s (%d)", name, item.ConnCount)
+		}
+		name = strings.ReplaceAll(name, "\n", " ")
 		name = common.TruncateDisplay(name, nameWidth)
 		name = common.PadString(name, nameWidth)
 
@@ -107,5 +147,9 @@ func RenderTopNSection(items []TopNItem, width int) string {
 	}
 
 	body := strings.Join(lines, "\n")
-	return common.RenderTokyoPanel(i18n.T("conns.topn_title"), body, panelWidth)
+	title := i18n.T("conns.topn_title")
+	if dim != TopNByProcess {
+		title = fmt.Sprintf("%s · %s", title, TopNDimensionTitle(dim))
+	}
+	return common.RenderTokyoPanel(title, body, panelWidth)
 }

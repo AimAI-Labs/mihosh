@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -308,6 +309,9 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 		if prefs.FileDiffOptions != nil {
 			opts := *prefs.FileDiffOptions
 			cfg.FileDiffOptions = &opts
+		}
+		if len(prefs.DeviceAliases) > 0 {
+			cfg.DeviceAliases = maps.Clone(prefs.DeviceAliases)
 		}
 
 		// Index existing local subs by UID so redacted remote URLs & local absolute paths are preserved.

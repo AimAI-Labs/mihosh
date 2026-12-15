@@ -3,9 +3,12 @@ package service
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
@@ -53,6 +56,41 @@ func (s *ConfigService) SaveStatusBarMetrics(metrics []string) error {
 	})
 }
 
+// SetDeviceAlias assigns or removes a human-readable alias for a LAN source IP.
+func (s *ConfigService) SetDeviceAlias(ip, alias string) (map[string]string, error) {
+	addr, err := netip.ParseAddr(strings.TrimSpace(ip))
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid IP address %q", ErrInvalidConfigValue, ip)
+	}
+	canonical := addr.String()
+	cleanAlias := strings.TrimSpace(alias)
+	if strings.ContainsFunc(cleanAlias, unicode.IsControl) {
+		return nil, fmt.Errorf("%w: device alias cannot contain control characters", ErrInvalidConfigValue)
+	}
+	var snapshot map[string]string
+	err = config.Update(func(cfg *config.Config) error {
+		if cleanAlias == "" {
+			delete(cfg.DeviceAliases, canonical)
+			if len(cfg.DeviceAliases) == 0 {
+				cfg.DeviceAliases = nil
+			}
+		} else {
+			if cfg.DeviceAliases == nil {
+				cfg.DeviceAliases = make(map[string]string)
+			}
+			cfg.DeviceAliases[canonical] = cleanAlias
+		}
+		snapshot = maps.Clone(cfg.DeviceAliases)
+		return nil
+	})
+	return snapshot, err
+}
+
+// DeleteDeviceAlias removes any saved alias for the given LAN source IP.
+func (s *ConfigService) DeleteDeviceAlias(ip string) (map[string]string, error) {
+	return s.SetDeviceAlias(ip, "")
+}
+
 // SetConfigValue 设置单个配置项。
 // 连接信息（external-controller/secret/mixed-port）已迁移至 mihomo 配置文件，
 // 不再通过本方法管理；请用 TUI 的 Mihomo 标签页或 config edit 编辑 mihomo 配置。
@@ -94,8 +132,32 @@ func (s *ConfigService) SetConfigValue(key, value string) error {
 				return fmt.Errorf("%w: border-style must be rounded or square", ErrInvalidConfigValue)
 			}
 			cfg.BorderStyle = value
+		case "device_alias", "device-alias":
+			ip, alias, ok := strings.Cut(value, "=")
+			if !ok {
+				return fmt.Errorf("%w: device_alias must use <ip>=<alias>", ErrInvalidConfigValue)
+			}
+			addr, err := netip.ParseAddr(strings.TrimSpace(ip))
+			if err != nil {
+				return fmt.Errorf("%w: invalid IP address %q", ErrInvalidConfigValue, ip)
+			}
+			cleanAlias := strings.TrimSpace(alias)
+			if strings.ContainsFunc(cleanAlias, unicode.IsControl) {
+				return fmt.Errorf("%w: device alias cannot contain control characters", ErrInvalidConfigValue)
+			}
+			if cleanAlias == "" {
+				delete(cfg.DeviceAliases, addr.String())
+				if len(cfg.DeviceAliases) == 0 {
+					cfg.DeviceAliases = nil
+				}
+			} else {
+				if cfg.DeviceAliases == nil {
+					cfg.DeviceAliases = make(map[string]string)
+				}
+				cfg.DeviceAliases[addr.String()] = cleanAlias
+			}
 		default:
-			return fmt.Errorf("%w: 未知的配置项: %s (可用: test_url, timeout, language, auto_refresh_interval, theme, border_style)", ErrInvalidConfigValue, key)
+			return fmt.Errorf("%w: 未知的配置项: %s (可用: test_url, timeout, language, auto_refresh_interval, theme, border_style, device_alias)", ErrInvalidConfigValue, key)
 		}
 
 		return nil

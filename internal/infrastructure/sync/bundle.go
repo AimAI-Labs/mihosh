@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -70,6 +71,7 @@ type PortablePreferences struct {
 	BorderStyle         string                   `yaml:"border_style,omitempty" json:"border_style,omitempty"`
 	ShellProxy          bool                     `yaml:"shell_proxy,omitempty" json:"shell_proxy,omitempty"` // Legacy bundles only.
 	FileDiffOptions     *profile.FileDiffOptions `yaml:"file_diff_options,omitempty" json:"file_diff_options,omitempty"`
+	DeviceAliases       map[string]string        `yaml:"device_aliases,omitempty" json:"device_aliases,omitempty"`
 }
 
 // BundleConfig stores portable preferences and subscription metadata inside the archive.
@@ -116,6 +118,9 @@ func BuildBundle(cfg *config.Config, mergeYAML, ruleEdits, chainEdits []byte, re
 	if cfg.FileDiffOptions != nil {
 		opts := *cfg.FileDiffOptions
 		prefs.FileDiffOptions = &opts
+	}
+	if len(cfg.DeviceAliases) > 0 {
+		prefs.DeviceAliases = maps.Clone(cfg.DeviceAliases)
 	}
 
 	subs := make([]profile.Profile, 0, len(cfg.Subs))

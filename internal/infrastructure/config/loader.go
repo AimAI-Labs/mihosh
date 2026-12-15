@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/AimAI-Labs/mihosh/pkg/utils"
 	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
 )
 
 var mu sync.Mutex
@@ -436,13 +438,15 @@ func loadLocked() (*Config, error) {
 
 	configFile := filepath.Join(configDir, "config.yaml")
 
-	// 配置文件不存在时返回错误，由调用方决定是否触发初始化引导
-	if _, err := os.Stat(configFile); os.IsNotExist(err) {
-		return nil, ErrConfigNotFound
+	raw, err := os.ReadFile(configFile)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, ErrConfigNotFound
+		}
+		return nil, err
 	}
 
 	reader := viper.New()
-	reader.SetConfigFile(configFile)
 	reader.SetConfigType("yaml")
 
 	// 预注册默认值，防止 Unmarshal 将 YAML 缺失字段重置为零值
@@ -456,7 +460,7 @@ func loadLocked() (*Config, error) {
 	reader.SetDefault("subs", []profile.Profile{})
 	reader.SetDefault("active_sub", "")
 
-	if err := reader.ReadInConfig(); err != nil {
+	if err := reader.ReadConfig(bytes.NewReader(raw)); err != nil {
 		return nil, err
 	}
 
@@ -465,6 +469,23 @@ func loadLocked() (*Config, error) {
 		return nil, err
 	}
 
+	cfg.DeviceAliases = readYAMLTopLevelStringMap(raw, "device_aliases")
 	restoreSubscriptionUsage(reader, &cfg)
 	return &cfg, nil
+}
+
+func readYAMLTopLevelStringMap(raw []byte, key string) map[string]string {
+	var parsed map[string]yaml.Node
+	if err := yaml.Unmarshal(raw, &parsed); err != nil {
+		return nil
+	}
+	node, ok := parsed[key]
+	if !ok {
+		return nil
+	}
+	var out map[string]string
+	if err := node.Decode(&out); err != nil || len(out) == 0 {
+		return nil
+	}
+	return out
 }

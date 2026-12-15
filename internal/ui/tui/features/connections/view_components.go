@@ -723,6 +723,7 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 	if s.topNModalMode {
 		return []common.InlineHelpHint{
 			{Key: "↑/↓", Desc: i18n.T("help.conns_topn.scroll")},
+			{Key: "Tab/←→", Desc: i18n.T("conns.topn.hint_dim")},
 			{Key: "Esc/q", Desc: i18n.T("help.conns_topn.close")},
 		}
 	}
@@ -753,6 +754,7 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 			common.InlineHelpHint{Key: "t", Desc: i18n.T("help.conns.hint_chart_range"), Tone: common.InlineHelpToneInfo},
 			common.InlineHelpHint{Key: "u", Desc: i18n.T("help.conns.hint_chart_up"), Tone: common.InlineHelpToneSuccess},
 			common.InlineHelpHint{Key: "d", Desc: i18n.T("help.conns.hint_chart_down"), Tone: common.InlineHelpToneInfo},
+			common.InlineHelpHint{Key: "g", Desc: i18n.T("conns.topn.hint_dim"), Tone: common.InlineHelpToneInfo},
 		)
 		if !s.readOnly {
 			hints = append(hints,

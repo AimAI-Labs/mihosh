@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
@@ -125,30 +126,29 @@ func writeConfigFile(cfg *Config, configDir, destination string) error {
 	}
 
 	return writeConfigAtomically(destination, 0600, func(out io.Writer) error {
-		if len(bytes.TrimSpace(existing)) == 0 {
-			return writer.WriteConfigTo(out)
-		}
 		var values bytes.Buffer
 		if err := writer.WriteConfigTo(&values); err != nil {
 			return err
 		}
-		var before, after yaml.Node
-		if err := yaml.Unmarshal(existing, &before); err != nil {
-			return err
-		}
+		var after yaml.Node
 		if err := yaml.Unmarshal(values.Bytes(), &after); err != nil {
 			return err
 		}
-		if len(before.Content) == 0 {
-			if _, err := out.Write(append(bytes.TrimSpace(existing), '\n')); err != nil {
+		setYAMLTopLevelStringMap(&after, "device_aliases", cfg.DeviceAliases)
+
+		if len(bytes.TrimSpace(existing)) > 0 {
+			var before yaml.Node
+			if err := yaml.Unmarshal(existing, &before); err != nil {
 				return err
 			}
-			_, err := values.WriteTo(out)
-			return err
-		}
-		if len(before.Content) == 1 && len(after.Content) == 1 {
-			preserveConfigNode(before.Content[0], after.Content[0], "")
-			after.HeadComment, after.FootComment = before.HeadComment, before.FootComment
+			if len(before.Content) == 0 {
+				if _, err := out.Write(append(bytes.TrimSpace(existing), '\n')); err != nil {
+					return err
+				}
+			} else if len(before.Content) == 1 && len(after.Content) == 1 {
+				preserveConfigNode(before.Content[0], after.Content[0], "")
+				after.HeadComment, after.FootComment = before.HeadComment, before.FootComment
+			}
 		}
 		encoder := yaml.NewEncoder(out)
 		encoder.SetIndent(2)
@@ -222,6 +222,50 @@ func subscriptionNodeUID(entry *yaml.Node) string {
 		}
 	}
 	return ""
+}
+
+// setYAMLTopLevelStringMap sets or deletes a flat string map at the YAML root
+// directly via yaml.Node so keys containing dots (such as IPv4 addresses) are not
+// split by Viper's key delimiter.
+func setYAMLTopLevelStringMap(doc *yaml.Node, key string, entries map[string]string) {
+	if doc == nil {
+		return
+	}
+	if len(doc.Content) == 0 {
+		doc.Kind = yaml.DocumentNode
+		doc.Content = []*yaml.Node{{Kind: yaml.MappingNode}}
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return
+	}
+	filtered := make([]*yaml.Node, 0, len(root.Content))
+	for i := 0; i < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			continue
+		}
+		filtered = append(filtered, root.Content[i], root.Content[i+1])
+	}
+	root.Content = filtered
+	if len(entries) == 0 {
+		return
+	}
+	keys := make([]string, 0, len(entries))
+	for k := range entries {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	mapNode := &yaml.Node{Kind: yaml.MappingNode}
+	for _, k := range keys {
+		mapNode.Content = append(mapNode.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k},
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: entries[k]},
+		)
+	}
+	root.Content = append(root.Content,
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
+		mapNode,
+	)
 }
 
 func writeConfigAtomically(path string, mode os.FileMode, write func(io.Writer) error) error {

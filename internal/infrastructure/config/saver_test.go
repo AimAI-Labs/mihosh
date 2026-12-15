@@ -194,3 +194,27 @@ func TestSavePreservesCoreAcceleratorStates(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, loaded.Core.Accelerators)
 }
+
+func TestSaveAndLoadDeviceAliasesDottedIP(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+
+	cfg := DefaultConfig
+	cfg.DeviceAliases = map[string]string{
+		"192.168.1.10": "Living Room TV",
+		"10.0.0.5":     "NAS",
+	}
+	require.NoError(t, Save(&cfg))
+
+	loaded, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, cfg.DeviceAliases, loaded.DeviceAliases)
+
+	// Deleting aliases clears device_aliases cleanly on an existing config.yaml.
+	cfg.DeviceAliases = map[string]string{}
+	require.NoError(t, Save(&cfg))
+
+	loaded, err = Load()
+	require.NoError(t, err)
+	require.Empty(t, loaded.DeviceAliases)
+}

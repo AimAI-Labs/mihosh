@@ -94,9 +94,11 @@ type State struct {
 	doubleClickDetector common.DoubleClickDetector[MouseTarget]
 	lastConnectionClick string
 
-	connGen    uint64
-	topNCache  *topNCache
-	queryCache *connQueryCache
+	connGen       uint64
+	topNCache     *topNCache
+	topNDim       components.TopNDimension
+	deviceAliases map[string]string
+	queryCache    *connQueryCache
 
 	client         *service.Client
 	readOnly       bool
@@ -342,6 +344,7 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		SiteTests:            siteTests,
 		SelectedSiteTest:     s.selectedSiteTest,
 		TopNItems:            topNItems,
+		TopNDim:              s.topNDim,
 		TopNModalMode:        s.topNModalMode,
 		TopNModalItems:       topNModalItems,
 		TopNModalScroll:      s.topNModalPanel.ScrollTop,
@@ -381,6 +384,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			next.chartTimeRange = s.chartTimeRange
 			next.chartHideUp = s.chartHideUp
 			next.chartHideDown = s.chartHideDown
+			next.topNDim = s.topNDim
+			next.deviceAliases = s.deviceAliases
 			return next, nil
 		}
 		s.readOnly = msg.ReadOnly
@@ -447,6 +452,12 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			case key.Matches(msg, common.Keys.Escape), key.Matches(msg, common.Keys.Enter), msg.String() == "q":
 				s.closeTopNModal()
 				return s, nil
+			case msg.Type == tea.KeyTab, key.Matches(msg, common.Keys.Right), msg.String() == "l":
+				s = s.CycleTopNDim(1)
+				return s, nil
+			case msg.Type == tea.KeyShiftTab, key.Matches(msg, common.Keys.Left), msg.String() == "h":
+				s = s.CycleTopNDim(-1)
+				return s, nil
 			}
 			items := s.CalculateTopN(0, 5*time.Minute)
 			s.topNModalPanel.SetMaxScroll(max(0, len(items)-5))
@@ -501,6 +512,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				s.chartHideUp = !s.chartHideUp
 			case msg.String() == "d":
 				s.chartHideDown = !s.chartHideDown
+			case msg.String() == "g":
+				s = s.CycleTopNDim(1)
 			case msg.String() == "i":
 				if !s.readOnly {
 					s = s.ToggleCurrentIPMask()

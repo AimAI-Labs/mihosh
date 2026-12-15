@@ -12,18 +12,28 @@ import (
 
 // ResolveTopNModalBounds 返回 TopN 弹窗在页面坐标系中的边界（右下为开区间）。
 func ResolveTopNModalBounds(items []TopNItem, width, height, scroll int) (left, top, right, bottom int) {
+	return ResolveTopNModalBoundsForDim(items, TopNByProcess, width, height, scroll)
+}
+
+// ResolveTopNModalBoundsForDim 返回指定维度的 TopN 弹窗边界。
+func ResolveTopNModalBoundsForDim(items []TopNItem, dim TopNDimension, width, height, scroll int) (left, top, right, bottom int) {
 	if width <= 0 || height <= 0 {
 		return 0, 0, 0, 0
 	}
-	return buildTopNModal(items, width, height, scroll).Bounds()
+	return buildTopNModal(items, dim, width, height, scroll).Bounds()
 }
 
 // RenderTopNModal 渲染吞吐量全量排行弹窗。
 func RenderTopNModal(items []TopNItem, width, height, scroll int) string {
-	return buildTopNModal(items, width, height, scroll).View()
+	return RenderTopNModalForDim(items, TopNByProcess, width, height, scroll)
 }
 
-func buildTopNModal(items []TopNItem, width, height, scroll int) dialog.Dialog {
+// RenderTopNModalForDim 渲染指定聚合维度的吞吐量全量排行弹窗。
+func RenderTopNModalForDim(items []TopNItem, dim TopNDimension, width, height, scroll int) string {
+	return buildTopNModal(items, dim, width, height, scroll).View()
+}
+
+func buildTopNModal(items []TopNItem, dim TopNDimension, width, height, scroll int) dialog.Dialog {
 	rankStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
 	nameStyle := lipgloss.NewStyle().Foreground(common.TokyoForeground())
 	bytesStyle := lipgloss.NewStyle().Foreground(common.TokyoBlue())
@@ -59,7 +69,11 @@ func buildTopNModal(items []TopNItem, width, height, scroll int) dialog.Dialog {
 	// 1. 计算最长网址/名称宽度
 	maxNameLen := 0
 	for _, item := range items {
-		l := lipgloss.Width(item.Name)
+		label := item.Name
+		if item.ConnCount > 0 {
+			label = fmt.Sprintf("%s (%d)", label, item.ConnCount)
+		}
+		l := lipgloss.Width(label)
 		if l > maxNameLen {
 			maxNameLen = l
 		}
@@ -119,6 +133,9 @@ func buildTopNModal(items []TopNItem, width, height, scroll int) dialog.Dialog {
 			if name == "" {
 				name = "-"
 			}
+			if item.ConnCount > 0 {
+				name = fmt.Sprintf("%s (%d)", name, item.ConnCount)
+			}
 			name = common.TruncateDisplay(name, nameColWidth)
 			name = common.PadString(name, nameColWidth)
 
@@ -164,7 +181,21 @@ func buildTopNModal(items []TopNItem, width, height, scroll int) dialog.Dialog {
 		end = totalRows
 	}
 
+	var dimTabs []string
+	activeTabStyle := lipgloss.NewStyle().Foreground(common.TokyoCyan()).Bold(true)
+	for d := TopNDimension(0); d < TopNDimCount; d++ {
+		title := TopNDimensionTitle(d)
+		if d == dim {
+			dimTabs = append(dimTabs, activeTabStyle.Render("["+title+"]"))
+		} else {
+			dimTabs = append(dimTabs, rankStyle.Render(title))
+		}
+	}
+	headerLine := strings.Join(dimTabs, rankStyle.Render("  "))
+	hintLine := common.DimStyle().Render(i18n.T("conns.topn.switch_hint"))
+
 	var content []string
+	content = append(content, headerLine, "")
 	if scroll > 0 {
 		content = append(content, common.DimStyle().Render(i18n.Tf("conns.topn_modal_more_up", scroll)))
 	}
@@ -172,9 +203,9 @@ func buildTopNModal(items []TopNItem, width, height, scroll int) dialog.Dialog {
 	if end < totalRows {
 		content = append(content, common.DimStyle().Render(i18n.Tf("conns.topn_modal_more_down", totalRows-end)))
 	}
+	content = append(content, "", hintLine)
 
-	// 加上下空行使其有类似 Padding(1, 0) 的效果
-	body := "\n" + strings.Join(content, "\n") + "\n"
+	body := strings.Join(content, "\n")
 	panelWidth := innerW + 4 // 对应 contentWidth = innerW
 	return dialog.Panel(i18n.T("conns.topn_modal_title"), body, panelWidth, width, height)
 }
