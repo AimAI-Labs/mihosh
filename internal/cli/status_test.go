@@ -3,10 +3,15 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,4 +142,104 @@ func TestRenderStatusPlainAndTable(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRenderStatusWidgetsAndCompact(t *testing.T) {
+	i18n.Init()
+	snap := buildStatusSnapshot(
+		"rule",
+		model.ConnectionsResponse{Connections: []model.Connection{{UploadSpeed: 512, DownloadSpeed: 2048}}},
+		model.MemoryResponse{Inuse: 4096, OSLimit: 8192},
+		map[string]model.Proxy{
+			"Proxy": {Name: "Proxy", Now: "HK-01", All: []string{"HK-01"}},
+			"HK-01": {Name: "HK-01", History: []model.Delay{{Delay: 0}, {Delay: 42}}},
+		},
+	)
+	require.Equal(t, "HK-01", snap.ActiveNode)
+	require.Equal(t, 42, snap.ActiveDelay)
+
+	var out bytes.Buffer
+	require.NoError(t, renderStatusWidget(&out, snap, statusWidgetTmux, false))
+	require.Contains(t, out.String(), "#[fg=cyan]Rule#[default] · HK-01 42ms")
+	require.Contains(t, out.String(), "↑512 B/s ↓2.0 KB/s")
+
+	out.Reset()
+	require.NoError(t, renderStatusWidget(&out, snap, statusWidgetTmux, true))
+	require.Equal(t, "#[fg=cyan]Rule#[default] · HK-01 42ms\n", out.String())
+
+	out.Reset()
+	require.NoError(t, renderStatusWidget(&out, snap, statusWidgetStarship, false))
+	require.Equal(t, "Rule·HK-01(42ms) ↓2.0 KB/s\n", out.String())
+
+	out.Reset()
+	require.NoError(t, renderStatusWidget(&out, snap, statusWidgetStarship, true))
+	require.Equal(t, "Rule·HK-01(42ms)\n", out.String())
+
+	out.Reset()
+	require.NoError(t, renderStatusWidget(&out, snap, statusWidgetWaybar, false))
+	var waybar map[string]string
+	require.NoError(t, json.Unmarshal(out.Bytes(), &waybar))
+	require.Equal(t, "rule", waybar["class"])
+	require.Equal(t, "rule", waybar["alt"])
+	require.Contains(t, waybar["text"], "Rule · HK-01 42ms")
+	require.Contains(t, waybar["tooltip"], "Connections: 1")
+
+	_, err := parseStatusWidgetFormat("invalid")
+	require.Error(t, err)
+}
+
+func TestCLIStatusWidgetCacheTTL(t *testing.T) {
+	i18n.Init()
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	t.Cleanup(func() {
+		statusFormat = ""
+		statusCompact = false
+		statusCacheTTL = 0
+		rootCmd.SetOut(nil)
+		rootCmd.SetArgs(nil)
+	})
+
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		switch r.URL.Path {
+		case "/configs":
+			_, _ = w.Write([]byte(`{"mode":"rule"}`))
+		case "/connections":
+			_, _ = w.Write([]byte(`{"connections":[{"id":"c1","uploadSpeed":100,"downloadSpeed":200}]}`))
+		case "/memory":
+			_, _ = w.Write([]byte(`{"inuse":1024,"oslimit":2048}`))
+		case "/proxies":
+			_, _ = w.Write([]byte(`{"proxies":{"Proxy":{"name":"Proxy","type":"Selector","all":["SG-1"],"now":"SG-1"},"SG-1":{"name":"SG-1","history":[{"delay":33}]}}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	cfg := config.DefaultConfig
+	cfg.Core.Mode = "external"
+	cfg.Core.ExternalController = srv.URL
+	require.NoError(t, config.Save(&cfg))
+
+	var out bytes.Buffer
+	rootCmd.SetOut(&out)
+
+	// First run populates cache (4 endpoints).
+	rootCmd.SetArgs([]string{"status", "--format", "starship", "--compact", "--cache-ttl", "5s"})
+	require.NoError(t, rootCmd.Execute())
+	require.Equal(t, "Rule·SG-1(33ms)\n", out.String())
+	require.Equal(t, int32(4), calls.Load())
+
+	// Second run within TTL hits cache without network requests.
+	out.Reset()
+	rootCmd.SetArgs([]string{"status", "--format", "starship", "--compact", "--cache-ttl", "5s"})
+	require.NoError(t, rootCmd.Execute())
+	require.Equal(t, "Rule·SG-1(33ms)\n", out.String())
+	require.Equal(t, int32(4), calls.Load())
+
+	// Expired cache key triggers fresh fetch.
+	now := time.Now()
+	_, ok := readStatusCache(statusCacheKey("", srv.URL), 10*time.Millisecond, now.Add(time.Second))
+	require.False(t, ok)
 }

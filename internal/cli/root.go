@@ -328,6 +328,15 @@ func localizeCommands() {
 	if f := statusCmd.Flags().Lookup("output"); f != nil {
 		f.Usage = i18n.T("cli.status.flag_output")
 	}
+	if f := statusCmd.Flags().Lookup("format"); f != nil {
+		f.Usage = i18n.T("cli.status.flag_format")
+	}
+	if f := statusCmd.Flags().Lookup("compact"); f != nil {
+		f.Usage = i18n.T("cli.status.flag_compact")
+	}
+	if f := statusCmd.Flags().Lookup("cache-ttl"); f != nil {
+		f.Usage = i18n.T("cli.status.flag_cache_ttl")
+	}
 	if f := configShowCmd.Flags().Lookup("output"); f != nil {
 		f.Usage = i18n.T("cli.config.show.flag_output")
 	}
