@@ -173,7 +173,7 @@ func TestControllerReadCommandsBindTargetBeforeExecution(t *testing.T) {
 		{"nodes", func(c *api.Client) tea.Cmd { return nodes.FetchSnapshot(c, true) }},
 		{"connections", connections.FetchConnections}, {"rules", rules.FetchRules},
 		{"memory", fetchMemory},
-		{"auto-refresh", func(c *api.Client) tea.Cmd { return fetchAutoRefresh(c, nodes.State{}) }},
+		{"auto-refresh", func(c *api.Client) tea.Cmd { return fetchAutoRefresh(c, nodes.State{}, messages.NextNodeSequence()) }},
 	} {
 		t.Run(makeCommand.name, func(t *testing.T) {
 			m, _ := targetTestModel(t)
@@ -217,7 +217,7 @@ func TestAutoRefreshKeepsOneTargetAcrossRequests(t *testing.T) {
 	}))
 	defer a.Close()
 	client = api.NewClient(config.MihomoEndpoint{ExternalController: a.URL}, 1000)
-	cmd := fetchAutoRefresh(client, nodes.State{})
+	cmd := fetchAutoRefresh(client, nodes.State{}, messages.NextNodeSequence())
 	result := cmd().(messages.CoreHTTPMsg)
 	refresh, ok := result.Payload.(messages.AutoRefreshMsg)
 	require.True(t, ok)

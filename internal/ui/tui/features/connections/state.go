@@ -24,11 +24,26 @@ const (
 	connsTopNDefaultCount    = 5
 )
 
+// BindTarget cancels outstanding batch work before changing controllers.
+func (s State) BindTarget(parent context.Context) State {
+	if s.cancelTarget != nil {
+		s.cancelTarget()
+	}
+	if parent == nil {
+		parent = context.Background()
+	}
+	s.targetCtx, s.cancelTarget = context.WithCancel(parent)
+	return s
+}
+
 // State 连接页面完整状态
 type State struct {
-	Connections *model.ConnectionsResponse
-	PrevConnIDs map[string]model.Connection
-	lastWSAt    time.Time
+	targetCtx    context.Context
+	cancelTarget context.CancelFunc
+	Connections  *model.ConnectionsResponse
+	prevConnIDs  map[string]int
+	prevWS       []model.Connection
+	lastWSAt     time.Time
 	// Ring Buffer for closed connections (bounded at common.ClosedConnCap)
 	closedConns       []model.Connection
 	closedTimes       []time.Time        // 新增：记录关闭时间
@@ -354,11 +369,14 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if msg.Reset {
 			s.CancelTest()
 			next := NewState(msg.ProxyURL, model.DefaultSiteTests(), s.client, s.timeout, s.chartData)
+			next.targetCtx, next.cancelTarget = s.targetCtx, s.cancelTarget
 			next.readOnly = msg.ReadOnly
 			next.pageHidden = s.pageHidden
 			next.connIPRequestID = s.connIPRequestID
 			next.unlock.width, next.unlock.height = s.unlock.width, s.unlock.height
 			next.currentIPFetcher = s.currentIPFetcher
+			next.currentIP.requestID = s.currentIP.requestID + 1
+			next.currentIP.masked = s.currentIP.masked
 			next.chartStyle = s.chartStyle
 			next.chartTimeRange = s.chartTimeRange
 			next.chartHideUp = s.chartHideUp
@@ -623,8 +641,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 					s.selectionCleared = true
 					s.filterList.SetItemCount(s.filteredConnCount())
 					return s, tea.Sequence(
-						CloseConnectionsByIDs(s.client, ids),
-						FetchConnections(s.client),
+						closeConnectionsContext(s.targetCtx, s.client, ids),
+						fetchConnectionsContext(s.targetCtx, s.client),
 					)
 				}
 				if s.paused && s.frozenConnections != nil {

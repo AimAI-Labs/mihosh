@@ -14,11 +14,18 @@ import (
 )
 
 func FetchConnections(client *service.Client) tea.Cmd {
+	return fetchConnectionsContext(context.Background(), client)
+}
+
+func fetchConnectionsContext(ctx context.Context, client *service.Client) tea.Cmd {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if client == nil {
 		return nil
 	}
 	return messages.CoreRequest(client, func(client *service.Client) tea.Msg {
-		conns, err := client.GetConnections()
+		conns, err := client.GetConnectionsContext(ctx)
 		if err != nil {
 			return messages.ErrMsg{Err: err}
 		}
@@ -54,6 +61,13 @@ func CloseAllConnections(client *service.Client) tea.Cmd {
 
 // CloseConnectionsByIDs 按活跃连接 ID 批量关闭筛选命中的连接（限制并发为 model.TestConcurrency）
 func CloseConnectionsByIDs(client *service.Client, ids []string) tea.Cmd {
+	return closeConnectionsContext(context.Background(), client, ids)
+}
+
+func closeConnectionsContext(ctx context.Context, client *service.Client, ids []string) tea.Cmd {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if client == nil {
 		return nil
 	}
@@ -80,13 +94,25 @@ func CloseConnectionsByIDs(client *service.Client, ids []string) tea.Cmd {
 			closed int
 			failed int
 		)
+	dispatch:
 		for _, id := range unique {
-			sem <- struct{}{}
+			select {
+			case <-ctx.Done():
+				break dispatch
+			case sem <- struct{}{}:
+			}
+			if ctx.Err() != nil {
+				<-sem
+				break
+			}
 			wg.Add(1)
 			go func(connID string) {
 				defer wg.Done()
 				defer func() { <-sem }()
-				err := client.CloseConnection(connID)
+				if ctx.Err() != nil {
+					return
+				}
+				err := client.CloseConnectionContext(ctx, connID)
 				mu.Lock()
 				if err != nil {
 					failed++
@@ -97,7 +123,7 @@ func CloseConnectionsByIDs(client *service.Client, ids []string) tea.Cmd {
 			}(id)
 		}
 		wg.Wait()
-		return messages.FilteredConnectionsClosedMsg{Closed: closed, Failed: failed}
+		return messages.FilteredConnectionsClosedMsg{Closed: closed, Failed: failed, Skipped: len(unique) - closed - failed}
 	})
 }
 

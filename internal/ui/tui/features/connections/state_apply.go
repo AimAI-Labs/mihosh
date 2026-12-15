@@ -20,13 +20,14 @@ func (s State) applyWSConnectionsAt(data service.ConnectionsData, now time.Time)
 		dt = now.Sub(s.lastWSAt).Seconds()
 	}
 
-	currentIDs := make(map[string]model.Connection, len(data.Connections))
+	currentIDs := make(map[string]int, len(data.Connections))
 	conns := make([]model.Connection, len(data.Connections))
 	for i, conn := range data.Connections {
 		dlSpeed := conn.DownloadSpeed
 		ulSpeed := conn.UploadSpeed
 		if dlSpeed == 0 && ulSpeed == 0 && dt > 0 {
-			if prev, exists := s.PrevConnIDs[conn.ID]; exists {
+			if idx, exists := s.prevConnIDs[conn.ID]; exists {
+				prev := &s.prevWS[idx]
 				if d := conn.Download - prev.Download; d > 0 {
 					dlSpeed = int64(float64(d) / dt)
 				}
@@ -35,38 +36,17 @@ func (s State) applyWSConnectionsAt(data service.ConnectionsData, now time.Time)
 				}
 			}
 		}
-		item := model.Connection{
-			ID:            conn.ID,
-			Upload:        conn.Upload,
-			Download:      conn.Download,
-			Start:         conn.Start,
-			Chains:        conn.Chains,
-			Rule:          conn.Rule,
-			RulePayload:   conn.RulePayload,
-			DownloadSpeed: dlSpeed,
-			UploadSpeed:   ulSpeed,
-			Metadata: model.Metadata{
-				Network:         conn.Metadata.Network,
-				Type:            conn.Metadata.Type,
-				SourceIP:        conn.Metadata.SourceIP,
-				DestinationIP:   conn.Metadata.DestinationIP,
-				SourcePort:      conn.Metadata.SourcePort,
-				DestinationPort: conn.Metadata.DestinationPort,
-				Host:            conn.Metadata.Host,
-				Process:         conn.Metadata.Process,
-				ProcessPath:     conn.Metadata.ProcessPath,
-			},
-		}
-		currentIDs[conn.ID] = item
-		conns[i] = item
+		conn.DownloadSpeed, conn.UploadSpeed = dlSpeed, ulSpeed
+		currentIDs[conn.ID] = i
+		conns[i] = conn
 	}
 
 	// 检测已关闭的连接写入 Ring Buffer
-	if s.PrevConnIDs != nil {
+	if s.prevConnIDs != nil {
 		hasClosed := false
-		for id, conn := range s.PrevConnIDs {
+		for id, idx := range s.prevConnIDs {
 			if _, exists := currentIDs[id]; !exists {
-				s.appendClosed(conn)
+				s.appendClosed(s.prevWS[idx])
 				hasClosed = true
 			}
 		}
@@ -74,7 +54,8 @@ func (s State) applyWSConnectionsAt(data service.ConnectionsData, now time.Time)
 			s.rebuildCachedClosedConns()
 		}
 	}
-	s.PrevConnIDs = currentIDs
+	s.prevWS = conns
+	s.prevConnIDs = currentIDs
 	s.lastWSAt = now
 	return s.ApplyConnections(&model.ConnectionsResponse{
 		DownloadTotal: data.DownloadTotal,
@@ -195,7 +176,8 @@ func (s State) UpdateTimeout(timeout int) State {
 
 // ResetPrevConnIDs 重置连接快照（切换到连接页时调用）
 func (s State) ResetPrevConnIDs() State {
-	s.PrevConnIDs = nil
+	s.prevConnIDs = nil
+	s.prevWS = nil
 	return s
 }
 

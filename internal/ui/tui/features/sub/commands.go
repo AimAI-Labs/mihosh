@@ -78,16 +78,16 @@ func deleteSubCmd(svc *service.ProfileService, uid string) tea.Cmd {
 }
 
 // UpdateSubCmd 拉取/更新某订阅的原始配置。
-func UpdateSubCmd(svc *service.ProfileService, uid string) tea.Cmd {
-	return updateSubCmd(svc, uid, nil)
+func UpdateSubCmd(ctx context.Context, svc *service.ProfileService, uid string) tea.Cmd {
+	return updateSubCmd(ctx, svc, uid, nil)
 }
 
-func updateSubCmd(svc *service.ProfileService, uid string, useProxy *bool) tea.Cmd {
+func updateSubCmd(ctx context.Context, svc *service.ProfileService, uid string, useProxy *bool) tea.Cmd {
 	return func() tea.Msg {
 		if svc == nil {
 			return messages.SubFetchErrorMsg{UID: uid, Err: errNoService, UseProxy: useProxy}
 		}
-		result, err := svc.UpdateProfileWithProxy(context.Background(), uid, useProxy)
+		result, err := svc.UpdateProfileWithProxy(ctx, uid, useProxy)
 		if err != nil {
 			return messages.SubFetchErrorMsg{UID: uid, Err: err, UseProxy: useProxy}
 		}
@@ -96,12 +96,12 @@ func updateSubCmd(svc *service.ProfileService, uid string, useProxy *bool) tea.C
 }
 
 // UpdateAllRemoteSubsCmd 一键批量更新全部远程订阅。
-func UpdateAllRemoteSubsCmd(svc *service.ProfileService) tea.Cmd {
+func UpdateAllRemoteSubsCmd(ctx context.Context, svc *service.ProfileService) tea.Cmd {
 	return func() tea.Msg {
 		if svc == nil {
 			return messages.SubBatchFetchDoneMsg{Err: errNoService}
 		}
-		res, err := svc.UpdateAllRemoteProfiles(context.Background())
+		res, err := svc.UpdateAllRemoteProfiles(ctx)
 		return messages.SubBatchFetchDoneMsg{
 			Total:   res.Total,
 			Updated: res.Updated,
@@ -114,13 +114,13 @@ func UpdateAllRemoteSubsCmd(svc *service.ProfileService) tea.Cmd {
 }
 
 // UpdateRemoteSubsCmd updates the given subset of remote subscription UIDs concurrently.
-func UpdateRemoteSubsCmd(svc *service.ProfileService, uids []string) tea.Cmd {
+func UpdateRemoteSubsCmd(ctx context.Context, svc *service.ProfileService, uids []string) tea.Cmd {
 	targets := append([]string(nil), uids...)
 	return func() tea.Msg {
 		if svc == nil {
 			return messages.SubBatchFetchDoneMsg{Err: errNoService}
 		}
-		res := svc.BatchUpdateRemoteProfiles(context.Background(), targets)
+		res := svc.BatchUpdateRemoteProfiles(ctx, targets)
 		return messages.SubBatchFetchDoneMsg{
 			Total:   res.Total,
 			Updated: res.Updated,
@@ -132,12 +132,12 @@ func UpdateRemoteSubsCmd(svc *service.ProfileService, uids []string) tea.Cmd {
 }
 
 // AutoUpdateDueSubsCmd 检查并更新所有达到定时自动更新周期的远程订阅。
-func AutoUpdateDueSubsCmd(svc *service.ProfileService) tea.Cmd {
+func AutoUpdateDueSubsCmd(ctx context.Context, svc *service.ProfileService) tea.Cmd {
 	return func() tea.Msg {
 		if svc == nil {
 			return messages.SubBatchFetchDoneMsg{Auto: true}
 		}
-		res, err := svc.UpdateDueRemoteProfiles(context.Background(), time.Now())
+		res, err := svc.UpdateDueRemoteProfiles(ctx, time.Now())
 		return messages.SubBatchFetchDoneMsg{
 			Total:   res.Total,
 			Updated: res.Updated,

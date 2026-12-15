@@ -45,11 +45,16 @@ func FetchSnapshot(client *service.Client, withMode bool) tea.Cmd {
 		return nil
 	}
 	snapshot := client.Snapshot()
-	proxies := messages.CoreRequest(snapshot, func(client *service.Client) tea.Msg { return ReadSnapshot(client, false) })
+	seq := messages.NextNodeSequence()
+	proxies := messages.CoreRequest(snapshot, func(client *service.Client) tea.Msg {
+		result := ReadSnapshot(client, false)
+		result.Sequence = seq
+		return result
+	})
 	if !withMode {
 		return proxies
 	}
-	mode := messages.CoreRequest(snapshot, func(client *service.Client) tea.Msg { return readMode(client) })
+	mode := messages.CoreRequest(snapshot, func(client *service.Client) tea.Msg { result := readMode(client); result.Sequence = seq; return result })
 	return tea.Batch(proxies, mode)
 }
 
@@ -61,7 +66,10 @@ func SelectProxy(client *service.Client, group, proxy string) tea.Cmd {
 		if err := client.SelectProxy(group, proxy); err != nil {
 			return messages.ErrMsg{Err: err}
 		}
-		return ReadSnapshot(client, false)
+		seq := messages.NextNodeSequence()
+		result := ReadSnapshot(client, false)
+		result.Sequence = seq
+		return result
 	})
 }
 

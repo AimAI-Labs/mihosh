@@ -1,10 +1,12 @@
 package sub
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
@@ -487,4 +489,47 @@ func TestSubscriptionConcurrentDifferentProfileUpdatesAndDuplicateGuard(t *testi
 	s = s.ClearUpdating(b.UID)
 	require.False(t, s.IsUpdatingUID(b.UID))
 	require.Zero(t, s.updateAnimFrame)
+}
+
+func TestSubscriptionCommandsStopWithApplication(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	var hits atomic.Int32
+	started := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		select {
+		case <-r.Context().Done():
+		case <-time.After(3 * time.Second):
+		}
+	}))
+	defer server.Close()
+	svc := service.NewProfileService(nil)
+	p, err := svc.AddProfile("sample", service.SubSource{URL: server.URL, UpdateInterval: 1})
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan tea.Msg, 1)
+	go func() { done <- UpdateSubCmd(ctx, svc, p.UID)() }()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("request did not start")
+	}
+	cancel()
+	select {
+	case msg := <-done:
+		require.ErrorIs(t, msg.(messages.SubFetchErrorMsg).Err, context.Canceled)
+	case <-time.After(time.Second):
+		t.Fatal("subscription was not canceled")
+	}
+	for _, cmd := range []tea.Cmd{UpdateAllRemoteSubsCmd(ctx, svc), UpdateRemoteSubsCmd(ctx, svc, []string{p.UID}), AutoUpdateDueSubsCmd(ctx, svc)} {
+		result := cmd().(messages.SubBatchFetchDoneMsg)
+		require.Len(t, result.Items, 1)
+		require.Equal(t, "canceled", result.Items[0].Stage)
+	}
+	require.EqualValues(t, 1, hits.Load())
 }

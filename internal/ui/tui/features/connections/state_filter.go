@@ -1,7 +1,7 @@
 package connections
 
 import (
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -172,49 +172,47 @@ func queryConnections(conns []model.Connection, q ConnQuery, now time.Time) []mo
 		return nil
 	}
 
-	var result []model.Connection
-	if !q.HasActiveFilter() {
-		if q.SortBy == ConnSortDefault {
-			return conns
+	filter := q.HasActiveFilter()
+	if !filter && q.SortBy == ConnSortDefault {
+		return conns
+	}
+	// Sort indexes so comparisons and swaps never copy full metadata records.
+	order := make([]int, 0, len(conns))
+	for i := range conns {
+		if !filter || connMatchesQuery(conns[i], q) {
+			order = append(order, i)
 		}
-		result = make([]model.Connection, len(conns))
-		copy(result, conns)
-	} else {
-		result = make([]model.Connection, 0, len(conns))
-		for _, conn := range conns {
-			if connMatchesQuery(conn, q) {
-				result = append(result, conn)
+	}
+	if q.SortBy != ConnSortDefault && len(order) > 1 {
+		var starts map[string]time.Time
+		if q.SortBy == ConnSortStart || q.SortBy == ConnSortDuration {
+			starts = make(map[string]time.Time, len(order))
+			for _, i := range order {
+				start := conns[i].Start
+				if _, ok := starts[start]; !ok {
+					starts[start] = parseConnStart(start)
+				}
 			}
 		}
-	}
-
-	if q.SortBy == ConnSortDefault || len(result) <= 1 {
-		return result
-	}
-
-	var starts map[string]time.Time
-	if q.SortBy == ConnSortStart || q.SortBy == ConnSortDuration {
-		starts = make(map[string]time.Time, len(result))
-		for _, conn := range result {
-			if _, parsed := starts[conn.Start]; !parsed {
-				starts[conn.Start] = parseConnStart(conn.Start)
+		slices.SortFunc(order, func(i, j int) int {
+			cmp := compareConnections(&conns[i], &conns[j], q.SortBy, now, starts)
+			if cmp == 0 {
+				return i - j
 			}
-		}
+			if q.SortDesc {
+				return -cmp
+			}
+			return cmp
+		})
 	}
-	sort.SliceStable(result, func(i, j int) bool {
-		cmp := compareConnections(result[i], result[j], q.SortBy, now, starts)
-		if cmp == 0 {
-			return false
-		}
-		if q.SortDesc {
-			return cmp > 0
-		}
-		return cmp < 0
-	})
+	result := make([]model.Connection, len(order))
+	for i, idx := range order {
+		result[i] = conns[idx]
+	}
 	return result
 }
 
-func compareConnections(a, b model.Connection, by ConnSortField, now time.Time, starts map[string]time.Time) int {
+func compareConnections(a, b *model.Connection, by ConnSortField, now time.Time, starts map[string]time.Time) int {
 	switch by {
 	case ConnSortSpeed:
 		sa := a.DownloadSpeed + a.UploadSpeed
@@ -268,7 +266,7 @@ func parseConnStart(raw string) time.Time {
 	return time.Time{}
 }
 
-func durationFromConnStart(conn model.Connection, start, now time.Time) time.Duration {
+func durationFromConnStart(conn *model.Connection, start, now time.Time) time.Duration {
 	if start.IsZero() {
 		return 0
 	}

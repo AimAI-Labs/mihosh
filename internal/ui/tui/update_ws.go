@@ -111,6 +111,7 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		m.nodesState = m.nodesState.ApplyProxies(msg)
 
 	case messages.ConfigModeMsg:
+		m.modeSequence = messages.NextNodeSequence()
 		prevMode := m.nodesState.Mode
 		m.nodesState = m.nodesState.ApplyConfigMode(msg.Mode)
 		if prevMode != "" && msg.Mode != "" && !strings.EqualFold(prevMode, msg.Mode) {
@@ -119,6 +120,16 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		}
 
 	case messages.NodeSnapshotMsg:
+		if msg.Sequence != 0 {
+			msg.HasMode = msg.HasMode && msg.Sequence >= m.modeSequence
+			msg.HasProxies = msg.HasProxies && msg.Sequence >= m.proxySequence
+			if msg.HasMode {
+				m.modeSequence = msg.Sequence
+			}
+			if msg.HasProxies {
+				m.proxySequence = msg.Sequence
+			}
+		}
 		prevProxy, _, _ := m.nodesState.GetActiveProxyAndDelay()
 		previousMode := m.nodesState.Mode
 		if msg.HasProxies {
@@ -244,11 +255,28 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 			if !m.connectionReady {
 				return m, sysStatus
 			}
-			return m, tea.Batch(sysStatus, fetchAutoRefresh(m.client, m.nodesState))
+			cmd := m.startAutoRefresh(false)
+			return m, tea.Batch(sysStatus, cmd)
 		}
 		return m, sysStatus
 
 	case messages.AutoRefreshMsg:
+		if msg.Sequence != 0 && m.refreshPending == msg.Sequence {
+			m.refreshPending = 0
+			if m.refreshAgain {
+				m.refreshAgain = false
+				cmd := m.startAutoRefresh(false)
+				return m, cmd
+			}
+		}
+		if msg.Sequence < m.modeSequence || msg.Sequence < m.proxySequence {
+			return m, nil
+		}
+		if msg.Err != nil {
+			m.publishError(msg.Err)
+			return m, nil
+		}
+		m.modeSequence, m.proxySequence = msg.Sequence, msg.Sequence
 		m.nodesState = m.nodesState.ApplySnapshot(msg.Result)
 		m.nodesState = m.nodesState.ApplyConfigMode(msg.Result.Mode)
 		m.autoRefreshSynced = true
@@ -345,12 +373,21 @@ func (m *Model) fetchNodes() tea.Cmd {
 	return nodes.FetchSnapshot(m.client, true)
 }
 
+func (m *Model) startAutoRefresh(force bool) tea.Cmd {
+	if m.refreshPending != 0 {
+		m.refreshAgain = m.refreshAgain || force
+		return nil
+	}
+	m.refreshPending = messages.NextNodeSequence()
+	return fetchAutoRefresh(m.client, m.nodesState, m.refreshPending)
+}
+
 // refreshOnConnect 每次连接就绪进入界面时自动触发一次全量刷新，避免部分页面或状态栏信息未及时展示。
 func (m *Model) refreshOnConnect() tea.Cmd {
 	var cmds []tea.Cmd
 	if m.client != nil {
 		cmds = append(cmds,
-			fetchAutoRefresh(m.client, m.nodesState),
+			m.startAutoRefresh(true),
 			connections.FetchConnections(m.client),
 			rules.FetchRules(m.client),
 		)
@@ -388,6 +425,7 @@ func (m *Model) applyStoredConfig(cfg *service.Config) {
 	}
 	m.config = cfg
 	m.settingsState.SetConfig(cfg)
+	m.subState = m.subState.WithDiffOptions(cfg.FileDiffOptions)
 	m.nodesState = m.nodesState.UpdateTestConfig(cfg.TestURL, cfg.Timeout)
 	m.connsState = m.connsState.UpdateTimeout(cfg.Timeout)
 	if cfg.Language != previousLanguage {

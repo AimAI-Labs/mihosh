@@ -36,16 +36,18 @@ type Model struct {
 	coreSvc    *service.CoreService
 
 	// 路由与布局
-	currentPage           layout.PageType
-	width                 int
-	height                int
-	showHelp              bool
-	autoRefreshRemaining  int
-	autoRefreshSynced     bool
-	autoRefreshSyncedTTL  int
-	uiTickPending         bool
-	connTickActive        bool
-	placeholderTickActive bool
+	currentPage                                 layout.PageType
+	width                                       int
+	height                                      int
+	showHelp                                    bool
+	autoRefreshRemaining                        int
+	refreshPending, modeSequence, proxySequence uint64
+	refreshAgain                                bool
+	autoRefreshSynced                           bool
+	autoRefreshSyncedTTL                        int
+	uiTickPending                               bool
+	connTickActive                              bool
+	placeholderTickActive                       bool
 
 	// 共享图表数据（Connections 页面和 StatusBar 共用）
 	chartData *model.ChartData
@@ -126,10 +128,10 @@ func NewModel(app *bootstrap.App) Model {
 		wsCtx:                wsCtx,
 		wsCancel:             wsCancel,
 		nodesState:           nodes.NewState(client, testURL, timeout).SetServices(app.ConfigSvc, app.CoreSvc).SetTestLifetime(wsCtx),
-		connsState:           connections.NewState(service.MixedPortToProxyURL(app.Target.Endpoint.MixedPort), model.DefaultSiteTests(), client, timeout, chartData),
+		connsState:           connections.NewState(service.EndpointProxyURL(app.Target.Endpoint), model.DefaultSiteTests(), client, timeout, chartData).BindTarget(wsCtx),
 		logsState:            logs.NewState(app.IPResolver),
 		rulesState:           rules.NewState(client, app.ConfigSvc, app.CoreSvc).SetConfigPath(app.Target.ConfigPath),
-		subState:             sub.NewState(app.ProfileSvc),
+		subState:             sub.NewState(app.ProfileSvc).WithDiffOptions(cfg.FileDiffOptions).WithLifetime(wsCtx),
 		settingsState:        settings.NewState(app.ConfigSvc, client).SetCoreService(app.CoreSvc),
 		autoRefreshRemaining: cfg.AutoRefreshInterval,
 		uiTickPending:        cfg.AutoRefreshInterval > 0,

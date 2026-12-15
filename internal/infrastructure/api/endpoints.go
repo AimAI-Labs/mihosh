@@ -106,7 +106,11 @@ func (c *Client) GetGroups() (map[string]model.Group, []string, error) {
 
 // GetConnections 获取连接信息
 func (c *Client) GetConnections() (*model.ConnectionsResponse, error) {
-	data, err := c.DoRequest("GET", "/connections", nil)
+	return c.GetConnectionsContext(context.Background())
+}
+
+func (c *Client) GetConnectionsContext(ctx context.Context) (*model.ConnectionsResponse, error) {
+	data, err := c.doRequest(ctx, "GET", "/connections", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +125,11 @@ func (c *Client) GetConnections() (*model.ConnectionsResponse, error) {
 
 // CloseConnection 关闭指定连接
 func (c *Client) CloseConnection(id string) error {
-	_, err := c.DoRequest("DELETE", "/connections/"+url.PathEscape(id), nil)
+	return c.CloseConnectionContext(context.Background(), id)
+}
+
+func (c *Client) CloseConnectionContext(ctx context.Context, id string) error {
+	_, err := c.doRequest(ctx, "DELETE", "/connections/"+url.PathEscape(id), nil)
 	return err
 }
 

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 )
 
@@ -38,5 +39,17 @@ func BenchmarkLogBurst(b *testing.B) {
 				}
 			})
 		}
+	}
+}
+
+func TestLongLogStreamStaysBounded(t *testing.T) {
+	s := NewState(nil)
+	batch := make([]model.LogEntry, 500)
+	for i := range 2000 {
+		batch[0].Payload = fmt.Sprint(i)
+		s = s.AppendLogs(batch, 1)
+	}
+	if len(s.Logs()) != common.LogsCap || s.droppedLogs != 2000 || len(s.logBuf) != common.LogsCap {
+		t.Fatal("log window or drop counter drifted")
 	}
 }

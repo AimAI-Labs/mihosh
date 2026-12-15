@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/gorilla/websocket"
 )
 
@@ -36,32 +37,9 @@ type ConnectionsData struct {
 	Connections   []ConnectionData `json:"connections"`
 }
 
-// ConnectionData 单个连接数据
-type ConnectionData struct {
-	ID            string         `json:"id"`
-	Metadata      ConnectionMeta `json:"metadata"`
-	Upload        int64          `json:"upload"`
-	Download      int64          `json:"download"`
-	Start         string         `json:"start"`
-	Chains        []string       `json:"chains"`
-	Rule          string         `json:"rule"`
-	RulePayload   string         `json:"rulePayload"`
-	DownloadSpeed int64          `json:"downloadSpeed"`
-	UploadSpeed   int64          `json:"uploadSpeed"`
-}
-
-// ConnectionMeta 连接元数据
-type ConnectionMeta struct {
-	Network         string `json:"network"`
-	Type            string `json:"type"`
-	SourceIP        string `json:"sourceIP"`
-	DestinationIP   string `json:"destinationIP"`
-	SourcePort      string `json:"sourcePort"`
-	DestinationPort string `json:"destinationPort"`
-	Host            string `json:"host"`
-	Process         string `json:"process"`
-	ProcessPath     string `json:"processPath"`
-}
+// HTTP and WebSocket snapshots use the same wire fields.
+type ConnectionData = model.Connection
+type ConnectionMeta = model.Metadata
 
 // LogData 日志数据
 type LogData struct {

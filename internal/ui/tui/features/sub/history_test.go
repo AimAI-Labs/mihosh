@@ -68,6 +68,21 @@ func TestSubHistoryModalListDiffAndRollback(t *testing.T) {
 		t.Fatalf("diff modal did not show old/new lines:\n%s", renderedDiff)
 	}
 
+	// A relaxed preview must be clearly labeled, and switching back is strict.
+	s, cmd = s.Update(newRuneKey("o"))
+	if cmd == nil || s.history.ignore == 0 {
+		t.Fatal("missing relaxed preview")
+	}
+	s, _ = s.Update(cmd())
+	if !strings.Contains(ansi.Strip(RenderSubPage(s.ToPageState(100, 26))), i18n.T("sub.history.filtered")) {
+		t.Fatal("filter is hidden")
+	}
+	s, cmd = s.Update(newRuneKey("o"))
+	s, _ = s.Update(cmd())
+	if s.history.ignore != 0 {
+		t.Fatal("strict preview was not restored")
+	}
+
 	// Press 'r' to rollback
 	s, rbCmd := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("r")})
 	if s.history.mode != historyClosed || rbCmd == nil {

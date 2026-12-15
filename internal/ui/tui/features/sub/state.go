@@ -7,6 +7,7 @@ package sub
 // 「编辑覆写」改为外部编辑器（按 m），不在 TUI 内维护弹窗状态。
 
 import (
+	"context"
 	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -26,6 +27,7 @@ const (
 
 // State 订阅页完整状态。
 type State struct {
+	lifetime     context.Context
 	subs         []service.Profile
 	filteredIdx  []int // 过滤后的订阅在 subs 中的索引
 	activeUID    string
@@ -47,6 +49,8 @@ type State struct {
 	deleteUID    string
 	deleting     bool
 	file         fileView
+	diffOptions  *service.FileDiffOptions
+	savingDiff   bool
 	history      historyView
 
 	// 鼠标双击
@@ -61,6 +65,8 @@ type State struct {
 }
 
 const subUpdateAnimInterval = 80 * time.Millisecond
+
+func (s State) WithLifetime(ctx context.Context) State { s.lifetime = ctx; return s }
 
 // NewState 初始化订阅配置状态
 func NewState(svc *service.ProfileService) State {
@@ -176,6 +182,12 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		s.deleting = false
 		if msg.Err == nil {
 			s = s.ClearUpdating(msg.UID)
+		}
+		return s, nil
+	case messages.SubDiffSavedMsg:
+		s.savingDiff = false
+		if msg.Options != s.currentDiffOptions() {
+			return s, s.saveDiffOptions()
 		}
 		return s, nil
 	case messages.SubFileLoadedMsg:
@@ -374,7 +386,7 @@ func (s State) updateSelected(useProxy *bool) (State, tea.Cmd) {
 		return s, nil
 	}
 	s = s.SetUpdating(p.UID)
-	return s, updateSubCmd(s.svc, p.UID, useProxy)
+	return s, updateSubCmd(s.lifetime, s.svc, p.UID, useProxy)
 }
 
 // updateAllRemote 一键批量更新全部远程订阅（跳过已处于单条更新中的订阅）。
@@ -384,7 +396,7 @@ func (s State) updateAllRemote() (State, tea.Cmd) {
 	}
 	if len(s.updatingUIDs) == 0 {
 		s.batchUpdating = true
-		return s, UpdateAllRemoteSubsCmd(s.svc)
+		return s, UpdateAllRemoteSubsCmd(s.lifetime, s.svc)
 	}
 	var remaining []string
 	for _, p := range s.subs {
@@ -396,7 +408,7 @@ func (s State) updateAllRemote() (State, tea.Cmd) {
 		return s, nil
 	}
 	s.batchUpdating = true
-	return s, UpdateRemoteSubsCmd(s.svc, remaining)
+	return s, UpdateRemoteSubsCmd(s.lifetime, s.svc, remaining)
 }
 
 // BatchUpdating 返回是否正在执行批量/自动订阅更新。

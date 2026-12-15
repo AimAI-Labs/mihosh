@@ -3,7 +3,10 @@ package sub
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -66,7 +69,8 @@ func TestDiffOptionsMenuRecomputesWithKeyboardAndMouse(t *testing.T) {
 	require.True(t, s.file.optionsOpen)
 	s, cmd = s.handleFileKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.NotNil(t, cmd)
-	indentOnly := cmd()
+	batch := cmd().(tea.BatchMsg)
+	indentOnly := batch[1]()
 	left, top, _, _ := s.file.dialog(width, height).Bounds()
 	s, cmd = s.clickFile(messages.PageMouseClickMsg{X: left + 2, Y: top + 2, Width: width, Height: height})
 	require.NotNil(t, cmd)
@@ -91,11 +95,46 @@ func TestDiffOptionsPersistAcrossSubscriptionsAndAllCanBeDisabled(t *testing.T) 
 		next, _ := s.clickFile(messages.PageMouseClickMsg{X: left + 2, Y: bottom - 2, Width: width, Height: height})
 		require.True(t, next.file.optionsOpen)
 	}
-	for option := range diffOptions {
-		s, _ = s.toggleDiffOption(option)
-		require.NoError(t, s.file.err)
+	locked, release := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- config.WithLockedConfig(func(*config.Config) error { close(locked); <-release; return nil })
+	}()
+	select {
+	case <-locked:
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("missing config lock")
 	}
-	reopened := State{}.ApplySubs(subs, "")
+	saves := make(chan tea.Cmd, 1)
+	go func() {
+		var first tea.Cmd
+		for option := range diffOptions {
+			var cmd tea.Cmd
+			s, cmd = s.toggleDiffOption(option)
+			if option == 0 {
+				first = cmd
+			}
+		}
+		saves <- first
+	}()
+	var first tea.Cmd
+	select {
+	case first = <-saves:
+	case <-time.After(time.Second):
+		close(release)
+		t.Fatal("UI blocked on config lock")
+	}
+	close(release)
+	require.NoError(t, <-done)
+	batch := first().(tea.BatchMsg)
+	s, next := s.Update(batch[0]())
+	require.NotNil(t, next)
+	s, next = s.Update(next())
+	require.Nil(t, next)
+	require.False(t, s.savingDiff)
+	saved := service.LoadFileDiffOptions()
+	reopened := State{}.WithDiffOptions(&saved).ApplySubs(subs, "")
 	reopened.selected = 1
 	reopened = reopened.openFileMenu()
 	require.Equal(t, "second", reopened.file.uid)

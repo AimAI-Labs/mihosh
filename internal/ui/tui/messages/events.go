@@ -145,8 +145,9 @@ type ConnectionClosedMsg struct {
 type AllConnectionsClosedMsg struct{}
 
 type FilteredConnectionsClosedMsg struct {
-	Closed int
-	Failed int
+	Skipped int
+	Closed  int
+	Failed  int
 }
 
 type DNSQueryResultMsg struct {
@@ -307,6 +308,7 @@ type AutoRefreshResult struct {
 }
 
 type NodeSnapshotMsg struct {
+	Sequence            uint64
 	Result              AutoRefreshResult
 	HasProxies, HasMode bool
 	Err                 error
@@ -314,8 +316,10 @@ type NodeSnapshotMsg struct {
 
 // AutoRefreshMsg is sent after a periodic auto-refresh fetch completes.
 type AutoRefreshMsg struct {
-	Result  AutoRefreshResult
-	Changed bool
+	Sequence uint64
+	Err      error
+	Result   AutoRefreshResult
+	Changed  bool
 }
 
 // ThemeChangedMsg 主题已切换，触发全屏重绘
@@ -396,14 +400,15 @@ type SubHistoryDiffMsg struct {
 
 // SubRollbackDoneMsg 历史快照回滚结果。
 type SubRollbackDoneMsg struct {
-	Kind         service.SnapshotKind
-	UID          string
-	SnapshotID   string
-	MergeErr     error
-	Restarted    bool
-	NeedsRestart bool
-	Remote       bool
-	Err          error
+	AffectsActive, ConfigWritten, CoreApplied bool
+	Kind                                      service.SnapshotKind
+	UID                                       string
+	SnapshotID                                string
+	MergeErr                                  error
+	Restarted                                 bool
+	NeedsRestart                              bool
+	Remote                                    bool
+	Err                                       error
 }
 
 // SubActivatedMsg 激活订阅流程结束。
@@ -448,6 +453,7 @@ func (m SubMergeSaveErrorMsg) Error() string { return m.Err.Error() }
 // MergeEditFinishedMsg 外部编辑器编辑全局 merge.yaml 结束。
 // Err 为 nil 表示编辑器正常退出（文件已写盘）；非 nil 表示启动或退出失败。
 type MergeEditFinishedMsg struct {
+	Changed          bool
 	Err              error
 	ClearedOverrides []string
 }
@@ -481,6 +487,11 @@ type SubEditErrorMsg struct {
 }
 
 func (m SubEditErrorMsg) Error() string { return m.Err.Error() }
+
+type SubDiffSavedMsg struct {
+	Options service.FileDiffOptions
+	Err     error
+}
 
 // LocalSubImportedMsg 首次启动时自动导入本地 mihomo 配置为本地订阅完成。
 // Profile 非空表示导入成功；Err 非 nil 表示导入失败（非致命，静默忽略）。

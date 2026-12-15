@@ -211,3 +211,35 @@ func TestStartupConnectTriggersAutoRefreshAndLoadsInitialData(t *testing.T) {
 	require.Equal(t, m.autoRefreshInterval(), m.autoRefreshRemaining)
 	require.NotNil(t, tickCmd)
 }
+
+func TestRefreshInFlightCannotRevertConfirmedMode(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/proxies" {
+			_, _ = w.Write([]byte("{\"proxies\":{}}"))
+			return
+		}
+		close(started)
+		<-release
+		_, _ = w.Write([]byte("{\"mode\":\"rule\"}"))
+	}))
+	defer server.Close()
+	m := Model{client: api.NewClient(config.MihomoEndpoint{ExternalController: server.URL}, 2000)}
+	cmd := m.startAutoRefresh(false)
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		close(release)
+		t.Fatal("refresh did not start")
+	}
+	duplicate := m.startAutoRefresh(false)
+	m, _ = m.applyWSMessage(messages.ConfigModeMsg{Mode: "global"})
+	close(release)
+	m, _ = m.applyWSMessage(<-done)
+	require.Nil(t, duplicate)
+	require.Equal(t, "global", m.nodesState.Mode)
+	require.Zero(t, m.refreshPending)
+	require.NotNil(t, m.startAutoRefresh(false))
+}

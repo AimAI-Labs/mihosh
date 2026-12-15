@@ -213,7 +213,7 @@ func TestMergeEditorRefreshReachesMihomoForm(t *testing.T) {
 	m, _ := targetTestModel(t)
 	m.width, m.height = 120, 34
 	require.NoError(t, profile.WriteMerge([]byte("mixed-port: 8021\nlog-level: debug\n")))
-	updated, cmd := m.Update(messages.MergeEditFinishedMsg{})
+	updated, cmd := m.Update(messages.MergeEditFinishedMsg{Changed: true})
 	require.NotNil(t, cmd)
 	var read messages.MihomoOverridesMsg
 	for _, child := range mergeEditSideEffects(t, cmd) {
@@ -262,7 +262,10 @@ func TestMergeEditorAppliesActiveSubscriptionToRemoteCore(t *testing.T) {
 	m.subState = m.subState.ApplySubs([]profile.Profile{subscription}, subscription.UID)
 	require.NoError(t, profile.WriteMerge([]byte("allow-lan: false\n")))
 
-	updated, cmd := m.Update(messages.MergeEditFinishedMsg{ClearedOverrides: []string{"log-level"}})
+	_, unchanged := m.Update(messages.MergeEditFinishedMsg{})
+	require.IsType(t, tea.EnableMouseCellMotion(), unchanged())
+	require.Empty(t, payload)
+	updated, cmd := m.Update(messages.MergeEditFinishedMsg{Changed: true, ClearedOverrides: []string{"log-level"}})
 	var applied messages.SubMergeAppliedMsg
 	for _, child := range mergeEditSideEffects(t, cmd) {
 		if msg, ok := child().(messages.SubMergeAppliedMsg); ok {

@@ -9,13 +9,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-func fetchAutoRefresh(client *service.Client, current nodes.State) tea.Cmd {
+func fetchAutoRefresh(client *service.Client, current nodes.State, seq uint64) tea.Cmd {
 	return messages.CoreRequest(client, func(client *service.Client) tea.Msg {
 		snapshot := nodes.ReadSnapshot(client, true)
 		if snapshot.Err != nil {
-			return messages.ErrMsg{Err: snapshot.Err}
+			return messages.AutoRefreshMsg{Sequence: seq, Err: snapshot.Err}
 		}
-		return messages.AutoRefreshMsg{Result: snapshot.Result, Changed: detectAutoRefreshChange(current, snapshot.Result)}
+		return messages.AutoRefreshMsg{Sequence: seq, Result: snapshot.Result, Changed: detectAutoRefreshChange(current, snapshot.Result)}
 	})
 }
 

@@ -53,7 +53,7 @@ func (s State) openFileMenu() State {
 		return s
 	}
 	uid := s.subs[s.filteredIdx[s.selected]].UID
-	ignore := service.LoadFileDiffOptions()
+	ignore := s.currentDiffOptions()
 	s.file = fileView{mode: fileMenu, uid: uid, request: s.file.request + 1, ignore: ignore}
 	return s
 }
@@ -185,12 +185,40 @@ func (s State) clickFile(msg messages.PageMouseClickMsg) (State, tea.Cmd) {
 func (s State) toggleDiffOption(index int) (State, tea.Cmd) {
 	s.file.option = index
 	ignore := s.file.ignore ^ diffOptions[index].flag
-	if err := service.SaveFileDiffOptions(ignore); err != nil {
-		s.file.err = err
-		return s, nil
-	}
+	s.diffOptions = &ignore
 	s.file.ignore, s.file.err = ignore, nil
-	return s.recomputeDiff()
+	save := s.saveDiffOptions()
+	s, compute := s.recomputeDiff()
+	return s, tea.Batch(save, compute)
+}
+
+func (s State) WithDiffOptions(opts *service.FileDiffOptions) State {
+	if s.savingDiff {
+		return s
+	}
+	s.diffOptions = nil
+	if opts != nil {
+		v := *opts
+		s.diffOptions = &v
+	}
+	return s
+}
+
+func (s State) currentDiffOptions() service.FileDiffOptions {
+	if s.diffOptions != nil {
+		return *s.diffOptions
+	}
+	return service.DefaultFileDiffOptions
+}
+
+// While a save is in flight, only the latest selection needs another write.
+func (s *State) saveDiffOptions() tea.Cmd {
+	if s.savingDiff {
+		return nil
+	}
+	s.savingDiff = true
+	opts := s.currentDiffOptions()
+	return func() tea.Msg { return messages.SubDiffSavedMsg{Options: opts, Err: service.SaveFileDiffOptions(opts)} }
 }
 
 func diffOptionHint() string {

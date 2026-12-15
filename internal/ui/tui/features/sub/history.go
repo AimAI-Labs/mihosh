@@ -56,7 +56,7 @@ func (s State) openHistoryModal() (State, tea.Cmd) {
 		name = p.Name
 		kind = service.SnapshotRaw
 	}
-	ignore := service.LoadFileDiffOptions()
+
 	req := s.history.request + 1
 	s.history = historyView{
 		mode:    historyList,
@@ -65,7 +65,6 @@ func (s State) openHistoryModal() (State, tea.Cmd) {
 		subName: name,
 		request: req,
 		loading: true,
-		ignore:  ignore,
 	}
 	return s, s.loadHistoryListCmd()
 }
@@ -133,6 +132,7 @@ func (s State) rollbackSelectedSnapshot() (State, tea.Cmd) {
 			Err:        err,
 		}
 		if res != nil {
+			msg.AffectsActive, msg.ConfigWritten, msg.CoreApplied = res.AffectsActive, res.ConfigWritten, res.CoreApplied
 			msg.MergeErr = res.MergeErr
 			msg.Restarted = res.Restarted
 			msg.NeedsRestart = res.NeedsRestart
@@ -177,8 +177,21 @@ func (s State) handleHistoryKey(msg tea.KeyMsg) (State, tea.Cmd) {
 		} else {
 			s.history.top++
 		}
+	case "o":
+		if s.history.mode == historyDiff {
+			if s.history.ignore == 0 {
+				s.history.ignore = s.currentDiffOptions()
+			} else {
+				s.history.ignore = 0
+			}
+			s.history.request++
+			s.history.loading = true
+			s.history.top = 0
+			return s, s.loadHistoryDiffCmd()
+		}
 	case "enter", "d":
 		if s.history.mode == historyList && len(s.history.snapshots) > 0 {
+			s.history.ignore = 0
 			s.history.mode = historyDiff
 			s.history.loading = true
 			s.history.top = 0
@@ -247,6 +260,7 @@ func (h historyView) dialog(width, height int) historyDialog {
 	if h.mode == historyDiff {
 		hints = []common.InlineHelpHint{
 			{Key: "↑↓", Desc: i18n.T("core.inline.scroll")},
+			{Key: "o", Desc: i18n.T("sub.history.toggle_filter")},
 			hints[2],
 			{Key: "Esc", Desc: i18n.T("sub.history.hint_back")},
 		}
@@ -266,12 +280,19 @@ func (h historyView) dialog(width, height int) historyDialog {
 	var title string
 	if h.mode == historyDiff {
 		title = i18n.T("sub.history.diff_title")
+		if h.ignore != 0 {
+			title = i18n.T("sub.history.filtered") + " · " + title
+		}
 		if h.loading {
 			body = append(body, dim.Render(i18n.T("sub.history.loading")))
 		} else if h.err != nil {
 			body = append(body, errStyle.Render(h.err.Error()))
 		} else if len(h.diff) == 0 {
-			body = append(body, dim.Render(i18n.T("sub.history.diff_identical")))
+			key := "sub.history.diff_identical"
+			if h.ignore != 0 {
+				key = "sub.history.filtered_empty"
+			}
+			body = append(body, dim.Render(i18n.T(key)))
 		} else {
 			budget := max(1, height-5-len(d.hints))
 			top := min(h.top, max(0, len(h.diff)-budget))

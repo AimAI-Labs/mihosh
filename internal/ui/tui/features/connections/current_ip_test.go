@@ -264,3 +264,29 @@ func TestClickCurrentIPBarOpensModalAndSupportsInteractions(t *testing.T) {
 	require.Nil(t, cmd)
 	require.False(t, s.CurrentIPModalOpen())
 }
+
+func TestCurrentIPRejectsPreviousTarget(t *testing.T) {
+	s := NewState("a", nil, nil, 100, nil).ToggleCurrentIPMask()
+	s = s.SetCurrentIPFetcher(func(_ context.Context, addr string) (*model.IPInfo, error) { return &model.IPInfo{IP: addr}, nil })
+	s, first := s.RefreshCurrentIP()
+	old := first().(messages.CurrentIPInfoMsg)
+	for _, target := range []string{"b", "a", "readonly"} {
+		s, _ = s.Update(messages.CoreTargetChangedMsg{Reset: true, ProxyURL: target, ReadOnly: target == "readonly"})
+		var cmd tea.Cmd
+		s, cmd = s.RefreshCurrentIP()
+		if target != "readonly" {
+			s = s.ApplyCurrentIPInfo(cmd().(messages.CurrentIPInfoMsg))
+		} else {
+			require.Nil(t, cmd)
+		}
+		s = s.ApplyCurrentIPInfo(old)
+		s = s.ApplyCurrentIPInfo(messages.CurrentIPInfoMsg{RequestID: old.RequestID, Err: errors.New("stale")})
+		require.True(t, s.currentIP.masked)
+		require.Empty(t, s.currentIP.err)
+		if target != "readonly" {
+			require.Equal(t, target, s.currentIP.info.IP)
+		} else {
+			require.Nil(t, s.currentIP.info)
+		}
+	}
+}

@@ -250,3 +250,21 @@ func TestCoreOperationErrorsRenderInGlobalNoticeRowWithDetails(t *testing.T) {
 		t.Fatalf("subsequent success did not replace previous error notice: %+v", m.notice.Message)
 	}
 }
+
+func TestRollbackReflectsApplicationScope(t *testing.T) {
+	i18n.Init()
+	for _, tc := range []struct {
+		msg   messages.SubRollbackDoneMsg
+		key   string
+		level messages.NoticeLevel
+	}{
+		{messages.SubRollbackDoneMsg{AffectsActive: true, ConfigWritten: true, NeedsRestart: true}, "settings.toast.mihomo_override_needs_restart", messages.NoticeWarning},
+		{messages.SubRollbackDoneMsg{AffectsActive: true, CoreApplied: true, Remote: true}, "settings.toast.mihomo_override_remote_applied", messages.NoticeSuccess},
+		{messages.SubRollbackDoneMsg{AffectsActive: true, CoreApplied: true, Remote: true, NeedsRestart: true}, "settings.toast.mihomo_override_remote_restart", messages.NoticeWarning},
+	} {
+		m, cmd, _ := Model{}.applySubEvent(tc.msg)
+		require.Equal(t, tc.level, m.notice.Message.Level)
+		require.Equal(t, i18n.T(tc.key), m.notice.Message.Text)
+		require.NotNil(t, cmd)
+	}
+}

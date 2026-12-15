@@ -28,7 +28,7 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.subState = m.subState.SetUpdating(msg.UID)
 		cmds := []tea.Cmd{tea.Sequence(
 			sub.FetchSubs(m.profileSvc),
-			sub.UpdateSubCmd(m.profileSvc, msg.UID),
+			sub.UpdateSubCmd(m.wsCtx, m.profileSvc, msg.UID),
 		)}
 		if m.currentPage == layout.PageSub && !m.usingSavedController() {
 			cmds = append(cmds, m.subState.StartUpdateAnim())
@@ -71,7 +71,7 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 			return m, subAutoUpdateTick(), true
 		}
 		m.subState = m.subState.SetBatchUpdating()
-		cmds := []tea.Cmd{subAutoUpdateTick(), sub.AutoUpdateDueSubsCmd(m.profileSvc)}
+		cmds := []tea.Cmd{subAutoUpdateTick(), sub.AutoUpdateDueSubsCmd(m.wsCtx, m.profileSvc)}
 		if m.currentPage == layout.PageSub && !m.usingSavedController() {
 			cmds = append(cmds, m.subState.StartUpdateAnim())
 		}
@@ -109,7 +109,7 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 			return m, sub.FetchSubs(m.profileSvc), true
 		}
 		cmd := m.finishSubConfigApply(msg.MergeErr, msg.CoreApplied, msg.Restarted, msg.NeedsRestart, msg.Remote,
-			"sub.activated_toast", "sub.activated_merge_warn_toast")
+			i18n.T("sub.activated_toast"), i18n.T("sub.activated_merge_warn_toast"))
 		return m, cmd, true
 
 	case messages.SubMergeSavedMsg:
@@ -136,6 +136,13 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		}
 		return m, nil, true
 
+	case messages.SubDiffSavedMsg:
+		var cmd tea.Cmd
+		m.subState, cmd = m.subState.Update(msg)
+		if msg.Err != nil {
+			m.publishError(msg.Err)
+		}
+		return m, cmd, true
 	case messages.SubFileLoadedMsg:
 		m.subState, _ = m.subState.Update(msg)
 		return m, nil, true
@@ -149,20 +156,24 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		return m, nil, true
 
 	case messages.SubRollbackDoneMsg:
-		if msg.Err != nil {
-			m.publishError(msg.Err)
-			return m, nil, true
-		}
-		if msg.MergeErr != nil {
-			m.publishNotice(i18n.Tf("sub.history.rollback_warn", msg.SnapshotID), messages.NoticeWarning)
-		} else {
-			m.publishNotice(i18n.Tf("sub.history.rollback_done", msg.SnapshotID), messages.NoticeSuccess)
-		}
 		cmds := []tea.Cmd{sub.FetchSubs(m.profileSvc), preferences.FetchMihomoOverrides(m.configSvc)}
-		if msg.Restarted {
-			cmds = append(cmds, m.requestCoreTarget(coreTargetReconnect, coreTargetOptions{}))
-		} else if m.connectionReady {
-			cmds = append(cmds, m.refreshOnConnect())
+		if msg.Err != nil {
+			if msg.ConfigWritten && !msg.CoreApplied {
+				m.publishNotice(i18n.T("sub.err.activation_reload_written")+" · "+msg.Err.Error(), messages.NoticeError)
+			} else {
+				m.publishError(msg.Err)
+			}
+			if msg.Restarted {
+				cmds = append(cmds, m.requestCoreTarget(coreTargetReconnect, coreTargetOptions{}))
+			} else if msg.CoreApplied && m.connectionReady {
+				cmds = append(cmds, m.refreshOnConnect())
+			}
+		} else if !msg.AffectsActive {
+			m.publishNotice(i18n.Tf("sub.history.rollback_done", msg.SnapshotID), messages.NoticeSuccess)
+		} else {
+			cmd := m.finishSubConfigApply(msg.MergeErr, msg.CoreApplied, msg.Restarted, msg.NeedsRestart, msg.Remote,
+				i18n.Tf("sub.history.rollback_done", msg.SnapshotID), i18n.Tf("sub.history.rollback_warn", msg.SnapshotID))
+			cmds = append(cmds, cmd)
 		}
 		return m, tea.Batch(cmds...), true
 
@@ -173,6 +184,9 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		if msg.Err != nil {
 			m.publishError(msg.Err)
 			return m, tea.Batch(reenableMouse, preferences.FetchMihomoOverrides(m.configSvc)), true
+		}
+		if !msg.Changed {
+			return m, reenableMouse, true
 		}
 		m.clearErrorNotice()
 		// 如果有激活的订阅，则立即应用这份全局覆写并热重载
@@ -190,7 +204,7 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 			return m, preferences.FetchMihomoOverrides(m.configSvc), true
 		}
 		cmd := m.finishSubConfigApply(msg.MergeErr, msg.CoreApplied, msg.Restarted, msg.NeedsRestart, msg.Remote,
-			"sub.merge_applied_toast", "sub.merge_applied_warn_toast")
+			i18n.T("sub.merge_applied_toast"), i18n.T("sub.merge_applied_warn_toast"))
 		return m, tea.Batch(cmd, preferences.FetchMihomoOverrides(m.configSvc)), true
 
 	case messages.LocalSubImportedMsg:
@@ -232,29 +246,33 @@ func subscriptionBatchNotice(msg messages.SubBatchFetchDoneMsg) messages.NoticeM
 				if name == "" {
 					name = item.UID
 				}
-				details = append(details, name+" · "+i18n.T("sub.update."+item.Stage))
+				key := "sub.update." + item.Stage
+				if item.Stage == "file_required" || item.Stage == "credentials_required" {
+					key = "sync.restore." + item.Stage
+				}
+				details = append(details, name+" · "+i18n.T(key))
 			}
 		}
 	}
 	return messages.NoticeMsg{Text: text, Detail: strings.Join(details, "\n"), Level: level}
 }
 
-func (m *Model) finishSubConfigApply(mergeErr error, applied, restarted, needsRestart, remote bool, successKey, warningKey string) tea.Cmd {
+func (m *Model) finishSubConfigApply(mergeErr error, applied, restarted, needsRestart, remote bool, success, warning string) tea.Cmd {
 	m.clearErrorNotice()
-	if needsRestart && !applied && !remote {
-		result := messages.MihomoOverridesSavedMsg{NeedsRestart: true}
-		m.publishNotice(i18n.T(mihomoOverrideNotice(result)), messages.NoticeWarning)
-		return sub.FetchSubs(m.profileSvc)
+	text, level := success, messages.NoticeSuccess
+	if restarted || needsRestart || remote || !applied {
+		result := messages.MihomoOverridesSavedMsg{Applied: applied, Restarted: restarted, NeedsRestart: needsRestart, Remote: remote}
+		text, level = i18n.T(mihomoOverrideNotice(result)), overrideNoticeLevel(applied, needsRestart)
 	}
 	if mergeErr != nil {
-		m.publishNotice(i18n.T(warningKey), messages.NoticeWarning)
-	} else if restarted || needsRestart || remote {
-		result := messages.MihomoOverridesSavedMsg{
-			Applied: true, Restarted: restarted, NeedsRestart: needsRestart, Remote: remote,
+		if text != success {
+			warning += " · " + text
 		}
-		m.publishNotice(i18n.T(mihomoOverrideNotice(result)), overrideNoticeLevel(result.Applied, result.NeedsRestart))
-	} else {
-		m.publishNotice(i18n.T(successKey), messages.NoticeSuccess)
+		text, level = warning, messages.NoticeWarning
+	}
+	m.publishNotice(text, level)
+	if !applied && !restarted {
+		return sub.FetchSubs(m.profileSvc)
 	}
 	if !remote {
 		cmd := m.syncAppliedCore(restarted, needsRestart, true)

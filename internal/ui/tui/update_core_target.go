@@ -103,6 +103,8 @@ func (m *Model) updateCoreTarget(target service.MihomoTarget, update coreTargetA
 	reset = reset || update == coreTargetSwitch
 	invalidate := reset || update != coreTargetSync
 	if invalidate {
+		m.connsState = m.connsState.BindTarget(m.wsCtx)
+		m.refreshPending, m.refreshAgain = 0, false
 		m.connectionEpoch++
 		m.connectionReady = false
 		m.connectionChecking = false
@@ -119,7 +121,7 @@ func (m *Model) updateCoreTarget(target service.MihomoTarget, update coreTargetA
 	}
 	proxyURL := ""
 	if !m.usingSavedController() && endpoint.MixedPort > 0 {
-		proxyURL = service.MixedPortToProxyURL(endpoint.MixedPort)
+		proxyURL = service.EndpointProxyURL(endpoint)
 	}
 	changed := messages.CoreTargetChangedMsg{Reset: reset, Invalidate: invalidate, ReadOnly: m.usingSavedController(), ConfigPath: target.ConfigPath, ProxyURL: proxyURL}
 	m.coreState, _ = m.coreState.Update(changed)

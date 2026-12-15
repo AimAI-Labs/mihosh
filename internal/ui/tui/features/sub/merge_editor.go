@@ -24,13 +24,14 @@ func (s State) openMergeExternalEditor() (State, tea.Cmd) {
 	}
 	cmd := &mergeEditor{command: command, activeUID: s.activeUID}
 	return s, tea.Exec(cmd, func(err error) tea.Msg {
-		return messages.MergeEditFinishedMsg{Err: err, ClearedOverrides: cmd.cleared}
+		return messages.MergeEditFinishedMsg{Err: err, Changed: cmd.changed, ClearedOverrides: cmd.cleared}
 	})
 }
 
 type mergeEditor struct {
 	command        []string
 	activeUID      string
+	changed        bool
 	cleared        []string
 	stdin          io.Reader
 	stdout, stderr io.Writer
@@ -41,6 +42,7 @@ func (e *mergeEditor) SetStdout(w io.Writer) { e.stdout = w }
 func (e *mergeEditor) SetStderr(w io.Writer) { e.stderr = w }
 
 func (e *mergeEditor) Run() error {
+	e.changed, e.cleared = false, nil
 	original, err := service.ReadMerge()
 	if err != nil {
 		return err
@@ -69,7 +71,7 @@ func (e *mergeEditor) Run() error {
 	if err != nil {
 		return err
 	}
-	if bytes.Equal(original, updated) {
+	if bytes.Equal(draft, updated) || bytes.Equal(original, updated) {
 		return nil
 	}
 	current, err := service.ReadMerge()
@@ -87,6 +89,7 @@ func (e *mergeEditor) Run() error {
 	if err := service.WriteMerge(updated); err != nil {
 		return err
 	}
+	e.changed = true
 	e.cleared = service.ClearedOverrideKeys(before, after)
 	return nil
 }

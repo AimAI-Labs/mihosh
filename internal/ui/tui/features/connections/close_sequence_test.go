@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -96,4 +97,35 @@ func TestFilteredCloseBindsControllerBeforeExecution(t *testing.T) {
 	require.Equal(t, generation, msg.Generation)
 	require.Equal(t, messages.FilteredConnectionsClosedMsg{Closed: 1}, msg.Payload)
 	require.EqualValues(t, 1, closed.Load())
+}
+
+func TestFilteredCloseStopsAtTargetSwitch(t *testing.T) {
+	started := make(chan struct{}, 100)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { started <- struct{}{}; <-r.Context().Done() }))
+	defer server.Close()
+	s := NewState("", nil, api.NewClient(config.MihomoEndpoint{ExternalController: server.URL}, 2000), 1000, nil).BindTarget(t.Context())
+	var ids []string
+	for i := range 100 {
+		ids = append(ids, strconv.Itoa(i))
+	}
+	done := make(chan tea.Msg, 1)
+	cmd := closeConnectionsContext(s.targetCtx, s.client, ids)
+	go func() { done <- cmd() }()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		s.cancelTarget()
+		t.Fatal("no requests")
+	}
+	s = s.BindTarget(t.Context())
+	defer s.cancelTarget()
+	select {
+	case msg := <-done:
+		result := msg.(messages.CoreHTTPMsg).Payload.(messages.FilteredConnectionsClosedMsg)
+		require.Zero(t, result.Closed)
+		require.LessOrEqual(t, result.Failed, model.TestConcurrency)
+		require.Equal(t, len(ids), result.Failed+result.Skipped)
+	case <-time.After(time.Second):
+		t.Fatal("canceled batch stalled")
+	}
 }
