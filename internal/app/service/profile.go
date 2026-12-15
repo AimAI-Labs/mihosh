@@ -283,10 +283,12 @@ func (s *ProfileService) FetchProfileContext(ctx context.Context, uid string) er
 }
 
 type ProfileUpdateResult struct {
-	Reason string `json:"reason,omitempty"`
-	UID    string `json:"uid"`
-	Name   string `json:"name"`
-	Stage  string `json:"stage"`
+	Reason string                           `json:"reason,omitempty"`
+	UID    string                           `json:"uid"`
+	Name   string                           `json:"name"`
+	Stage  string                           `json:"stage"`
+	Diff   *profile.SubscriptionDiffSummary `json:"diff,omitempty"`
+	Health *profile.SubscriptionHealth      `json:"health,omitempty"`
 }
 
 func (s *ProfileService) acquireFetchSlot(ctx context.Context) (func(), error) {
@@ -340,7 +342,9 @@ func (s *ProfileService) UpdateProfileWithProxy(ctx context.Context, uid string,
 	}
 	result.Name = p.Name
 	result.Reason = ""
-	result.Stage, err = fetchSubscription(ctx, cfg, p)
+	var usage *profile.SubscriptionUsage
+	result.Stage, result.Diff, usage, err = fetchSubscription(ctx, cfg, p)
+	result.Health = profile.EvaluateSubscriptionHealth(usage, time.Now())
 	if err != nil {
 		switch {
 		case result.Stage == "canceled":

@@ -107,6 +107,9 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 	if source != "" {
 		kind += " · " + strings.Join(strings.Fields(ansi.Strip(source)), " ")
 	}
+	if diffText := formatSubDiffBadge(p.Update.LastDiff); diffText != "" {
+		kind += " · " + diffText
+	}
 	updated := i18n.T("sub.never_updated")
 	if p.UpdatedAt > 0 {
 		updated = i18n.Tf("sub.card.updated", relativeTime(p.UpdatedAt))
@@ -132,14 +135,28 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 	title := formatSubscriptionTitle(p.Name, titleColor, badges, headingMax)
 	traffic, expiry, transfer, progress := "", "", "", ""
 	if u := p.Usage; p.Source.Kind == service.SourceRemote && u != nil {
+		health := service.EvaluateSubscriptionHealth(u, time.Now())
 		var details []string
 		if u.TotalBytes > 0 {
 			ratio := min(1, max(0, float64(u.UsedBytes)/float64(u.TotalBytes)))
-			traffic = i18n.Tf("sub.card.traffic", utils.FormatBytes(u.UsedBytes), utils.FormatBytes(u.TotalBytes)) +
+			barColor := palette.Primary
+			if health != nil {
+				if health.QuotaExhausted {
+					barColor = palette.Danger
+				} else if health.QuotaLow {
+					barColor = palette.Warning
+				}
+			}
+			trafficText := i18n.Tf("sub.card.traffic", utils.FormatBytes(u.UsedBytes), utils.FormatBytes(u.TotalBytes)) +
 				fmt.Sprintf(" · %.0f%%", ratio*100)
+			if health != nil && (health.QuotaExhausted || health.QuotaLow) {
+				traffic = lipgloss.NewStyle().Foreground(theme.Resolve(barColor)).Render(trafficText)
+			} else {
+				traffic = trafficText
+			}
 			details = append(details, i18n.Tf("sub.card.remaining", utils.FormatBytes(max(0, u.TotalBytes-u.UsedBytes))))
 			filled := int(float64(inner) * ratio)
-			progress = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary)).Render(strings.Repeat("━", filled)) +
+			progress = lipgloss.NewStyle().Foreground(theme.Resolve(barColor)).Render(strings.Repeat("━", filled)) +
 				lipgloss.NewStyle().Foreground(theme.Resolve(palette.Border)).Render(strings.Repeat("─", inner-filled))
 		} else if u.UsedBytes > 0 {
 			traffic = i18n.Tf("sub.card.used", utils.FormatBytes(u.UsedBytes))
@@ -153,8 +170,11 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 		transfer = strings.Join(details, " · ")
 		if u.ExpiresAt > 0 {
 			expires := time.Unix(u.ExpiresAt, 0).Local()
-			if expires.Before(time.Now()) {
-				expiry = common.WarningStyle().Render(i18n.Tf("sub.card.expired", expires.Format("2006-01-02 15:04")))
+			if health != nil && health.Expired {
+				expiry = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Danger)).
+					Render(i18n.Tf("sub.card.expired", expires.Format("2006-01-02 15:04")))
+			} else if health != nil && health.ExpiringSoon {
+				expiry = common.WarningStyle().Render(i18n.Tf("sub.card.expiring_soon", expires.Format("2006-01-02 15:04"), health.DaysLeft))
 			} else {
 				expiry = i18n.Tf("sub.card.expires", expires.Format("2006-01-02 15:04"))
 			}
@@ -173,6 +193,13 @@ func subscriptionUpdatingBadge(frame int) string {
 	// Foreground-only styling keeps cards free of 48;2; background fills.
 	return lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Bold(true).
 		Render("[" + subUpdateSpinner(frame) + " " + i18n.T("sub.updating") + "]")
+}
+
+func formatSubDiffBadge(diff *service.SubscriptionDiffSummary) string {
+	if diff == nil || !diff.HasDelta() {
+		return ""
+	}
+	return fmt.Sprintf("+%d/-%d", diff.AddedNodes, diff.RemovedNodes)
 }
 
 func formatSubscriptionTitle(name string, titleColor lipgloss.Color, badges string, maxWidth int) string {

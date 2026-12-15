@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -16,14 +17,16 @@ import (
 )
 
 type subscriptionOutput struct {
-	UID          string `json:"uid"`
-	Name         string `json:"name"`
-	SourceKind   string `json:"source_kind"`
-	Active       bool   `json:"active"`
-	LastSuccess  int64  `json:"last_success,omitempty"`
-	LastAttempt  int64  `json:"last_attempt,omitempty"`
-	UpdateStatus string `json:"update_status,omitempty"`
-	ApplyStatus  string `json:"apply_status,omitempty"`
+	UID          string                           `json:"uid"`
+	Name         string                           `json:"name"`
+	SourceKind   string                           `json:"source_kind"`
+	Active       bool                             `json:"active"`
+	LastSuccess  int64                            `json:"last_success,omitempty"`
+	LastAttempt  int64                            `json:"last_attempt,omitempty"`
+	UpdateStatus string                           `json:"update_status,omitempty"`
+	ApplyStatus  string                           `json:"apply_status,omitempty"`
+	LastDiff     *service.SubscriptionDiffSummary `json:"last_diff,omitempty"`
+	Health       *service.SubscriptionHealth      `json:"health,omitempty"`
 }
 
 func newSubscriptionCommand() *cobra.Command {
@@ -53,6 +56,7 @@ func newSubscriptionCommand() *cobra.Command {
 					UID: p.UID, Name: subscriptionLabel(p.Name), SourceKind: p.Source.Kind.String(),
 					Active: active == p.UID, LastSuccess: p.UpdatedAt, LastAttempt: p.Update.AttemptAt / 1_000_000_000,
 					UpdateStatus: p.Update.Fetch, ApplyStatus: apply,
+					LastDiff: p.Update.LastDiff, Health: service.EvaluateSubscriptionHealth(p.Usage, time.Now()),
 				}
 				records = append(records, record)
 				rows = append(rows, []string{record.UID, record.Name, record.SourceKind, strconv.FormatBool(record.Active),
@@ -125,13 +129,18 @@ func newSubscriptionCommand() *cobra.Command {
 			}
 			rows := make([][]string, 0, len(batch.Items))
 			for _, item := range batch.Items {
-				rows = append(rows, []string{item.UID, subscriptionLabel(item.Name), item.Stage})
+				diffCol := "-"
+				if item.Diff != nil && item.Diff.HasDelta() {
+					diffCol = fmt.Sprintf("+%d/-%d", item.Diff.AddedNodes, item.Diff.RemovedNodes)
+				}
+				healthCol := formatCLIHealthLabel(item.Health)
+				rows = append(rows, []string{item.UID, subscriptionLabel(item.Name), item.Stage, diffCol, healthCol})
 			}
 			for i := range batch.Items {
 				batch.Items[i].Name = subscriptionLabel(batch.Items[i].Name)
 			}
 			if err := writeSubscriptionOutput(cmd.OutOrStdout(), format, batch,
-				[]string{"UID", "NAME", "STAGE"}, rows); err != nil {
+				[]string{"UID", "NAME", "STAGE", "DIFF", "HEALTH"}, rows); err != nil {
 				return err
 			}
 			return subscriptionBatchError(batch)
@@ -276,6 +285,27 @@ func subscriptionSource(input io.Reader, args []string, stdin bool) (service.Sub
 
 func subscriptionLabel(text string) string {
 	return strings.Join(strings.Fields(ansi.Strip(text)), " ")
+}
+
+func formatCLIHealthLabel(h *service.SubscriptionHealth) string {
+	if h == nil {
+		return "-"
+	}
+	var flags []string
+	if h.Expired {
+		flags = append(flags, "expired")
+	} else if h.ExpiringSoon {
+		flags = append(flags, "expiring_soon")
+	}
+	if h.QuotaExhausted {
+		flags = append(flags, "quota_exhausted")
+	} else if h.QuotaLow {
+		flags = append(flags, "quota_low")
+	}
+	if len(flags) == 0 {
+		return "ok"
+	}
+	return strings.Join(flags, ",")
 }
 
 func formatSubscriptionTime(value int64) string {

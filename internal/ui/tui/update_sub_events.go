@@ -54,7 +54,17 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		if msg.Result.Stage == service.ProfileFetchPending {
 			key, level = "sub.update.pending", messages.NoticeWarning
 		}
-		m.publishNotice(subscriptionUpdateNoticeText(i18n.T(key), msg.UseProxy), level)
+		text := subscriptionUpdateNoticeText(i18n.T(key), msg.UseProxy)
+		if delta := subscriptionDiffLabel(msg.Result.Diff); delta != "" {
+			text += " (" + delta + ")"
+		}
+		var details []string
+		if alerts := subscriptionHealthAlerts(msg.Result.Health); len(alerts) > 0 {
+			level = messages.NoticeWarning
+			text += " · " + alerts[0]
+			details = alerts
+		}
+		m.notice.Publish(messages.NoticeMsg{Text: text, Detail: strings.Join(details, "\n"), Level: level})
 		return m, sub.FetchSubs(m.profileSvc), true
 
 	case messages.SubFetchErrorMsg:
@@ -229,6 +239,31 @@ func subscriptionUpdateNoticeText(text string, useProxy *bool) string {
 	return i18n.T(route) + " · " + text
 }
 
+func subscriptionDiffLabel(diff *service.SubscriptionDiffSummary) string {
+	if diff == nil || !diff.HasDelta() {
+		return ""
+	}
+	return i18n.Tf("sub.diff.nodes", diff.AddedNodes, diff.RemovedNodes)
+}
+
+func subscriptionHealthAlerts(health *service.SubscriptionHealth) []string {
+	if health == nil || !health.HasAlert() {
+		return nil
+	}
+	var alerts []string
+	if health.Expired {
+		alerts = append(alerts, i18n.T("sub.health.expired"))
+	} else if health.ExpiringSoon {
+		alerts = append(alerts, i18n.Tf("sub.health.expiring_soon", health.DaysLeft))
+	}
+	if health.QuotaExhausted {
+		alerts = append(alerts, i18n.T("sub.health.quota_exhausted"))
+	} else if health.QuotaLow {
+		alerts = append(alerts, i18n.Tf("sub.health.quota_low", health.UsedPercent))
+	}
+	return alerts
+}
+
 func subscriptionBatchNotice(msg messages.SubBatchFetchDoneMsg) messages.NoticeMsg {
 	level := messages.NoticeSuccess
 	prefix := "sub.batch_done"
@@ -240,18 +275,30 @@ func subscriptionBatchNotice(msg messages.SubBatchFetchDoneMsg) messages.NoticeM
 	if msg.Failed > 0 || msg.Pending > 0 {
 		level = messages.NoticeWarning
 		text = i18n.Tf("sub.update.batch", msg.Updated-msg.Pending, msg.Pending, msg.Failed)
-		for _, item := range msg.Items {
-			if item.Stage != service.ProfileFetchReady {
-				name := strings.Join(strings.Fields(ansi.Strip(item.Name)), " ")
-				if name == "" {
-					name = item.UID
-				}
-				key := "sub.update." + item.Stage
-				if item.Stage == "file_required" || item.Stage == "credentials_required" {
-					key = "sync.restore." + item.Stage
-				}
-				details = append(details, name+" · "+i18n.T(key))
+	}
+	for _, item := range msg.Items {
+		name := strings.Join(strings.Fields(ansi.Strip(item.Name)), " ")
+		if name == "" {
+			name = item.UID
+		}
+		if item.Stage != service.ProfileFetchReady {
+			key := "sub.update." + item.Stage
+			if item.Stage == "file_required" || item.Stage == "credentials_required" {
+				key = "sync.restore." + item.Stage
 			}
+			details = append(details, name+" · "+i18n.T(key))
+			continue
+		}
+		var parts []string
+		if delta := subscriptionDiffLabel(item.Diff); delta != "" {
+			parts = append(parts, delta)
+		}
+		if alerts := subscriptionHealthAlerts(item.Health); len(alerts) > 0 {
+			level = messages.NoticeWarning
+			parts = append(parts, strings.Join(alerts, ", "))
+		}
+		if len(parts) > 0 {
+			details = append(details, name+" · "+strings.Join(parts, " · "))
 		}
 	}
 	return messages.NoticeMsg{Text: text, Detail: strings.Join(details, "\n"), Level: level}

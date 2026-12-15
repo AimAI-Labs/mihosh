@@ -33,9 +33,9 @@ func downloadSubscription(ctx context.Context, p profile.Profile) ([]byte, *prof
 	return profile.DownloadWithOptions(ctx, p.Source, opts)
 }
 
-func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profile) (string, error) {
+func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profile) (string, *profile.SubscriptionDiffSummary, *profile.SubscriptionUsage, error) {
 	if status := p.Source.RequiredSourceStatus(); status != "" {
-		return status, SourceRequiredError(status)
+		return status, nil, nil, SourceRequiredError(status)
 	}
 	started := time.Now()
 	raw, usage, err := downloadSubscription(ctx, p)
@@ -48,8 +48,10 @@ func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profil
 		stage = profile.FetchValidationFailed
 	}
 	if errors.Is(ctx.Err(), context.Canceled) {
-		return "canceled", ctx.Err()
+		return "canceled", nil, nil, ctx.Err()
 	}
+	var diff *profile.SubscriptionDiffSummary
+	var effectiveUsage *profile.SubscriptionUsage
 	commitErr := config.UpdateSubscription("", func(latest *config.Config) ([]profile.RawFileUpdate, error) {
 		current, err := subscriptionForMutation(latest, p)
 		if err != nil {
@@ -62,6 +64,8 @@ func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profil
 		var files []profile.RawFileUpdate
 		switch stage {
 		case profile.FetchPending:
+			existing, _ := profile.ReadRawFile(current.UID)
+			diff = profile.SummarizeSubscriptionDiff(existing, raw)
 			file, err := profile.PreparePendingUpdate(*current, started.UnixNano(), raw)
 			if err != nil {
 				return nil, err
@@ -72,6 +76,7 @@ func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profil
 			current.Update.WaitingConfigDigest = ""
 		case profile.FetchReady:
 			existing, _ := profile.ReadRawFile(current.UID)
+			diff = profile.SummarizeSubscriptionDiff(existing, raw)
 			files, err = profile.PrepareRawUpdate(*current, raw)
 			if err != nil {
 				return nil, err
@@ -86,16 +91,20 @@ func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profil
 		current.Update.AttemptAt = started.UnixNano()
 		if stage == profile.FetchReady || stage == profile.FetchPending {
 			current.UpdatedAt = started.Unix()
+			if diff != nil {
+				current.Update.LastDiff = diff
+			}
 			if usage != nil {
 				current.Usage = usage
 			}
 		}
+		effectiveUsage = current.Usage
 		return files, nil
 	})
 	if commitErr != nil {
-		return "unavailable", errors.Join(err, commitErr)
+		return "unavailable", nil, nil, errors.Join(err, commitErr)
 	}
-	return stage, err
+	return stage, diff, effectiveUsage, err
 }
 
 func preflightSubscription(ctx context.Context, cfg *config.Config, raw []byte) error {

@@ -94,11 +94,12 @@ type Profile struct {
 }
 
 type UpdateState struct {
-	AttemptAt           int64  `mapstructure:"attempt_at" yaml:"attempt_at"` // Latest fetch attempt, in Unix nanoseconds.
-	Fetch               string `mapstructure:"fetch" yaml:"fetch,omitempty"`
-	PendingAt           int64  `mapstructure:"pending_at" yaml:"pending_at,omitempty"`
-	Apply               string `mapstructure:"apply" yaml:"apply,omitempty"`
-	WaitingConfigDigest string `mapstructure:"waiting_config_digest" yaml:"waiting_config_digest,omitempty"`
+	AttemptAt           int64                    `mapstructure:"attempt_at" yaml:"attempt_at"` // Latest fetch attempt, in Unix nanoseconds.
+	Fetch               string                   `mapstructure:"fetch" yaml:"fetch,omitempty"`
+	PendingAt           int64                    `mapstructure:"pending_at" yaml:"pending_at,omitempty"`
+	Apply               string                   `mapstructure:"apply" yaml:"apply,omitempty"`
+	WaitingConfigDigest string                   `mapstructure:"waiting_config_digest" yaml:"waiting_config_digest,omitempty"`
+	LastDiff            *SubscriptionDiffSummary `mapstructure:"last_diff" yaml:"last_diff,omitempty"`
 }
 
 func (u UpdateState) PendingCandidateAt() int64 {

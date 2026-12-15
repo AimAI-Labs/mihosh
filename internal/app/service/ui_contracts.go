@@ -1,6 +1,8 @@
 package service
 
 import (
+	"time"
+
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	coreinfra "github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
@@ -35,16 +37,20 @@ type (
 	ReleasePage = coreinfra.ReleasePage
 	Status      = coreinfra.Status
 
-	ChainEdits      = profile.ChainEdits
-	FileDiffOptions = profile.FileDiffOptions
-	FileDiffRow     = profile.FileDiffRow
-	GeneratedConfig = profile.GeneratedConfig
-	Profile         = profile.Profile
-	ProxyChain      = profile.ProxyChain
-	Snapshot        = profile.Snapshot
-	SnapshotKind    = profile.SnapshotKind
-	SourceKind      = profile.SourceKind
-	SubSource       = profile.SubSource
+	ChainEdits              = profile.ChainEdits
+	FileDiffOptions         = profile.FileDiffOptions
+	FileDiffRow             = profile.FileDiffRow
+	GeneratedConfig         = profile.GeneratedConfig
+	Profile                 = profile.Profile
+	ProxyChain              = profile.ProxyChain
+	Snapshot                = profile.Snapshot
+	SnapshotKind            = profile.SnapshotKind
+	SourceKind              = profile.SourceKind
+	SubSource               = profile.SubSource
+	SubscriptionDiffSummary = profile.SubscriptionDiffSummary
+	SubscriptionHealth      = profile.SubscriptionHealth
+	SubscriptionUsage       = profile.SubscriptionUsage
+	UpdateState             = profile.UpdateState
 )
 
 const (
@@ -121,6 +127,10 @@ func IsChainBuiltInProxy(name string) bool { return profile.IsChainBuiltInProxy(
 func ParseSourceKind(value string) SourceKind { return profile.ParseSourceKind(value) }
 
 func FormatUpdateInterval(minutes int) string { return profile.FormatUpdateInterval(minutes) }
+
+func EvaluateSubscriptionHealth(usage *SubscriptionUsage, now time.Time) *SubscriptionHealth {
+	return profile.EvaluateSubscriptionHealth(usage, now)
+}
 
 func ReadRawFile(uid string) ([]byte, error) { return profile.ReadRawFile(uid) }
 

@@ -1,12 +1,14 @@
 package service
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
@@ -129,4 +131,35 @@ func TestProfileActivationPreservesNewerDownload(t *testing.T) {
 	raw, err := profile.ReadRawFile(p.UID)
 	require.NoError(t, err)
 	require.Equal(t, downloaded, string(raw))
+}
+
+func TestUpdateProfileRecordsDiffAndHealthAlerts(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	expires := time.Now().Add(24 * time.Hour).Unix()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Subscription-Userinfo", fmt.Sprintf("upload=50; download=900; total=1000; expire=%d", expires))
+		_, _ = io.WriteString(w, "proxies:\n  - {name: HK-1, type: ss}\n  - {name: SG-1, type: ss}\n  - {name: JP-1, type: ss}\n")
+	}))
+	t.Cleanup(server.Close)
+
+	svc := NewProfileService(nil)
+	p, err := svc.AddProfile("sub-health", profile.SubSource{Kind: profile.SourceRemote, URL: server.URL + "/sub"})
+	require.NoError(t, err)
+	require.NoError(t, profile.WriteRawForSource(p, []byte("proxies:\n  - {name: HK-1, type: ss}\n  - {name: US-1, type: ss}\n")))
+
+	res, err := svc.UpdateProfile(t.Context(), p.UID)
+	require.NoError(t, err)
+	require.NotNil(t, res.Diff)
+	require.Equal(t, 2, res.Diff.AddedNodes)
+	require.Equal(t, 1, res.Diff.RemovedNodes)
+	require.Equal(t, 3, res.Diff.TotalNodes)
+	require.NotNil(t, res.Health)
+	require.True(t, res.Health.QuotaLow)
+	require.True(t, res.Health.ExpiringSoon)
+
+	saved, err := svc.findProfile(p.UID)
+	require.NoError(t, err)
+	require.NotNil(t, saved.Update.LastDiff)
+	require.Equal(t, 2, saved.Update.LastDiff.AddedNodes)
+	require.Equal(t, 1, saved.Update.LastDiff.RemovedNodes)
 }

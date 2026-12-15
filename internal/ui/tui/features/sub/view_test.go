@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
@@ -541,4 +542,32 @@ func TestSubscriptionClickSearchBarFocusesAndOutsideExits(t *testing.T) {
 	s, _ = s.HandleMouseLeft(lipgloss.Width(row[:at]), 1, 100, 30)
 	require.False(t, s.filterMode)
 	require.True(t, s.listMode)
+}
+
+func TestRenderSubCardShowsDiffAndExpiringSoon(t *testing.T) {
+	i18n.Init()
+	p := service.Profile{
+		UID:       "u1",
+		Name:      "Airport",
+		UpdatedAt: time.Now().Add(-time.Minute).Unix(),
+		Source:    service.SubSource{Kind: service.SourceRemote, URL: "https://example.com/sub"},
+		Usage: &service.SubscriptionUsage{
+			UsedBytes:  950,
+			TotalBytes: 1000,
+			ExpiresAt:  time.Now().Add(24 * time.Hour).Unix(),
+		},
+		Update: service.UpdateState{
+			Fetch: service.ProfileFetchReady,
+			LastDiff: &service.SubscriptionDiffSummary{
+				AddedNodes:   3,
+				RemovedNodes: 1,
+				TotalNodes:   12,
+				Changed:      true,
+			},
+		},
+	}
+	card := ansi.Strip(renderSubCard(p, true, false, false, 44, subCardHeight))
+	assert.Contains(t, card, "+3/-1")
+	assert.Contains(t, card, "95%")
+	assert.Contains(t, card, "1")
 }
