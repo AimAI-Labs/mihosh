@@ -130,17 +130,27 @@ func runProxyOff(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
+// configuredProxyBypass resolves custom NO_PROXY destinations from Mihosh config with safe local fallback.
+func configuredProxyBypass() string {
+	cfg, err := config.Load()
+	if err != nil {
+		return noProxyBypass
+	}
+	return service.EffectiveProxyBypassString(cfg)
+}
+
 func writeProxyOnForShell(stdout, stderr io.Writer, addr, shell string) {
+	bypass := configuredProxyBypass()
 	if shell == "fish" {
 		for _, name := range proxyEnvVars {
 			_, _ = fmt.Fprintf(stdout, "set -gx %s %s\n", name, shellQuote(addr))
 		}
 		for _, name := range noProxyEnvVars {
-			_, _ = fmt.Fprintf(stdout, "set -gx %s %s\n", name, shellQuote(noProxyBypass))
+			_, _ = fmt.Fprintf(stdout, "set -gx %s %s\n", name, shellQuote(bypass))
 		}
 		return
 	}
-	writeProxyOn(stdout, stderr, addr)
+	writeProxyOnWithBypass(stdout, stderr, addr, bypass)
 }
 
 func writeProxyOffForShell(stdout, stderr io.Writer, shell string) {
@@ -156,6 +166,10 @@ func writeProxyOffForShell(stdout, stderr io.Writer, shell string) {
 // writeProxyOn 写出 on 命令的全部输出：eval 语句到 stdout（供 eval 使用），
 // 状态检测的友好提示到 stderr（供用户阅读，不污染 stdout）。
 func writeProxyOn(stdout, stderr io.Writer, addr string) {
+	writeProxyOnWithBypass(stdout, stderr, addr, configuredProxyBypass())
+}
+
+func writeProxyOnWithBypass(stdout, stderr io.Writer, addr, bypass string) {
 	// 状态检测 → 友好提示写到 stderr。
 	state, current := detectProxyState()
 	switch state {
@@ -166,7 +180,7 @@ func writeProxyOn(stdout, stderr io.Writer, addr string) {
 	}
 
 	// eval 语句 → stdout。
-	renderProxyOnStatements(stdout, addr, noProxyBypass)
+	renderProxyOnStatements(stdout, addr, bypass)
 }
 
 // writeProxyOff 写出 off 命令的全部输出。

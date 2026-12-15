@@ -185,4 +185,31 @@ func TestSubscriptionCLIWorkflow(t *testing.T) {
 	}
 	update.Items = append(update.Items, service.ProfileUpdateResult{Reason: "config"})
 	require.Equal(t, exitCodeConfig, exitCodeForError(subscriptionBatchError(update)))
+
+	mergeFile := filepath.Join(t.TempDir(), "sub-merge.yaml")
+	require.NoError(t, os.WriteFile(mergeFile, []byte("log-level: debug\n"), 0600))
+	out, code, err = run("", "merge", "Work", "--file", mergeFile, "-o", "json")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	var mergeSaved map[string]any
+	require.NoError(t, json.Unmarshal([]byte(out), &mergeSaved))
+	require.Equal(t, added["uid"], mergeSaved["uid"])
+	require.Equal(t, true, mergeSaved["saved"])
+
+	out, code, err = run("", "merge", "Work", "--show")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	require.Equal(t, "log-level: debug\n", out)
+
+	out, code, err = run("", "merge", "Work", "--clear", "-o", "json")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	var mergeCleared map[string]any
+	require.NoError(t, json.Unmarshal([]byte(out), &mergeCleared))
+	require.Equal(t, true, mergeCleared["cleared"])
+
+	out, code, err = run("", "merge", "Work")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	require.Contains(t, out, i18n.T("cli.sub.merge_empty"))
 }

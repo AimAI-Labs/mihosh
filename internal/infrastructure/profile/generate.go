@@ -119,6 +119,17 @@ func explicitManagedFields(merge *yaml.Node) []string {
 	return fields
 }
 
+func combineMergeNodes(globalMerge, profileMerge *yaml.Node) (*yaml.Node, error) {
+	switch {
+	case globalMerge == nil:
+		return profileMerge, nil
+	case profileMerge == nil:
+		return globalMerge, nil
+	default:
+		return ApplyMerge(globalMerge, profileMerge)
+	}
+}
+
 // GenerateOverrideConfig uses the selected source and falls back to the current
 // file for the controller identity. Cleared fields fall through to the source.
 func GenerateOverrideConfig(selected Profile, path string, cleared []string, managed bool) ([]byte, error) {
@@ -179,9 +190,23 @@ func generateOverrideConfig(selected Profile, path string, mergeBytes []byte, cl
 			return nil, fmt.Errorf("解析覆写配置失败: %w", err)
 		}
 	}
+	var profileMerge *yaml.Node
+	if selected.UID != "" {
+		if pmBytes, pmErr := ReadProfileMerge(selected.UID); pmErr != nil {
+			return nil, fmt.Errorf("读取订阅独立覆写失败: %w", pmErr)
+		} else if len(trimSpaceBytes(pmBytes)) > 0 {
+			if profileMerge, err = parseReadableMerge(pmBytes); err != nil {
+				return nil, fmt.Errorf("解析订阅独立覆写失败: %w", err)
+			}
+		}
+	}
+	combinedMerge, err := combineMergeNodes(merge, profileMerge)
+	if err != nil {
+		return nil, fmt.Errorf("合并双层覆写失败: %w", err)
+	}
 	// The runtime already contains edits, unless native rules replace its list.
-	replay := selected.UID != "" || findMappingValue(topLevelMapping(merge), "rules") != nil
-	final, err := applyProfileMergeWithChains(raw, merge, replay, nextChains, strictChains)
+	replay := selected.UID != "" || findMappingValue(topLevelMapping(combinedMerge), "rules") != nil
+	final, err := applyProfileMergeWithChains(raw, combinedMerge, replay, nextChains, strictChains)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +227,7 @@ func generateOverrideConfig(selected Profile, path string, mergeBytes []byte, cl
 		}
 		fields["allow-lan"] = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "false"}
 	}
-	for _, field := range explicitManagedFields(merge) {
+	for _, field := range explicitManagedFields(combinedMerge) {
 		delete(fields, field)
 	}
 	injectManagedFields(final, fields)
@@ -260,7 +285,7 @@ func GenerateForUID(uid, managedPath string) (GeneratedConfig, error) {
 	if err != nil {
 		return GeneratedConfig{}, err
 	}
-	return GenerateFromSnapshot(raw, managedPath, nil, false)
+	return generateFromSnapshotWithProfile(uid, raw, managedPath, nil, false)
 }
 
 // GenerateSourcePreview merges the exact source bytes shown in the file viewer.
@@ -276,9 +301,28 @@ func GenerateSourcePreview(source []byte) (GeneratedConfig, error) {
 
 // GenerateFromSnapshot applies overrides to the snapshot selected by the caller.
 func GenerateFromSnapshot(raw *yaml.Node, managedPath string, cleared []string, managed bool) (GeneratedConfig, error) {
+	return generateFromSnapshotWithProfile("", raw, managedPath, cleared, managed)
+}
+
+func generateFromSnapshotWithProfile(uid string, raw *yaml.Node, managedPath string, cleared []string, managed bool) (GeneratedConfig, error) {
 	merge, mergeErr := ReadMergeNode()
 	if mergeErr != nil {
 		merge = nil // 降级：忽略覆写
+	}
+	if uid != "" {
+		if profileMerge, err := ReadProfileMergeNode(uid); err != nil {
+			if mergeErr == nil {
+				mergeErr = err
+			}
+		} else if profileMerge != nil {
+			if combined, combErr := combineMergeNodes(merge, profileMerge); combErr != nil {
+				if mergeErr == nil {
+					mergeErr = combErr
+				}
+			} else {
+				merge = combined
+			}
+		}
 	}
 	final, err := applyProfileMerge(raw, merge, true)
 	if err != nil {

@@ -78,6 +78,7 @@ type PortablePreferences struct {
 	CustomUnlockProbes  []model.CustomUnlockProbe `yaml:"custom_unlock_probes,omitempty" json:"custom_unlock_probes,omitempty"`
 	AutoDisconnect      string                    `yaml:"auto_disconnect_on_switch,omitempty" json:"auto_disconnect_on_switch,omitempty"`
 	GroupTestURLs       map[string]string         `yaml:"group_test_urls,omitempty" json:"group_test_urls,omitempty"`
+	ProxyBypass         []string                  `yaml:"proxy_bypass,omitempty" json:"proxy_bypass,omitempty"`
 }
 
 // BundleConfig stores portable preferences and subscription metadata inside the archive.
@@ -166,6 +167,9 @@ func BuildBundle(cfg *config.Config, mergeYAML, ruleEdits, chainEdits []byte, re
 			prefs.GroupTestURLs = make(map[string]string)
 		}
 		prefs.GroupTestURLs[group] = rawURL
+	}
+	if len(cfg.ProxyBypass) > 0 {
+		prefs.ProxyBypass = append([]string(nil), cfg.ProxyBypass...)
 	}
 
 	subs := make([]profile.Profile, 0, len(cfg.Subs))

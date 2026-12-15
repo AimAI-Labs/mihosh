@@ -105,6 +105,58 @@ func MergePath() (string, error) {
 	return filepath.Join(root, "merge.yaml"), nil
 }
 
+// ProfileMergePath returns the per-subscription override YAML path (<profile-dir>/merge.yaml).
+func ProfileMergePath(uid string) (string, error) {
+	rawPath, err := rawStoragePath(uid)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(rawPath), "merge.yaml"), nil
+}
+
+// ReadProfileMerge reads a subscription's optional merge.yaml, returning nil, nil when absent.
+func ReadProfileMerge(uid string) ([]byte, error) {
+	path, err := ProfileMergePath(uid)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// ReadProfileMergeNode parses a subscription's optional merge.yaml into a yaml.Node.
+func ReadProfileMergeNode(uid string) (*yaml.Node, error) {
+	data, err := ReadProfileMerge(uid)
+	if err != nil || len(bytes.TrimSpace(data)) == 0 {
+		return nil, err
+	}
+	return parseReadableMerge(data)
+}
+
+// WriteProfileMerge validates and atomically writes (or removes when empty) a subscription's merge.yaml.
+func WriteProfileMerge(uid string, content []byte) error {
+	path, err := ProfileMergePath(uid)
+	if err != nil {
+		return err
+	}
+	if len(bytes.TrimSpace(content)) == 0 {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	if _, err := parseReadableMerge(content); err != nil {
+		return err
+	}
+	return atomicWrite(path, content, 0600)
+}
+
 // ReadRaw 读取并解析某订阅的 raw.yaml 为 yaml.Node。
 // 文件不存在返回 ErrRawNotFound。
 func ReadRaw(uid string) (*yaml.Node, error) {

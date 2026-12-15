@@ -23,16 +23,33 @@ func ReadMihomoOverrides() (map[string]string, error) {
 	return ReadMihomoOverridesFrom(current)
 }
 
-// ReadMihomoOverridesFrom reads the five editable fields from raw merge.yaml bytes.
+var extendedOverrideFields = []string{
+	"unified-delay",
+	"tcp-concurrent",
+	"ipv6",
+	"find-process-mode",
+	"tun.enable",
+	"dns.enable",
+}
+
+func allOverrideKeys() []string {
+	out := make([]string, 0, len(managedFields)+len(extendedOverrideFields))
+	out = append(out, managedFields...)
+	out = append(out, extendedOverrideFields...)
+	return out
+}
+
+// ReadMihomoOverridesFrom reads editable core fields from raw merge.yaml bytes.
 func ReadMihomoOverridesFrom(current []byte) (map[string]string, error) {
 	doc, err := parseOverrideDocument(current)
 	if err != nil {
 		return nil, err
 	}
 	mapping := topLevelMapping(doc)
-	values := make(map[string]string, len(managedFields))
-	for _, key := range managedFields {
-		node := findMappingValue(mapping, key)
+	allKeys := allOverrideKeys()
+	values := make(map[string]string, len(allKeys))
+	for _, key := range allKeys {
+		node := findOverridePathValue(mapping, key)
 		if node == nil || node.ShortTag() == "!!null" {
 			continue
 		}
@@ -41,7 +58,7 @@ func ReadMihomoOverridesFrom(current []byte) (map[string]string, error) {
 			return nil, fmt.Errorf("invalid %s override", key)
 		}
 		switch {
-		case key == "allow-lan" && node.ShortTag() == "!!bool":
+		case isBoolOverrideKey(key) && node.ShortTag() == "!!bool":
 			var enabled bool
 			if node.Decode(&enabled) == nil {
 				value = strconv.FormatBool(enabled)
@@ -62,6 +79,26 @@ func ReadMihomoOverridesFrom(current []byte) (map[string]string, error) {
 	return values, nil
 }
 
+func isBoolOverrideKey(key string) bool {
+	switch key {
+	case "allow-lan", "unified-delay", "tcp-concurrent", "ipv6", "tun.enable", "dns.enable":
+		return true
+	default:
+		return false
+	}
+}
+
+func findOverridePathValue(mapping *yaml.Node, key string) *yaml.Node {
+	if parentKey, childKey, ok := strings.Cut(key, "."); ok {
+		parent := findMappingValue(mapping, parentKey)
+		if parent == nil || parent.Kind != yaml.MappingNode {
+			return nil
+		}
+		return findMappingValue(parent, childKey)
+	}
+	return findMappingValue(mapping, key)
+}
+
 // ValidateMihomoOverride validates a single override value; empty values mean unset.
 func ValidateMihomoOverride(key, value string) error {
 	if key != "secret" {
@@ -74,10 +111,10 @@ func ValidateMihomoOverride(key, value string) error {
 	return err
 }
 
-// ClearedOverrideKeys returns managed override keys that were present in before and empty in after.
+// ClearedOverrideKeys returns override keys that were present in before and empty in after.
 func ClearedOverrideKeys(before, after map[string]string) []string {
 	var cleared []string
-	for _, key := range managedFields {
+	for _, key := range allOverrideKeys() {
 		prev := before[key]
 		next := after[key]
 		if key != "secret" {
@@ -98,28 +135,20 @@ func EncodeMihomoOverrides(current []byte, overrides map[string]string) ([]byte,
 		return nil, err
 	}
 	mapping := topLevelMapping(doc)
-	for _, key := range managedFields {
+	for _, key := range allOverrideKeys() {
 		value := overrides[key]
 		if key != "secret" {
 			value = strings.TrimSpace(value)
 		}
 		if value == "" {
-			removeOverride(mapping, key)
+			removeOverridePath(mapping, key)
 			continue
 		}
 		node, err := encodeOverride(key, value)
 		if err != nil {
 			return nil, err
 		}
-		if previous := findMappingValue(mapping, key); previous != nil {
-			node.Anchor = previous.Anchor
-			node.HeadComment = previous.HeadComment
-			node.LineComment = previous.LineComment
-			node.FootComment = previous.FootComment
-			*previous = node
-		} else {
-			setMappingField(mapping, key, &node)
-		}
+		setOverridePath(mapping, key, &node)
 	}
 	if len(mapping.Content) == 0 &&
 		doc.HeadComment == "" && doc.FootComment == "" &&
@@ -163,6 +192,52 @@ func parseOverrideDocument(current []byte) (*yaml.Node, error) {
 	return &doc, nil
 }
 
+func removeOverridePath(mapping *yaml.Node, key string) {
+	parentKey, childKey, ok := strings.Cut(key, ".")
+	if !ok {
+		removeOverride(mapping, key)
+		return
+	}
+	parent := findMappingValue(mapping, parentKey)
+	if parent == nil || parent.Kind != yaml.MappingNode {
+		return
+	}
+	removeOverride(parent, childKey)
+	if len(parent.Content) == 0 {
+		removeOverride(mapping, parentKey)
+	}
+}
+
+func setOverridePath(mapping *yaml.Node, key string, node *yaml.Node) {
+	parentKey, childKey, ok := strings.Cut(key, ".")
+	if !ok {
+		if previous := findMappingValue(mapping, key); previous != nil {
+			node.Anchor = previous.Anchor
+			node.HeadComment = previous.HeadComment
+			node.LineComment = previous.LineComment
+			node.FootComment = previous.FootComment
+			*previous = *node
+			return
+		}
+		setMappingField(mapping, key, node)
+		return
+	}
+	parent := findMappingValue(mapping, parentKey)
+	if parent == nil || parent.Kind != yaml.MappingNode {
+		parent = &yaml.Node{Kind: yaml.MappingNode}
+		setMappingField(mapping, parentKey, parent)
+	}
+	if previous := findMappingValue(parent, childKey); previous != nil {
+		node.Anchor = previous.Anchor
+		node.HeadComment = previous.HeadComment
+		node.LineComment = previous.LineComment
+		node.FootComment = previous.FootComment
+		*previous = *node
+		return
+	}
+	setMappingField(parent, childKey, node)
+}
+
 func removeOverride(mapping *yaml.Node, key string) {
 	for i := 0; i < len(mapping.Content); {
 		entry := mapping.Content[i]
@@ -197,11 +272,17 @@ func encodeOverride(key, value string) (yaml.Node, error) {
 			return yaml.Node{}, fmt.Errorf("mixed-port must be between 1 and 65535")
 		}
 		typed = int(port)
-	case "allow-lan":
+	case "allow-lan", "unified-delay", "tcp-concurrent", "ipv6", "tun.enable", "dns.enable":
 		if value != "true" && value != "false" {
-			return yaml.Node{}, fmt.Errorf("allow-lan must be true or false")
+			return yaml.Node{}, fmt.Errorf("%s must be true or false", key)
 		}
 		typed = value == "true"
+	case "find-process-mode":
+		switch value {
+		case "always", "strict", "off":
+		default:
+			return yaml.Node{}, fmt.Errorf("invalid find-process-mode override")
+		}
 	case "log-level":
 		switch value {
 		case "info", "warning", "error", "debug", "silent":

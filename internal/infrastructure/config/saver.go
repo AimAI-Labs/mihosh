@@ -141,6 +141,7 @@ func writeConfigFile(cfg *Config, configDir, destination string) error {
 		setYAMLTopLevelValue(&after, "custom_unlock_probes", cfg.CustomUnlockProbes, len(cfg.CustomUnlockProbes) == 0)
 		setYAMLTopLevelValue(&after, "auto_disconnect_on_switch", cfg.AutoDisconnect, cfg.AutoDisconnect == "" || cfg.AutoDisconnect == "none")
 		setYAMLTopLevelStringMap(&after, "group_test_urls", cfg.GroupTestURLs)
+		setYAMLTopLevelStringSlice(&after, "proxy_bypass", cfg.ProxyBypass)
 
 		if len(bytes.TrimSpace(existing)) > 0 {
 			var before yaml.Node

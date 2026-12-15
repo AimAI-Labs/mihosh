@@ -301,4 +301,22 @@ func TestConfigServiceAutoDisconnectAndGroupTestURLs(t *testing.T) {
 	if len(cfg.GroupTestURLs) != 0 {
 		t.Fatalf("expected empty GroupTestURLs, got %v", cfg.GroupTestURLs)
 	}
+
+	if err := s.SetProxyBypass([]string{"localhost", "10.0.0.0/8", ".internal"}); err != nil {
+		t.Fatalf("SetProxyBypass failed: %v", err)
+	}
+	cfg, err = s.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+	if got := EffectiveProxyBypassString(cfg); got != "localhost,10.0.0.0/8,.internal" {
+		t.Fatalf("EffectiveProxyBypassString = %q, want localhost,10.0.0.0/8,.internal", got)
+	}
+	if err := s.SetProxyBypass(nil); err != nil {
+		t.Fatalf("clear ProxyBypass failed: %v", err)
+	}
+	cfg, _ = s.LoadConfig()
+	if got := EffectiveProxyBypassString(cfg); got != "localhost,127.0.0.1,::1" {
+		t.Fatalf("default EffectiveProxyBypassString = %q", got)
+	}
 }

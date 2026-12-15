@@ -835,3 +835,19 @@ func trimSpace(s string) string {
 	}
 	return s
 }
+
+// ReadProfileMerge reads a subscription's per-profile merge.yaml (empty when unset).
+func (s *ProfileService) ReadProfileMerge(uid string) ([]byte, error) {
+	if _, err := s.findProfile(uid); err != nil {
+		return nil, err
+	}
+	return profile.ReadProfileMerge(uid)
+}
+
+// SaveProfileMerge validates and persists (or removes when empty) a subscription's merge.yaml.
+func (s *ProfileService) SaveProfileMerge(uid string, content []byte) error {
+	if _, err := s.findProfile(uid); err != nil {
+		return err
+	}
+	return profile.WriteProfileMerge(uid, content)
+}

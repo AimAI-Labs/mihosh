@@ -244,6 +244,52 @@ func (s *ConfigService) SetAutoDisconnect(mode string) error {
 	})
 }
 
+// DefaultProxyBypass defines the baseline NO_PROXY destinations.
+var DefaultProxyBypass = []string{"localhost", "127.0.0.1", "::1"}
+
+// EffectiveProxyBypass returns the custom proxy_bypass entries, or DefaultProxyBypass when unset.
+func EffectiveProxyBypass(cfg *config.Config) []string {
+	if cfg != nil && len(cfg.ProxyBypass) > 0 {
+		clean := normalizeGroupNames(cfg.ProxyBypass)
+		if len(clean) > 0 {
+			return clean
+		}
+	}
+	return slices.Clone(DefaultProxyBypass)
+}
+
+// EffectiveProxyBypassString returns a comma-joined NO_PROXY string from config or defaults.
+func EffectiveProxyBypassString(cfg *config.Config) string {
+	return strings.Join(EffectiveProxyBypass(cfg), ",")
+}
+
+// SetProxyBypass validates and persists custom NO_PROXY bypass rules (empty resets to defaults).
+func (s *ConfigService) SetProxyBypass(entries []string) error {
+	clean := make([]string, 0, len(entries))
+	seen := make(map[string]struct{}, len(entries))
+	for _, entry := range entries {
+		trimmed := strings.TrimSpace(entry)
+		if trimmed == "" {
+			continue
+		}
+		if strings.ContainsFunc(trimmed, unicode.IsControl) || strings.ContainsFunc(trimmed, unicode.IsSpace) {
+			return fmt.Errorf("%w: proxy bypass entry %q cannot contain whitespace or control characters", ErrInvalidConfigValue, entry)
+		}
+		if _, dup := seen[trimmed]; dup {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		clean = append(clean, trimmed)
+	}
+	if len(clean) == 0 {
+		clean = nil
+	}
+	return config.Update(func(cfg *config.Config) error {
+		cfg.ProxyBypass = clean
+		return nil
+	})
+}
+
 // SetGroupTestURL assigns or clears (when testURL is empty) a per-group custom latency test URL.
 func (s *ConfigService) SetGroupTestURL(group, testURL string) error {
 	groupName := strings.TrimSpace(group)
@@ -349,8 +395,21 @@ func (s *ConfigService) SetConfigValue(key, value string) error {
 			} else {
 				cfg.AutoDisconnect = normalized
 			}
+		case "proxy_bypass", "proxy-bypass":
+			if strings.TrimSpace(value) == "" {
+				cfg.ProxyBypass = nil
+			} else {
+				parts := strings.Split(value, ",")
+				clean := make([]string, 0, len(parts))
+				for _, part := range parts {
+					if trimmed := strings.TrimSpace(part); trimmed != "" {
+						clean = append(clean, trimmed)
+					}
+				}
+				cfg.ProxyBypass = clean
+			}
 		default:
-			return fmt.Errorf("%w: 未知的配置项: %s (可用: test_url, timeout, language, auto_refresh_interval, theme, border_style, device_alias, auto_disconnect_on_switch)", ErrInvalidConfigValue, key)
+			return fmt.Errorf("%w: 未知的配置项: %s (可用: test_url, timeout, language, auto_refresh_interval, theme, border_style, device_alias, auto_disconnect_on_switch, proxy_bypass)", ErrInvalidConfigValue, key)
 		}
 
 		return nil

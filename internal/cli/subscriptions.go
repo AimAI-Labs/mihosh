@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -197,6 +198,72 @@ func newSubscriptionCommand() *cobra.Command {
 			return nil
 		},
 	})
+
+	var mergeFile string
+	var mergeClear bool
+	var mergeShow bool
+	mergeCmd := &cobra.Command{
+		Use:  "merge <name-or-id>",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			svc := service.NewProfileService(nil)
+			uid, err := lookupSubscription(svc, args[0])
+			if err != nil {
+				return err
+			}
+			switch {
+			case mergeClear:
+				if err := svc.SaveProfileMerge(uid, nil); err != nil {
+					return wrapConfigError(err)
+				}
+				if format == outputFormatJSON {
+					return writeJSON(cmd.OutOrStdout(), map[string]any{"uid": uid, "cleared": true})
+				}
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.Tf("cli.sub.merge_cleared", uid))
+				return err
+			case strings.TrimSpace(mergeFile) != "":
+				const maxMergeBytes = 1 << 20
+				data, readErr := os.ReadFile(mergeFile)
+				if readErr != nil {
+					return wrapConfigError(readErr)
+				}
+				if len(data) > maxMergeBytes {
+					return wrapParameterError(errors.New("merge file too large"))
+				}
+				if err := svc.SaveProfileMerge(uid, data); err != nil {
+					return wrapConfigError(err)
+				}
+				if format == outputFormatJSON {
+					return writeJSON(cmd.OutOrStdout(), map[string]any{"uid": uid, "saved": true})
+				}
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.Tf("cli.sub.merge_saved", uid))
+				return err
+			default:
+				data, err := svc.ReadProfileMerge(uid)
+				if err != nil {
+					return wrapConfigError(err)
+				}
+				if format == outputFormatJSON {
+					return writeJSON(cmd.OutOrStdout(), map[string]any{"uid": uid, "merge": string(data)})
+				}
+				if len(data) == 0 && !mergeShow {
+					_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.T("cli.sub.merge_empty"))
+					return err
+				}
+				_, err = fmt.Fprint(cmd.OutOrStdout(), string(data))
+				return err
+			}
+		},
+	}
+	mergeCmd.Flags().StringVar(&mergeFile, "file", "", "")
+	mergeCmd.Flags().BoolVar(&mergeClear, "clear", false, "")
+	mergeCmd.Flags().BoolVar(&mergeShow, "show", false, "")
+	sub.AddCommand(mergeCmd)
+
 	return sub
 }
 

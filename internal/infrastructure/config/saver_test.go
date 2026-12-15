@@ -301,3 +301,23 @@ func TestSaveAndLoadAutoDisconnectAndGroupTestURLs(t *testing.T) {
 	require.Empty(t, loaded.AutoDisconnect)
 	require.Empty(t, loaded.GroupTestURLs)
 }
+
+func TestSaveAndLoadProxyBypassRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+
+	cfg := DefaultConfig
+	cfg.ProxyBypass = []string{"localhost", "127.0.0.1", "10.0.0.0/8", ".corp.internal"}
+	require.NoError(t, Save(&cfg))
+
+	loaded, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, cfg.ProxyBypass, loaded.ProxyBypass)
+
+	cfg.ProxyBypass = nil
+	require.NoError(t, Save(&cfg))
+
+	loaded, err = Load()
+	require.NoError(t, err)
+	require.Empty(t, loaded.ProxyBypass)
+}

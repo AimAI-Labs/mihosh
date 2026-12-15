@@ -59,6 +59,7 @@ type Config struct {
 	CustomUnlockProbes  []model.CustomUnlockProbe `mapstructure:"custom_unlock_probes" yaml:"custom_unlock_probes,omitempty"`
 	AutoDisconnect      string                    `mapstructure:"auto_disconnect_on_switch" yaml:"auto_disconnect_on_switch,omitempty"`
 	GroupTestURLs       map[string]string         `mapstructure:"-" yaml:"group_test_urls,omitempty"`
+	ProxyBypass         []string                  `mapstructure:"proxy_bypass" yaml:"proxy_bypass,omitempty"`
 
 	// 订阅管理：subs 为订阅元数据列表，active_sub 为当前激活订阅 UID（空=未启用）。
 	// raw/merge 内容按 UID 存为独立文件（见 profile 包），不进本结构。

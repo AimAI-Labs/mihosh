@@ -323,6 +323,7 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 		} else {
 			cfg.GroupTestURLs = nil
 		}
+		cfg.ProxyBypass = append([]string(nil), prefs.ProxyBypass...)
 
 		// Index existing local subs by UID so redacted remote URLs & local absolute paths are preserved.
 		existingByUID := make(map[string]profile.Profile, len(cfg.Subs))

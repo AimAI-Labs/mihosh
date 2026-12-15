@@ -68,7 +68,7 @@ func newRunCommand() *cobra.Command {
 			}
 
 			child := exec.Command(args[0], args[1:]...)
-			child.Env = buildRunEnv(os.Environ(), proxyAddr, noProxyBypass)
+			child.Env = buildRunEnv(os.Environ(), proxyAddr, service.EffectiveProxyBypassString(cfg))
 			if in := cmd.InOrStdin(); in != nil {
 				child.Stdin = in
 			} else {
