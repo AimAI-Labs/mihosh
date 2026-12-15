@@ -127,7 +127,8 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			clickedPage, statusHit := layout.HitTestTopNav(msg.X, msg.Y, m.width, m.currentPage, m.topNavStatus())
 			if statusHit {
 				m.showTopNavBrand = !m.showTopNavBrand
-				return m, nil
+				cmd := m.saveTopNavBrand()
+				return m, cmd
 			}
 			if clickedPage >= 0 && clickedPage < layout.PageCount {
 				if clickedPage == m.currentPage {

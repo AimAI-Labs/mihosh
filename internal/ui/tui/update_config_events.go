@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"sync"
+
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
@@ -33,8 +35,43 @@ func reloadConfigCmd(client interface {
 	}
 }
 
+type topNavBrandSavedMsg struct {
+	show bool
+	err  error
+}
+
+func (m *Model) saveTopNavBrand() tea.Cmd {
+	if m.configSvc == nil || m.pendingTopNavSave != nil {
+		return nil
+	}
+	svc, show := m.configSvc, m.showTopNavBrand
+	// 退出时可安全等待或执行尚未启动的保存命令。
+	save := sync.OnceValue(func() topNavBrandSavedMsg {
+		return topNavBrandSavedMsg{show: show, err: svc.SaveTopNavBrand(show)}
+	})
+	m.pendingTopNavSave = save
+	return func() tea.Msg { return save() }
+}
+
 func (m Model) applyConfigEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 	switch msg := msg.(type) {
+	case topNavBrandSavedMsg:
+		m.pendingTopNavSave = nil
+		// 快速连点时串行写入，只补存最后一次选择。
+		if msg.show != m.showTopNavBrand {
+			cmd := m.saveTopNavBrand()
+			return m, cmd, true
+		}
+		if msg.err != nil {
+			m.publishNotice(i18n.T("settings.toast.save_failed"), messages.NoticeError)
+		} else {
+			cfg := *m.config
+			cfg.ShowTopNavBrand = msg.show
+			m.config = &cfg
+			m.storedConfigRequest++
+		}
+		return m, nil, true
+
 	case messages.StoredConfigLoadedMsg:
 		if msg.Request == m.storedConfigRequest {
 			if msg.Err != nil {

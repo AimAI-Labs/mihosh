@@ -92,6 +92,18 @@ func (m *Model) beginUpdateCheck(manual bool) tea.Cmd {
 
 // Close also covers terminal errors and signal-driven exits from Bubble Tea.
 func (m Model) Close() {
+	m.onAppQuit()
+	// Bubble Tea 退出后不再接收保存结果，补存连点时尚未发出的最后一次选择。
+	if m.pendingTopNavSave != nil {
+		saved := m.pendingTopNavSave()
+		if saved.show != m.showTopNavBrand {
+			_ = m.configSvc.SaveTopNavBrand(m.showTopNavBrand)
+		}
+	}
+}
+
+// onAppQuit 应用退出前清理
+func (m Model) onAppQuit() {
 	if m.wsCancel != nil {
 		m.wsCancel()
 	}
@@ -239,11 +251,6 @@ func (m *Model) onPageLeave() {
 	case layout.PageConnections:
 		m.connsState.LeavePage()
 	}
-}
-
-// onAppQuit 应用退出前清理
-func (m *Model) onAppQuit() {
-	m.Close()
 }
 
 // refreshCurrentPage 刷新当前页面

@@ -41,6 +41,7 @@ type Model struct {
 	height                                      int
 	showHelp                                    bool
 	showTopNavBrand                             bool
+	pendingTopNavSave                           func() topNavBrandSavedMsg
 	autoRefreshRemaining                        int
 	refreshPending, modeSequence, proxySequence uint64
 	refreshAgain                                bool
@@ -123,6 +124,7 @@ func NewModel(app *bootstrap.App) Model {
 		configSvc:            app.ConfigSvc,
 		profileSvc:           app.ProfileSvc,
 		currentPage:          initialPage,
+		showTopNavBrand:      cfg.ShowTopNavBrand,
 		chartData:            chartData,
 		wsClient:             app.WSClient,
 		wsInbox:              newWSInbox(),

@@ -49,6 +49,14 @@ func (s *ConfigService) LoadConfig() (*config.Config, error) {
 	return config.Load()
 }
 
+// SaveTopNavBrand 保存导航栏右侧的显示偏好。
+func (s *ConfigService) SaveTopNavBrand(show bool) error {
+	return config.Update(func(cfg *config.Config) error {
+		cfg.ShowTopNavBrand = show
+		return nil
+	})
+}
+
 // SaveStatusBarMetrics persists the order of the selected status bar metrics.
 func (s *ConfigService) SaveStatusBarMetrics(metrics []string) error {
 	return config.Update(func(cfg *config.Config) error {

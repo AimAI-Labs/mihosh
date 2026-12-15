@@ -370,6 +370,56 @@ func TestTopNavBrandRespectsStatusBoundsAndHelp(t *testing.T) {
 	require.False(t, m.showTopNavBrand)
 }
 
+func TestTopNavRemembersLastChoiceAcrossRestarts(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	i18n.Init()
+	start := func() Model {
+		m := newTestModel(nil, "", 1000)
+		t.Cleanup(m.Close)
+		m.width, m.height = 104, 30
+		return m
+	}
+	click := tea.MouseMsg{X: 102, Y: 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}
+	m := start()
+	require.False(t, m.topNavStatus().ShowBrand)
+	for _, brand := range []bool{true, false} {
+		next, save := m.Update(click)
+		require.Equal(t, brand, next.(Model).showTopNavBrand)
+		require.NotNil(t, save)
+		_, followUp := next.Update(save())
+		require.Nil(t, followUp)
+		m = start()
+		require.Equal(t, brand, m.topNavStatus().ShowBrand)
+	}
+
+	// 第一次保存还未完成时再次点击，最终应记住第二次选择。
+	next, first := m.Update(click)
+	require.NotNil(t, first)
+	next, concurrent := next.Update(click)
+	require.Nil(t, concurrent)
+	require.False(t, next.(Model).showTopNavBrand)
+	next, last := next.Update(first())
+	require.NotNil(t, last)
+	_, followUp := next.Update(last())
+	require.Nil(t, followUp)
+	m = start()
+	require.False(t, m.topNavStatus().ShowBrand)
+
+	// 退出时命令可能尚未开始，或者保存结果还没回到事件循环。
+	next, pending := m.Update(click)
+	require.NotNil(t, pending)
+	next.(Model).Close()
+	m = start()
+	require.True(t, m.topNavStatus().ShowBrand)
+	next, pending = m.Update(click)
+	require.NotNil(t, pending)
+	next, _ = next.Update(click)
+	next.(Model).Close()
+	pending()
+	m = start()
+	require.True(t, m.topNavStatus().ShowBrand)
+}
+
 func stripANSITUI(s string) string {
 	var out strings.Builder
 	inEscape := false

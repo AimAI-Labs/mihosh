@@ -47,6 +47,7 @@ type Config struct {
 	Timeout             int                       `mapstructure:"timeout"`
 	Language            string                    `mapstructure:"language"`
 	AutoRefreshInterval int                       `mapstructure:"auto_refresh_interval"`
+	ShowTopNavBrand     bool                      `mapstructure:"show_top_nav_brand"`
 	Theme               string                    `mapstructure:"theme"`
 	BorderStyle         string                    `mapstructure:"border_style"`
 	ShellProxy          bool                      `mapstructure:"shell_proxy"`
