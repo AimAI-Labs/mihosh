@@ -74,7 +74,7 @@ func newSyncCommandWithFactory(factory func() *service.SyncService) *cobra.Comma
 	pushCmd := &cobra.Command{
 		Use:     "push",
 		Args:    cobra.NoArgs,
-		Example: "  mihosh sync push --dsn postgres://user:pass@host/db --key laptop\n  mihosh sync push --output json",
+		Example: "  mihosh sync push --dsn postgres://user:pass@host/db --key laptop\n  mihosh sync push --dsn https://user:pass@dav.example.com/mihosh --key laptop\n  mihosh sync push --output json",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			format, err := parseOutputFormat(pushOutput)
 			if err != nil {
@@ -100,7 +100,7 @@ func newSyncCommandWithFactory(factory func() *service.SyncService) *cobra.Comma
 	pullCmd := &cobra.Command{
 		Use:     "pull",
 		Args:    cobra.NoArgs,
-		Example: "  mihosh sync pull --dsn postgres://user:pass@host/db --key laptop\n  mihosh sync pull --key laptop --revision 2 --output table",
+		Example: "  mihosh sync pull --dsn postgres://user:pass@host/db --key laptop\n  mihosh sync pull --dsn webdavs://user:pass@dav.example.com/mihosh --key laptop\n  mihosh sync pull --key laptop --revision 2 --output table",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			format, err := parseOutputFormat(pullOutput)
 			if err != nil {

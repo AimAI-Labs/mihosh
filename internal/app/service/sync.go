@@ -19,6 +19,10 @@ import (
 )
 
 const (
+	// EnvSyncDSN allows supplying a cloud sync DSN (PostgreSQL or WebDAV URL) via environment variable.
+	EnvSyncDSN = "MIHOSH_SYNC_DSN"
+	// EnvSyncWebDAVURL allows supplying a WebDAV cloud sync URL via environment variable.
+	EnvSyncWebDAVURL = "MIHOSH_SYNC_WEBDAV_URL"
 	// EnvSyncPGDSN allows supplying PostgreSQL DSN via environment variable.
 	EnvSyncPGDSN = "MIHOSH_SYNC_PG_DSN"
 	// EnvSyncKey allows supplying sync profile key via environment variable.
@@ -109,15 +113,15 @@ type SyncStatusResult struct {
 	RemoteUpdated  time.Time `json:"remote_updated_at,omitempty"`
 }
 
-// SyncService orchestrates local archive backup/restore and PostgreSQL cloud sync.
+// SyncService orchestrates local archive backup/restore and cloud sync (PostgreSQL or WebDAV).
 type SyncService struct {
 	openStore func(ctx context.Context, dsn string) (syncinfra.Store, error)
 }
 
-// NewSyncService creates a SyncService backed by PostgreSQL.
+// NewSyncService creates a SyncService supporting PostgreSQL and WebDAV backends.
 func NewSyncService() *SyncService {
 	return &SyncService{
-		openStore: syncinfra.OpenPostgres,
+		openStore: syncinfra.OpenStore,
 	}
 }
 
@@ -131,8 +135,8 @@ func (s *SyncService) DefaultArchivePath() (string, error) {
 	return filepath.Join(dir, "backups", name), nil
 }
 
-// ResolveSettings resolves PostgreSQL DSN and profile key using priority:
-// explicit override -> environment variable -> saved config.yaml -> default key.
+// ResolveSettings resolves the sync DSN (PostgreSQL or WebDAV URL) and profile key using priority:
+// explicit override -> environment variables -> saved config.yaml -> default key.
 func (s *SyncService) ResolveSettings(dsnOverride, keyOverride string) (dsn, profileKey string) {
 	cfg, err := config.Load()
 	if err != nil || cfg == nil {
@@ -141,8 +145,11 @@ func (s *SyncService) ResolveSettings(dsnOverride, keyOverride string) (dsn, pro
 	}
 
 	dsn = strings.TrimSpace(dsnOverride)
-	if dsn == "" {
-		dsn = strings.TrimSpace(os.Getenv(EnvSyncPGDSN))
+	for _, envKey := range []string{EnvSyncDSN, EnvSyncWebDAVURL, EnvSyncPGDSN} {
+		if dsn != "" {
+			break
+		}
+		dsn = strings.TrimSpace(os.Getenv(envKey))
 	}
 	if dsn == "" {
 		dsn = strings.TrimSpace(cfg.Sync.DSN)
@@ -537,7 +544,7 @@ func (s *SyncService) Push(ctx context.Context, dsnOverride, keyOverride string,
 	}
 	dsn, key := s.ResolveSettings(dsnOverride, keyOverride)
 	if dsn == "" {
-		return SyncPushResult{}, errors.New("PostgreSQL DSN is not configured (pass --dsn, set MIHOSH_SYNC_PG_DSN, or configure in Settings)")
+		return SyncPushResult{}, errors.New("sync DSN is not configured (pass --dsn, set MIHOSH_SYNC_DSN / MIHOSH_SYNC_WEBDAV_URL / MIHOSH_SYNC_PG_DSN, or configure in Settings)")
 	}
 	destination := syncDestination(dsn, key)
 	cfg, files, err := config.ReadProfileFiles()
@@ -617,7 +624,7 @@ func (s *SyncService) PullRevision(ctx context.Context, dsnOverride, keyOverride
 	}
 	dsn, key := s.ResolveSettings(dsnOverride, keyOverride)
 	if dsn == "" {
-		return SyncRestoreResult{}, errors.New("PostgreSQL DSN is not configured (pass --dsn, set MIHOSH_SYNC_PG_DSN, or configure in Settings)")
+		return SyncRestoreResult{}, errors.New("sync DSN is not configured (pass --dsn, set MIHOSH_SYNC_DSN / MIHOSH_SYNC_WEBDAV_URL / MIHOSH_SYNC_PG_DSN, or configure in Settings)")
 	}
 	store, err := s.openStore(ctx, dsn)
 	if err != nil {
@@ -650,7 +657,7 @@ func (s *SyncService) Status(ctx context.Context, dsnOverride, keyOverride strin
 	}
 	dsn, key := s.ResolveSettings(dsnOverride, keyOverride)
 	if dsn == "" {
-		return SyncStatusResult{}, errors.New("PostgreSQL DSN is not configured (pass --dsn, set MIHOSH_SYNC_PG_DSN, or configure in Settings)")
+		return SyncStatusResult{}, errors.New("sync DSN is not configured (pass --dsn, set MIHOSH_SYNC_DSN / MIHOSH_SYNC_WEBDAV_URL / MIHOSH_SYNC_PG_DSN, or configure in Settings)")
 	}
 	store, err := s.openStore(ctx, dsn)
 	if err != nil {

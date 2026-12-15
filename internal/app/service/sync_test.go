@@ -4,8 +4,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -601,4 +605,78 @@ func TestIncompleteArchivePreservesLocalStateAndBackup(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, original, saved)
 	}
+}
+
+func TestSyncServiceWebDAVPushStatusAndPull(t *testing.T) {
+	sourceRoot := t.TempDir()
+	seedSyncDevice(t, sourceRoot)
+	require.NoError(t, os.WriteFile(filepath.Join(sourceRoot, "merge.yaml"), []byte("log-level: debug\n"), 0600))
+
+	var mu sync.Mutex
+	files := make(map[string][]byte)
+	etags := make(map[string]string)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, p, ok := r.BasicAuth()
+		if !ok || u != "davuser" || p != "davpass" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.Method {
+		case http.MethodOptions:
+			w.WriteHeader(http.StatusOK)
+		case "MKCOL":
+			w.WriteHeader(http.StatusCreated)
+		case http.MethodGet:
+			data, exists := files[r.URL.Path]
+			if !exists {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			if etag := etags[r.URL.Path]; etag != "" {
+				w.Header().Set("ETag", etag)
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(data)
+		case http.MethodPut:
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			files[r.URL.Path] = body
+			etags[r.URL.Path] = `"rev-etag"`
+			w.WriteHeader(http.StatusCreated)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	defer srv.Close()
+
+	webdavURL := strings.Replace(srv.URL, "http://", "webdav://davuser:davpass@", 1) + "/sync-root"
+	t.Setenv(EnvSyncWebDAVURL, webdavURL)
+	t.Setenv(EnvSyncKey, "desk-a")
+
+	svc := NewSyncService()
+	pushRes, err := svc.Push(context.Background(), "", "", true)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), pushRes.Revision)
+	require.Equal(t, "desk-a", pushRes.ProfileKey)
+	require.NotContains(t, pushRes.DSN, "davpass")
+
+	statusRes, err := svc.Status(context.Background(), "", "")
+	require.NoError(t, err)
+	require.Equal(t, "in_sync", statusRes.State)
+	require.Equal(t, int64(1), statusRes.RemoteRevision)
+
+	targetRoot := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", targetRoot)
+	pullRes, err := svc.Pull(context.Background(), "", "")
+	require.NoError(t, err)
+	require.Equal(t, int64(1), pullRes.Revision)
+	require.True(t, pullRes.RestoredMerge)
+	mergeData, err := os.ReadFile(filepath.Join(targetRoot, "merge.yaml"))
+	require.NoError(t, err)
+	require.Contains(t, string(mergeData), "log-level: debug")
 }
