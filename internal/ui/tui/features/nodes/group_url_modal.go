@@ -11,7 +11,6 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type groupTestURLModal struct {
@@ -108,26 +107,63 @@ func groupURLNoticeCmd(group, rawURL string) tea.Cmd {
 	return nodesNoticeCmd(i18n.Tf("nodes.group_url.saved", group, rawURL), messages.NoticeSuccess)
 }
 
-func renderGroupTestURLDialog(m groupTestURLModal, width, height int) dialog.Dialog {
+func layoutGroupTestURLDialog(m groupTestURLModal, width, height int) dialog.ModalLayout {
 	panelW := dialog.PanelWidth(width, 66)
 	innerW := max(24, panelW-4)
 
-	labelStyle := lipgloss.NewStyle().Foreground(common.TokyoCyan()).Bold(true)
-	mutedStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
-	errStyle := lipgloss.NewStyle().Foreground(common.TokyoRed())
+	labelStyle := common.TokyoCyanStyle()
+	mutedStyle := common.TokyoMutedStyle()
+	errStyle := common.TokyoRedStyle()
 
 	lines := []string{
 		common.TruncateDisplay(fmt.Sprintf("%s %s", labelStyle.Render(i18n.T("nodes.group_url.group")+":"), m.group), innerW),
 		common.TruncateDisplay(fmt.Sprintf("%s %s", mutedStyle.Render(i18n.T("nodes.group_url.global_default")+":"), m.globalURL), innerW),
 		"",
-		common.TruncateDisplay(labelStyle.Render(i18n.T("nodes.group_url.url_label")+": ")+m.input.View(), innerW),
+		dialog.FormatInputRow(i18n.T("nodes.group_url.url_label"), m.input, innerW, true),
 		mutedStyle.Render(common.TruncateDisplay(i18n.T("nodes.group_url.clear_hint"), innerW)),
 	}
 	if m.errText != "" {
 		lines = append(lines, errStyle.Render(common.TruncateDisplay(m.errText, innerW)))
 	}
-	lines = append(lines, "")
-	lines = append(lines, mutedStyle.Render(common.TruncateDisplay(i18n.T("nodes.group_url.footer"), innerW)))
 
-	return dialog.Panel(i18n.T("nodes.group_url.title"), strings.Join(lines, "\n"), panelW, width, height)
+	hints := []common.InlineHelpHint{
+		{Key: "Enter", Desc: i18n.T("core.inline.save"), Tone: common.InlineHelpTonePrimary},
+		{Key: "Esc", Desc: i18n.T("core.dialog.cancel"), Tone: common.InlineHelpToneWarning},
+	}
+
+	return dialog.Modal(dialog.ModalSpec{
+		Title:         i18n.T("nodes.group_url.title"),
+		Body:          lines,
+		ShowButtons:   true,
+		FooterHints:   hints,
+		MaxWidth:      66,
+		Width:         width,
+		Height:        height,
+		ReserveBottom: 1,
+	})
+}
+
+func renderGroupTestURLDialog(m groupTestURLModal, width, height int) dialog.Dialog {
+	return layoutGroupTestURLDialog(m, width, height).Dialog
+}
+
+func (s State) clickGroupURLModal(x, y, width, height int) (State, tea.Cmd) {
+	if s.groupURLModal.saving {
+		return s, nil
+	}
+	lay := layoutGroupTestURLDialog(s.groupURLModal, width, height)
+	if lay.ClickOutside(x, y) {
+		s.groupURLModal = groupTestURLModal{}
+		return s, nil
+	}
+	if confirm, cancel := lay.HitButton(x, y); confirm {
+		return s.handleGroupURLModalKey(tea.KeyMsg{Type: tea.KeyEnter})
+	} else if cancel {
+		s.groupURLModal = groupTestURLModal{}
+		return s, nil
+	}
+	if keyMsg, ok := lay.HitHint(x, y); ok {
+		return s.handleGroupURLModalKey(keyMsg)
+	}
+	return s, nil
 }

@@ -13,7 +13,6 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type siteEditorState struct {
@@ -182,56 +181,150 @@ func (s State) saveSiteEditor(items []model.SiteTestConfig) (State, tea.Cmd) {
 	}
 }
 
-func renderSiteEditorDialog(ed siteEditorState, width, height int) dialog.Dialog {
+type siteEditorLayout struct {
+	modal       dialog.ModalLayout
+	listStart   int
+	listOffset  int
+	listVisible int
+	nameRow     int
+	urlRow      int
+}
+
+func layoutSiteEditorDialog(ed siteEditorState, width, height int) siteEditorLayout {
 	panelW := dialog.PanelWidth(width, 66)
 	innerW := max(24, panelW-4)
 
 	title := i18n.T("conns.site_editor.title")
-	labelStyle := lipgloss.NewStyle().Foreground(common.TokyoCyan()).Bold(true)
-	normalStyle := lipgloss.NewStyle().Foreground(common.TokyoForeground())
-	selectedStyle := lipgloss.NewStyle().Foreground(common.TokyoGreen()).Bold(true)
-	mutedStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
-	errStyle := lipgloss.NewStyle().Foreground(common.TokyoRed())
+	labelStyle := common.TokyoCyanStyle()
+	normalStyle := common.TokyoTextStyle()
+	selectedStyle := common.TokyoGreenStyle()
+	mutedStyle := common.TokyoMutedStyle()
+	errStyle := common.TokyoRedStyle()
 
 	var lines []string
+	lay := siteEditorLayout{nameRow: -1, urlRow: -1}
+	var hints []common.InlineHelpHint
+
 	if ed.adding {
 		lines = append(lines, labelStyle.Render(i18n.T("conns.site_editor.add_title")))
-		lines = append(lines, common.TruncateDisplay(labelStyle.Render(i18n.T("conns.site_editor.name_label")+": ")+ed.nameInput.View(), innerW))
-		lines = append(lines, common.TruncateDisplay(labelStyle.Render(i18n.T("conns.site_editor.url_label")+": ")+ed.urlInput.View(), innerW))
+		lay.nameRow = len(lines)
+		lines = append(lines, dialog.FormatInputRow(i18n.T("conns.site_editor.name_label"), ed.nameInput, innerW, ed.focus == 0))
+		lay.urlRow = len(lines)
+		lines = append(lines, dialog.FormatInputRow(i18n.T("conns.site_editor.url_label"), ed.urlInput, innerW, ed.focus == 1))
 		if ed.errText != "" {
 			lines = append(lines, errStyle.Render(common.TruncateDisplay(ed.errText, innerW)))
 		}
-		lines = append(lines, "")
-		lines = append(lines, mutedStyle.Render(common.TruncateDisplay(i18n.T("conns.site_editor.add_footer"), innerW)))
-		return dialog.Panel(title, strings.Join(lines, "\n"), panelW, width, height)
-	}
-
-	if len(ed.items) == 0 {
-		lines = append(lines, mutedStyle.Render(i18n.T("conns.site_editor.empty")))
+		hints = []common.InlineHelpHint{
+			{Key: "Tab", Desc: i18n.T("core.inline.field"), Tone: common.InlineHelpToneInfo},
+			{Key: "Enter", Desc: i18n.T("core.dialog.confirm"), Tone: common.InlineHelpTonePrimary},
+			{Key: "Esc", Desc: i18n.T("settings.sync.back"), Tone: common.InlineHelpToneWarning},
+		}
 	} else {
-		maxRows := min(10, len(ed.items))
-		start := max(0, min(ed.cursor-maxRows/2, len(ed.items)-maxRows))
-		end := min(len(ed.items), start+maxRows)
-		for i := start; i < end; i++ {
-			item := ed.items[i]
-			prefix := "  "
-			style := normalStyle
-			if i == ed.cursor {
-				prefix = common.SymbolSelectActive
-				style = selectedStyle
+		lay.listStart = len(lines)
+		if len(ed.items) == 0 {
+			lines = append(lines, mutedStyle.Render(i18n.T("conns.site_editor.empty")))
+		} else {
+			maxRows := min(10, len(ed.items))
+			start := max(0, min(ed.cursor-maxRows/2, len(ed.items)-maxRows))
+			end := min(len(ed.items), start+maxRows)
+			lay.listOffset = start
+			lay.listVisible = end - start
+			for i := start; i < end; i++ {
+				item := ed.items[i]
+				prefix := "  "
+				style := normalStyle
+				if i == ed.cursor {
+					prefix = common.SymbolSelectActive
+					style = selectedStyle
+				}
+				line := fmt.Sprintf("%s%s  %s", prefix, item.Name, item.URL)
+				lines = append(lines, style.Render(common.TruncateDisplay(line, innerW)))
 			}
-			line := fmt.Sprintf("%s%s  %s", prefix, item.Name, item.URL)
-			lines = append(lines, style.Render(common.TruncateDisplay(line, innerW)))
+		}
+		if ed.errText != "" {
+			lines = append(lines, errStyle.Render(common.TruncateDisplay(ed.errText, innerW)))
+		}
+		hints = []common.InlineHelpHint{
+			{Key: "n", Desc: i18n.T("help.rules.hint_add"), Tone: common.InlineHelpToneSuccess},
+			{Key: "d", Desc: i18n.T("help.rules.hint_delete"), Tone: common.InlineHelpToneDanger},
+			{Key: "Enter", Desc: i18n.T("core.inline.save"), Tone: common.InlineHelpTonePrimary},
+			{Key: "Esc", Desc: i18n.T("core.dialog.cancel"), Tone: common.InlineHelpToneWarning},
 		}
 	}
 
-	if ed.errText != "" {
-		lines = append(lines, errStyle.Render(common.TruncateDisplay(ed.errText, innerW)))
-	}
-	lines = append(lines, "")
-	lines = append(lines, mutedStyle.Render(common.TruncateDisplay(i18n.T("conns.site_editor.footer"), innerW)))
+	lay.modal = dialog.Modal(dialog.ModalSpec{
+		Title:         title,
+		Body:          lines,
+		ShowButtons:   true,
+		FooterHints:   hints,
+		MaxWidth:      66,
+		Width:         width,
+		Height:        height,
+		ReserveBottom: 1,
+	})
+	return lay
+}
 
-	return dialog.Panel(title, strings.Join(lines, "\n"), panelW, width, height)
+func renderSiteEditorDialog(ed siteEditorState, width, height int) dialog.Dialog {
+	return layoutSiteEditorDialog(ed, width, height).modal.Dialog
+}
+
+func (s State) clickSiteEditor(x, y, width, height int) (State, tea.Cmd) {
+	if s.siteEditor.saving {
+		return s, nil
+	}
+	lay := layoutSiteEditorDialog(s.siteEditor, width, height)
+	if lay.modal.ClickOutside(x, y) {
+		s.siteEditor.close()
+		return s, nil
+	}
+	if confirm, cancel := lay.modal.HitButton(x, y); confirm {
+		if s.siteEditor.adding {
+			s.siteEditor.focus = 1
+			s.siteEditor.nameInput.Blur()
+			s.siteEditor.urlInput.Focus()
+		}
+		return s.handleSiteEditorKey(tea.KeyMsg{Type: tea.KeyEnter})
+	} else if cancel {
+		return s.handleSiteEditorKey(tea.KeyMsg{Type: tea.KeyEsc})
+	}
+	if keyMsg, ok := lay.modal.HitHint(x, y); ok {
+		return s.handleSiteEditorKey(keyMsg)
+	}
+	if row, ok := lay.modal.BodyRowAt(x, y); ok {
+		if s.siteEditor.adding {
+			switch row {
+			case lay.nameRow:
+				s.siteEditor.focus = 0
+				s.siteEditor.nameInput.Focus()
+				s.siteEditor.urlInput.Blur()
+			case lay.urlRow:
+				s.siteEditor.focus = 1
+				s.siteEditor.nameInput.Blur()
+				s.siteEditor.urlInput.Focus()
+			}
+			return s, nil
+		}
+		itemRow := row - lay.listStart
+		if itemRow >= 0 && itemRow < lay.listVisible {
+			s.siteEditor.cursor = lay.listOffset + itemRow
+		}
+	}
+	return s, nil
+}
+
+func (s State) scrollSiteEditor(up bool) State {
+	if s.siteEditor.adding || len(s.siteEditor.items) == 0 {
+		return s
+	}
+	if up {
+		if s.siteEditor.cursor > 0 {
+			s.siteEditor.cursor--
+		}
+	} else if s.siteEditor.cursor < len(s.siteEditor.items)-1 {
+		s.siteEditor.cursor++
+	}
+	return s
 }
 
 func mergeCustomSiteTests(sites []model.SiteTestConfig, existing []model.SiteTest) []model.SiteTest {

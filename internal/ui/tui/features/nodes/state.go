@@ -619,13 +619,19 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 		return s.handleChainModalClick(pageX, pageY, pageWidth, pageHeight)
 	}
 	if s.ShowInspector {
-		s.ShowInspector = false
-		s.InspectorProxy = ""
+		lay := layoutNodeInspectorDialog(s.ToPageState(pageWidth, pageHeight))
+		if lay.ClickOutside(pageX, pageY) {
+			s.ShowInspector = false
+			s.InspectorProxy = ""
+			return s, nil
+		}
+		if keyMsg, ok := lay.HitHint(pageX, pageY); ok {
+			return s.Update(keyMsg)
+		}
 		return s, nil
 	}
 	if s.groupURLModal.open {
-		s.groupURLModal = groupTestURLModal{}
-		return s, nil
+		return s.clickGroupURLModal(pageX, pageY, pageWidth, pageHeight)
 	}
 	if s.NodeFilterMode {
 		if pageY >= cardsModeSwitchHeight {
@@ -1376,7 +1382,7 @@ func (s State) UpdateTestPreferences(testURL string, timeout int, autoDisconnect
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
 		Active:    s.providerPanel.Open || s.NodeFilterMode || s.ShowTestDetail || s.ChainModal.Open || s.ShowInspector || s.groupURLModal.open,
-		Modal:     s.providerPanel.Open,
+		Modal:     s.providerPanel.Open || s.ShowInspector || s.groupURLModal.open,
 		Help:      s.providerPanel.Open || s.NodeFilterMode || s.groupURLModal.open,
 		Interrupt: s.NodeFilterMode || s.groupURLModal.open,
 	}

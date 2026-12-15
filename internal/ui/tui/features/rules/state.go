@@ -452,7 +452,12 @@ func (s State) toggleSelectedRuleDisable() (State, tea.Cmd) {
 func (s State) InputCapture() common.InputCapture {
 	textInput := s.ruleFilterMode || s.showAddForm || s.showEditForm || s.matchModal.open
 	active := textInput || s.showDeleteConfirm
-	return common.InputCapture{Active: s.providerPanel.Open || active, Modal: s.providerPanel.Open, Help: s.providerPanel.Open || textInput, Interrupt: active}
+	return common.InputCapture{
+		Active:    s.providerPanel.Open || active,
+		Modal:     s.providerPanel.Open || s.matchModal.open,
+		Help:      s.providerPanel.Open || textInput,
+		Interrupt: active,
+	}
 }
 
 func (s State) providerInput(msg tea.Msg) (State, tea.Cmd) {

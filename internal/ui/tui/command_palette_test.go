@@ -44,3 +44,38 @@ func TestCommandPaletteOpensFiltersAndSwitchesPageOrGroup(t *testing.T) {
 	updated = next.(Model)
 	assert.Equal(t, layout.PageConnections, updated.currentPage)
 }
+
+func TestCommandPaletteMouseClickAndWheel(t *testing.T) {
+	m := newTestModel(nil, "", 1000)
+	m.width, m.height = 100, 30
+	m.currentPage = layout.PageCore
+
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlK})
+	updated := next.(Model)
+	require.Equal(t, statusMenuPalette, updated.statusMenu.kind)
+
+	// Scroll wheel down moves selection to item 1 (Nodes).
+	next, _ = updated.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	updated = next.(Model)
+	cmd, ok := updated.statusMenu.palette.Selected()
+	require.True(t, ok)
+	assert.Equal(t, "page:nodes", cmd.ID)
+
+	// Clicking row 2 (Connections) executes it and closes the palette.
+	lay := updated.commandPaletteLayout()
+	left, top, _, _ := lay.Modal.Dialog.Bounds()
+	rowY := top + 1 + lay.ListStart + 2
+	next, _ = updated.Update(tea.MouseMsg{X: left + 4, Y: rowY, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	updated = next.(Model)
+	assert.Equal(t, statusMenuClosed, updated.statusMenu.kind)
+	assert.Equal(t, layout.PageConnections, updated.currentPage)
+
+	// Reopen and click outside closes without changing page.
+	next, _ = updated.Update(tea.KeyMsg{Type: tea.KeyCtrlK})
+	updated = next.(Model)
+	require.Equal(t, statusMenuPalette, updated.statusMenu.kind)
+	next, _ = updated.Update(tea.MouseMsg{X: 0, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	updated = next.(Model)
+	assert.Equal(t, statusMenuClosed, updated.statusMenu.kind)
+	assert.Equal(t, layout.PageConnections, updated.currentPage)
+}

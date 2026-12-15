@@ -60,6 +60,22 @@ func (d Dialog) Bounds() (left, top, right, bottom int) {
 	return left, top, left + width, top + height
 }
 
+// Contains reports whether page coordinate (x, y) lies within the dialog box.
+func (d Dialog) Contains(x, y int) bool {
+	left, top, right, bottom := d.Bounds()
+	return right > left && bottom > top && x >= left && x < right && y >= top && y < bottom
+}
+
+// ContentCoords converts page coordinates into coordinates relative to the panel inner body
+// (accounting for the 1-row top border and 2-column left border+padding).
+func (d Dialog) ContentCoords(x, y int) (cx, cy int, inside bool) {
+	if !d.Contains(x, y) {
+		return 0, 0, false
+	}
+	left, top, _, _ := d.Bounds()
+	return x - (left + 2), y - (top + 1), true
+}
+
 // View places a dialog on an empty viewport, including full-page detail views.
 func (d Dialog) View() string {
 	if d.width <= 0 || d.height <= 0 {

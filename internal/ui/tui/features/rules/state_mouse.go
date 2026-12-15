@@ -10,7 +10,7 @@ import (
 
 // HandleMouseScroll 鼠标滚轮处理
 func (s State) HandleMouseScroll(up bool) State {
-	if s.showDeleteConfirm || s.ruleFilterMode {
+	if s.showDeleteConfirm || s.ruleFilterMode || s.matchModal.open {
 		return s
 	}
 	if s.addForm.typePickerOpen {
@@ -62,6 +62,9 @@ func (s State) HandleMouseScroll(up bool) State {
 // HandleMouseLeft 处理规则页面鼠标左键事件。
 // 弹窗打开时：点击弹窗外则确认并关闭；点击列表项则移动光标，双击切换选中。
 func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, tea.Cmd) {
+	if s.matchModal.open {
+		return s.clickRuleMatchModal(pageX, pageY, pageWidth, pageHeight)
+	}
 	if s.addForm.typePickerOpen {
 		picker, choices := typePickerDialog(s.ToPageState(pageWidth, pageHeight))
 		left, top, right, bottom := picker.Bounds()

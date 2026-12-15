@@ -77,3 +77,28 @@ func TestNodesInspectorOpenCloseAndReadOnlyGuards(t *testing.T) {
 	assert.False(t, next.ShowInspector)
 	assert.Empty(t, next.InspectorProxy)
 }
+
+func TestNodesInspectorMouseClickInsideAndOutside(t *testing.T) {
+	s := NewState(nil, "", 1000).
+		ApplyGroups(map[string]model.Group{
+			"Proxy": {Name: "Proxy", Type: "Selector", Now: "HK-01", All: []string{"HK-01"}},
+		}, []string{"Proxy"}).
+		ApplyProxies(map[string]model.Proxy{
+			"HK-01": {Name: "HK-01", Type: "Shadowsocks"},
+		})
+
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	require.True(t, s.ShowInspector)
+
+	lay := layoutNodeInspectorDialog(s.ToPageState(90, 28))
+	left, top, _, _ := lay.Dialog.Bounds()
+
+	// Clicking inside dialog keeps inspector open.
+	s, _ = s.HandleMouseLeft(left+4, top+2, 90, 28)
+	assert.True(t, s.ShowInspector)
+
+	// Clicking outside dialog closes inspector.
+	s, _ = s.HandleMouseLeft(0, 0, 90, 28)
+	assert.False(t, s.ShowInspector)
+	assert.Empty(t, s.InspectorProxy)
+}

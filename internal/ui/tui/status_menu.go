@@ -384,10 +384,39 @@ func (m Model) handleStatusMenuMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	left, top, right, bottom := view.popup.Bounds()
 	switch {
 	case isMouseWheelUp(msg):
+		if s.kind == statusMenuPalette {
+			m.statusMenu.palette = m.statusMenu.palette.Move(-1)
+			return m, nil
+		}
 		m.moveStatusMenu(-1)
 	case isMouseWheelDown(msg):
+		if s.kind == statusMenuPalette {
+			m.statusMenu.palette = m.statusMenu.palette.Move(1)
+			return m, nil
+		}
 		m.moveStatusMenu(1)
 	case isMouseLeftPress(msg):
+		if s.kind == statusMenuPalette {
+			lay := m.commandPaletteLayout()
+			if lay.Modal.ClickOutside(msg.X, msg.Y) {
+				m.closeStatusMenu(false)
+				return m, nil
+			}
+			if keyMsg, ok := lay.Modal.HitHint(msg.X, msg.Y); ok {
+				return m.handleCommandPaletteKey(keyMsg)
+			}
+			if bodyRow, ok := lay.Modal.BodyRowAt(msg.X, msg.Y); ok {
+				row := bodyRow - lay.ListStart
+				if row >= 0 && row < lay.Visible && m.statusMenu.palette.SelectVisibleIndex(lay.Scroll+row) {
+					cmd, ok := m.statusMenu.palette.Selected()
+					m.closeStatusMenu(false)
+					if ok && !cmd.Disabled {
+						return m.executePaletteCommand(cmd.ID)
+					}
+				}
+			}
+			return m, nil
+		}
 		if msg.X < left || msg.X >= right || msg.Y < top || msg.Y >= bottom {
 			if s.kind == statusMenuMetricDetail && msg.Y == m.mainPageLayout().statusRow()+1 {
 				bar := m.statusBar()
@@ -402,7 +431,7 @@ func (m Model) handleStatusMenuMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			m.closeStatusMenu(true)
 			return m, nil
 		}
-		if s.kind == statusMenuMetricDetail || s.kind == statusMenuPalette {
+		if s.kind == statusMenuMetricDetail {
 			return m, nil
 		}
 		row := msg.Y - top - view.rowTop

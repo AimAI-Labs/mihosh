@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/palette"
@@ -54,16 +55,24 @@ func (m Model) handleCommandPaletteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) renderCommandPalette() dialog.Dialog {
-	p := m.statusMenu.palette
-	return p.Render(
+func (m *Model) commandPaletteLayout() palette.Layout {
+	hints := []common.InlineHelpHint{
+		{Key: "↑↓", Desc: i18n.T("core.inline.select")},
+		{Key: "Enter", Desc: i18n.T("core.inline.run"), Tone: common.InlineHelpTonePrimary},
+		{Key: "Esc", Desc: i18n.T("settings.sync.close"), Tone: common.InlineHelpToneWarning},
+	}
+	return m.statusMenu.palette.Layout(
 		i18n.T("palette.title"),
 		i18n.T("palette.placeholder"),
 		i18n.T("palette.empty"),
-		i18n.T("palette.footer"),
+		hints,
 		m.width,
 		m.height,
 	)
+}
+
+func (m Model) renderCommandPalette() dialog.Dialog {
+	return m.commandPaletteLayout().Modal.Dialog
 }
 
 func (m Model) buildCommandPaletteItems() []palette.Command {

@@ -72,3 +72,41 @@ func TestRulesMatchModalAndDisableNotice(t *testing.T) {
 	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	assert.False(t, s.matchModal.open)
 }
+
+func TestRuleMatchModalMouseInteractionAndNoLeak(t *testing.T) {
+	ruleList := []model.Rule{
+		{Type: "DomainSuffix", Payload: "github.com", Proxy: "Proxy"},
+		{Type: "Match", Payload: "", Proxy: "Fallback"},
+	}
+	s := NewState(nil, nil, nil).ApplyRules(ruleList)
+	s.selectedRule = 0
+
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
+	require.True(t, s.matchModal.open)
+	assert.True(t, s.InputCapture().Modal)
+	s.matchModal.input.SetValue("api.github.com")
+
+	// Scroll wheel down must NOT change selectedRule while matchModal is open.
+	s = s.HandleMouseScroll(false)
+	assert.Equal(t, 0, s.selectedRule)
+
+	// Clicking inside dialog keeps it open without evaluating until Confirm.
+	lay := layoutRuleMatchDialog(s.matchModal, 90, 28)
+	left, top, _, _ := lay.Dialog.Bounds()
+	s, _ = s.HandleMouseLeft(left+4, top+2, 90, 28)
+	assert.True(t, s.matchModal.open)
+
+	// Clicking Confirm button runs local match simulator.
+	confirmX := left + 2 + lay.Confirm.X
+	confirmY := top + 1 + lay.ButtonsTop + lay.Confirm.Y
+	s, _ = s.HandleMouseLeft(confirmX, confirmY, 90, 28)
+	assert.True(t, s.matchModal.open)
+	require.NotNil(t, s.matchModal.result)
+	assert.True(t, s.matchModal.result.Matched)
+	assert.Equal(t, 0, s.matchModal.result.Index)
+
+	// Clicking outside closes match modal cleanly without selecting rule rows.
+	s, _ = s.HandleMouseLeft(0, 0, 90, 28)
+	assert.False(t, s.matchModal.open)
+	assert.Equal(t, 0, s.selectedRule)
+}

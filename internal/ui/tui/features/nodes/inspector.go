@@ -71,7 +71,7 @@ func ComputeLatencyStats(history []model.Delay) NodeInspectorStats {
 	return stats
 }
 
-func renderNodeInspectorDialog(state PageState) dialog.Dialog {
+func layoutNodeInspectorDialog(state PageState) dialog.ModalLayout {
 	panelW := dialog.PanelWidth(state.Width, 68)
 	innerW := max(20, panelW-4)
 
@@ -81,10 +81,10 @@ func renderNodeInspectorDialog(state PageState) dialog.Dialog {
 		name = proxy.Name
 	}
 
-	labelStyle := lipgloss.NewStyle().Foreground(common.TokyoCyan()).Bold(true)
-	valueStyle := lipgloss.NewStyle().Foreground(common.TokyoForeground())
-	mutedStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
-	warnStyle := lipgloss.NewStyle().Foreground(common.TokyoRed())
+	labelStyle := common.TokyoCyanStyle()
+	valueStyle := common.TokyoTextStyle()
+	mutedStyle := common.TokyoMutedStyle()
+	warnStyle := common.TokyoRedStyle()
 
 	row := func(label, val string) string {
 		return common.TruncateDisplay(labelStyle.Render(label+": ")+val, innerW)
@@ -130,7 +130,11 @@ func renderNodeInspectorDialog(state PageState) dialog.Dialog {
 		summary := i18n.Tf("nodes.inspector.stats", stats.Min, stats.Avg, stats.Max, stats.Samples, stats.Timeouts)
 		lines = append(lines, common.TruncateDisplay(mutedStyle.Render(summary), innerW))
 
-		start := max(0, len(proxy.History)-6)
+		sampleLimit := 6
+		if state.Height > 0 {
+			sampleLimit = clampInt(state.Height-len(lines)-6, 0, 6)
+		}
+		start := max(0, len(proxy.History)-sampleLimit)
 		for i := len(proxy.History) - 1; i >= start; i-- {
 			sample := proxy.History[i]
 			ts := formatInspectorTimestamp(sample.Time)
@@ -146,14 +150,28 @@ func renderNodeInspectorDialog(state PageState) dialog.Dialog {
 		}
 	}
 
-	lines = append(lines, "")
-	footerKey := "nodes.inspector.footer"
-	if state.ReadOnly {
-		footerKey = "nodes.inspector.footer_readonly"
+	var hints []common.InlineHelpHint
+	if !state.ReadOnly {
+		hints = append(hints,
+			common.InlineHelpHint{Key: "t", Desc: i18n.T("nodes.inspector.hint_test"), Tone: common.InlineHelpToneSuccess},
+			common.InlineHelpHint{Key: "Enter", Desc: i18n.T("nodes.inspector.hint_select"), Tone: common.InlineHelpTonePrimary},
+		)
 	}
-	lines = append(lines, mutedStyle.Render(common.TruncateDisplay(i18n.T(footerKey), innerW)))
+	hints = append(hints, common.InlineHelpHint{Key: "Esc", Desc: i18n.T("nodes.inspector.hint_close"), Tone: common.InlineHelpToneWarning})
 
-	return dialog.Panel(i18n.T("nodes.inspector.title"), strings.Join(lines, "\n"), panelW, state.Width, state.Height)
+	return dialog.Modal(dialog.ModalSpec{
+		Title:         i18n.T("nodes.inspector.title"),
+		Body:          lines,
+		FooterHints:   hints,
+		MaxWidth:      68,
+		Width:         state.Width,
+		Height:        state.Height,
+		ReserveBottom: 1,
+	})
+}
+
+func renderNodeInspectorDialog(state PageState) dialog.Dialog {
+	return layoutNodeInspectorDialog(state).Dialog
 }
 
 func formatInspectorTimestamp(raw string) string {

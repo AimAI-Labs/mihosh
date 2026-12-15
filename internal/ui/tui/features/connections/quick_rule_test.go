@@ -91,3 +91,45 @@ func TestQuickRuleModalNavigationAndGuard(t *testing.T) {
 	s, _ = s.handleQuickRuleKey(tea.KeyMsg{Type: tea.KeyEsc})
 	assert.False(t, s.quickRule.open)
 }
+
+func TestQuickRuleModalMouseInteractionAndNoLeak(t *testing.T) {
+	conn := model.Connection{
+		ID: "conn-1",
+		Metadata: model.Metadata{
+			Host:          "api.github.com",
+			DestinationIP: "140.82.114.6",
+			Process:       "curl",
+		},
+		Chains: []string{"HK-Edge", "Proxy"},
+	}
+	s := NewState("", nil, nil, 5000, nil).SetPolicyGroups([]string{"Stream", "DIRECT"})
+	s.connViewMode = ConnViewActive
+	s, _ = s.openQuickRule(&conn, true)
+	require.True(t, s.quickRule.open)
+
+	lay := layoutQuickRuleDialog(s.quickRule, 100, 30)
+	left, top, _, _ := lay.modal.Dialog.Bounds()
+
+	// Click candidate row 1 (DOMAIN-SUFFIX) updates candCursor without closing.
+	s, _ = s.HandleMouseLeft(left+4, top+1+lay.candStart+1, 100, 30)
+	require.True(t, s.quickRule.open)
+	assert.Equal(t, 1, s.quickRule.candCursor)
+
+	// Click close-after-apply checkbox row toggles closeAfterApply.
+	s, _ = s.HandleMouseLeft(left+4, top+1+lay.closeRow, 100, 30)
+	require.True(t, s.quickRule.open)
+	assert.False(t, s.quickRule.closeAfterApply)
+
+	// Click Cancel button closes modal without touching view mode.
+	cancelX := left + 2 + lay.modal.Cancel.X
+	cancelY := top + 1 + lay.modal.ButtonsTop + lay.modal.Cancel.Y
+	s, _ = s.HandleMouseLeft(cancelX, cancelY, 100, 30)
+	assert.False(t, s.quickRule.open)
+	assert.Equal(t, ConnViewActive, s.connViewMode)
+
+	// Click outside also closes modal cleanly.
+	s, _ = s.openQuickRule(&conn, true)
+	require.True(t, s.quickRule.open)
+	s, _ = s.HandleMouseLeft(0, 0, 100, 30)
+	assert.False(t, s.quickRule.open)
+}

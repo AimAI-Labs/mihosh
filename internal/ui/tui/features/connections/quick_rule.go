@@ -10,6 +10,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	domainrules "github.com/AimAI-Labs/mihosh/internal/domain/rules"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
@@ -276,18 +277,26 @@ func (s State) submitQuickRuleCmd(ruleLine, closeConnID string) tea.Cmd {
 	}
 }
 
-func renderQuickRuleDialog(m quickRuleModal, width, height int) dialog.Dialog {
+type quickRuleLayout struct {
+	modal     dialog.ModalLayout
+	candStart int
+	candCount int
+	policyRow int
+	closeRow  int
+}
+
+func layoutQuickRuleDialog(m quickRuleModal, width, height int) quickRuleLayout {
 	panelW := dialog.PanelWidth(width, 66)
 	innerW := max(20, panelW-4)
 
-	muted := lipgloss.NewStyle().Foreground(common.TokyoMuted())
-	labelStyle := lipgloss.NewStyle().Foreground(common.TokyoCyan()).Bold(true)
-	selectedStyle := lipgloss.NewStyle().Foreground(common.TokyoGreen()).Bold(true)
-	normalStyle := lipgloss.NewStyle().Foreground(common.TokyoForeground())
-	previewStyle := lipgloss.NewStyle().Foreground(common.TokyoYellow())
+	muted := common.TokyoMutedStyle()
+	labelStyle := common.TokyoCyanStyle()
+	selectedStyle := common.TokyoGreenStyle()
+	normalStyle := common.TokyoTextStyle()
+	previewStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoYellow()))
 
-	var lines []string
-	lines = append(lines, labelStyle.Render(i18n.T("conns.quick_rule.match_label")))
+	lines := []string{labelStyle.Render(i18n.T("conns.quick_rule.match_label"))}
+	candStart := len(lines)
 	for i, cand := range m.candidates {
 		marker := "( )"
 		style := normalStyle
@@ -303,6 +312,7 @@ func renderQuickRuleDialog(m quickRuleModal, width, height int) dialog.Dialog {
 	}
 
 	lines = append(lines, "")
+	policyRow := len(lines)
 	policy := m.selectedPolicy()
 	policyLine := fmt.Sprintf("%s  < %s >", labelStyle.Render(i18n.T("conns.quick_rule.policy_label")), selectedStyle.Render(policy))
 	lines = append(lines, common.TruncateDisplay(policyLine, innerW))
@@ -311,17 +321,78 @@ func renderQuickRuleDialog(m quickRuleModal, width, height int) dialog.Dialog {
 		lines = append(lines, muted.Render(i18n.T("conns.quick_rule.preview_label"))+" "+previewStyle.Render(common.TruncateDisplay(preview, max(8, innerW-10))))
 	}
 
+	closeRow := -1
 	if m.canClose {
 		box := "[ ]"
 		if m.closeAfterApply {
 			box = "[x]"
 		}
+		closeRow = len(lines)
 		lines = append(lines, normalStyle.Render(box+" "+i18n.T("conns.quick_rule.close_conn")))
 	}
 
-	lines = append(lines, "")
-	lines = append(lines, muted.Render(common.TruncateDisplay(i18n.T("conns.quick_rule.footer"), innerW)))
+	hints := []common.InlineHelpHint{
+		{Key: "↑↓", Desc: i18n.T("core.inline.select")},
+		{Key: "←→", Desc: i18n.T("conns.quick_rule.hint_policy"), Action: "l", Tone: common.InlineHelpToneInfo},
+	}
+	if m.canClose {
+		hints = append(hints, common.InlineHelpHint{Key: "Space", Desc: i18n.T("conns.quick_rule.hint_close_conn"), Action: "space", Tone: common.InlineHelpToneInfo})
+	}
+	hints = append(hints,
+		common.InlineHelpHint{Key: "Enter", Desc: i18n.T("conns.quick_rule.hint_apply"), Tone: common.InlineHelpTonePrimary},
+		common.InlineHelpHint{Key: "Esc", Desc: i18n.T("core.dialog.cancel"), Tone: common.InlineHelpToneWarning},
+	)
 
-	body := strings.Join(lines, "\n")
-	return dialog.Panel(i18n.T("conns.quick_rule.title"), body, panelW, width, height)
+	modal := dialog.Modal(dialog.ModalSpec{
+		Title:         i18n.T("conns.quick_rule.title"),
+		Body:          lines,
+		ShowButtons:   true,
+		FooterHints:   hints,
+		MaxWidth:      66,
+		Width:         width,
+		Height:        height,
+		ReserveBottom: 1,
+	})
+	return quickRuleLayout{
+		modal:     modal,
+		candStart: candStart,
+		candCount: len(m.candidates),
+		policyRow: policyRow,
+		closeRow:  closeRow,
+	}
+}
+
+func renderQuickRuleDialog(m quickRuleModal, width, height int) dialog.Dialog {
+	return layoutQuickRuleDialog(m, width, height).modal.Dialog
+}
+
+func (s State) clickQuickRule(x, y, width, height int) (State, tea.Cmd) {
+	if s.quickRule.submitting {
+		return s, nil
+	}
+	lay := layoutQuickRuleDialog(s.quickRule, width, height)
+	if lay.modal.ClickOutside(x, y) {
+		s.quickRule.close()
+		return s, nil
+	}
+	if confirm, cancel := lay.modal.HitButton(x, y); confirm {
+		return s.handleQuickRuleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	} else if cancel {
+		s.quickRule.close()
+		return s, nil
+	}
+	if keyMsg, ok := lay.modal.HitHint(x, y); ok {
+		return s.handleQuickRuleKey(keyMsg)
+	}
+	if row, ok := lay.modal.BodyRowAt(x, y); ok {
+		switch {
+		case row >= lay.candStart && row < lay.candStart+lay.candCount:
+			s.quickRule.candCursor = row - lay.candStart
+		case row == lay.policyRow && len(s.quickRule.policies) > 0:
+			s.quickRule.policyCursor = (s.quickRule.policyCursor + 1) % len(s.quickRule.policies)
+		case lay.closeRow >= 0 && row == lay.closeRow && s.quickRule.canClose:
+			s.quickRule.closeAfterApply = !s.quickRule.closeAfterApply
+		}
+	}
+	return s, nil
 }

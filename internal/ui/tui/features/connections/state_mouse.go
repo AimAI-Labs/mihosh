@@ -11,6 +11,12 @@ import (
 func (s State) HandleMouseLeft(
 	pageX, pageY, pageWidth, pageHeight int,
 ) (State, tea.Cmd) {
+	if s.siteEditor.open {
+		return s.clickSiteEditor(pageX, pageY, pageWidth, pageHeight)
+	}
+	if s.quickRule.open {
+		return s.clickQuickRule(pageX, pageY, pageWidth, pageHeight)
+	}
 	if s.dns.open {
 		return s.clickDNS(pageX, pageY, pageWidth, pageHeight)
 	}
@@ -242,6 +248,12 @@ func (s State) HandleMouseLeft(
 
 // HandleMouseScroll 鼠标滚轮处理
 func (s State) HandleMouseScroll(up bool, mainX, mainY, mainWidth, mainHeight int) (State, tea.Cmd) {
+	if s.siteEditor.open {
+		return s.scrollSiteEditor(up), nil
+	}
+	if s.quickRule.open {
+		return s, nil
+	}
 	if s.dns.open {
 		delta := 1
 		if up {

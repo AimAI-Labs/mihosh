@@ -6,6 +6,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	domainrules "github.com/AimAI-Labs/mihosh/internal/domain/rules"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -45,21 +46,21 @@ func (s State) handleRuleMatchModalKey(msg tea.KeyMsg) (State, tea.Cmd) {
 	return s, cmd
 }
 
-func renderRuleMatchDialog(m ruleMatchModal, width, height int) dialog.Dialog {
+func layoutRuleMatchDialog(m ruleMatchModal, width, height int) dialog.ModalLayout {
 	panelW := dialog.PanelWidth(width, 68)
 	innerW := max(24, panelW-4)
 
-	labelStyle := lipgloss.NewStyle().Foreground(common.TokyoCyan()).Bold(true)
-	mutedStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
-	okStyle := lipgloss.NewStyle().Foreground(common.TokyoGreen()).Bold(true)
-	warnStyle := lipgloss.NewStyle().Foreground(common.TokyoYellow())
+	mutedStyle := common.TokyoMutedStyle()
+	okStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoGreen())).Bold(true)
+	warnStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoYellow()))
 
-	var lines []string
-	lines = append(lines, common.TruncateDisplay(labelStyle.Render(i18n.T("rules.match.target_label")+": ")+m.input.View(), innerW))
-	lines = append(lines, mutedStyle.Render(common.TruncateDisplay(i18n.T("rules.match.input_hint"), innerW)))
-	lines = append(lines, "")
+	lines := []string{
+		dialog.FormatInputRow(i18n.T("rules.match.target_label"), m.input, innerW, true),
+		mutedStyle.Render(common.TruncateDisplay(i18n.T("rules.match.input_hint"), innerW)),
+	}
 
 	if m.result != nil {
+		lines = append(lines, "")
 		if m.result.Matched {
 			r := m.result.Rule
 			lines = append(lines, okStyle.Render(common.TruncateDisplay(
@@ -77,9 +78,43 @@ func renderRuleMatchDialog(m ruleMatchModal, width, height int) dialog.Dialog {
 		}
 	}
 
-	lines = append(lines, "")
-	lines = append(lines, mutedStyle.Render(common.TruncateDisplay(i18n.T("rules.match.footer"), innerW)))
-	return dialog.Panel(i18n.T("rules.match.title"), strings.Join(lines, "\n"), panelW, width, height)
+	hints := []common.InlineHelpHint{
+		{Key: "Enter", Desc: i18n.T("rules.match.hint_test"), Tone: common.InlineHelpTonePrimary},
+		{Key: "Esc", Desc: i18n.T("core.dialog.cancel"), Tone: common.InlineHelpToneWarning},
+	}
+
+	return dialog.Modal(dialog.ModalSpec{
+		Title:         i18n.T("rules.match.title"),
+		Body:          lines,
+		ShowButtons:   true,
+		FooterHints:   hints,
+		MaxWidth:      68,
+		Width:         width,
+		Height:        height,
+		ReserveBottom: 1,
+	})
+}
+
+func renderRuleMatchDialog(m ruleMatchModal, width, height int) dialog.Dialog {
+	return layoutRuleMatchDialog(m, width, height).Dialog
+}
+
+func (s State) clickRuleMatchModal(x, y, width, height int) (State, tea.Cmd) {
+	lay := layoutRuleMatchDialog(s.matchModal, width, height)
+	if lay.ClickOutside(x, y) {
+		s.matchModal = ruleMatchModal{}
+		return s, nil
+	}
+	if confirm, cancel := lay.HitButton(x, y); confirm {
+		return s.handleRuleMatchModalKey(tea.KeyMsg{Type: tea.KeyEnter})
+	} else if cancel {
+		s.matchModal = ruleMatchModal{}
+		return s, nil
+	}
+	if keyMsg, ok := lay.HitHint(x, y); ok {
+		return s.handleRuleMatchModalKey(keyMsg)
+	}
+	return s, nil
 }
 
 func ruleHitKey(ruleType, payload string) string {

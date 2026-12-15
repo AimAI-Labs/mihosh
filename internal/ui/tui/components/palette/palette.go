@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	tea "github.com/charmbracelet/bubbletea"
@@ -218,29 +219,61 @@ func subsequenceMatchScore(text, query string) (int, bool) {
 	return 0, false
 }
 
+// SelectVisibleIndex selects the filtered command at absolute index idx if valid and enabled.
+func (s *State) SelectVisibleIndex(idx int) bool {
+	if idx < 0 || idx >= len(s.filtered) || s.filtered[idx].Disabled {
+		return false
+	}
+	s.cursor = idx
+	return true
+}
+
+// Layout holds rendered modal geometry alongside visible list metrics for mouse hit-testing.
+type Layout struct {
+	Modal     dialog.ModalLayout
+	ListStart int
+	Scroll    int
+	Visible   int
+}
+
+// Layout builds a standardized themed dialog.ModalLayout with clickable footer hints.
+func (s *State) Layout(title, placeholder, emptyText string, hints []common.InlineHelpHint, width, height int) Layout {
+	return s.buildLayout(title, placeholder, emptyText, hints, "", width, height)
+}
+
 // Render builds a themed centered dialog panel for the current palette state.
 func (s *State) Render(title, placeholder, emptyText, footer string, width, height int) dialog.Dialog {
+	return s.buildLayout(title, placeholder, emptyText, nil, footer, width, height).Modal.Dialog
+}
+
+func (s *State) buildLayout(title, placeholder, emptyText string, hints []common.InlineHelpHint, footer string, width, height int) Layout {
 	panelW := dialog.PanelWidth(width, 68)
 	innerW := max(20, panelW-4)
 
-	muted := lipgloss.NewStyle().Foreground(common.TokyoMuted())
-	promptStyle := lipgloss.NewStyle().Foreground(common.TokyoCyan()).Bold(true)
-	inputStyle := lipgloss.NewStyle().Foreground(common.TokyoForeground())
-	selectedStyle := lipgloss.NewStyle().Background(common.TokyoSelected()).Foreground(common.TokyoCyan()).Bold(true)
-	catStyle := lipgloss.NewStyle().Foreground(common.TokyoPurple())
-	normalStyle := lipgloss.NewStyle().Foreground(common.TokyoForeground())
-	disabledStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
+	muted := common.TokyoMutedStyle()
+	promptStyle := common.TokyoCyanStyle()
+	inputStyle := common.TokyoTextStyle()
+	selectedStyle := lipgloss.NewStyle().
+		Background(theme.Resolve(common.TokyoSelected())).
+		Foreground(theme.Resolve(common.TokyoCyan())).
+		Bold(true)
+	catStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoPurple()))
+	normalStyle := common.TokyoTextStyle()
+	disabledStyle := muted
 
 	var inputView string
 	if s.query == "" {
-		inputView = promptStyle.Render("> ") + muted.Render(placeholder)
+		inputView = promptStyle.Render("> ") + muted.Render(common.TruncateDisplay(placeholder, max(6, innerW-2)))
 	} else {
 		inputView = promptStyle.Render("> ") + inputStyle.Render(common.TruncateDisplay(s.query, max(6, innerW-3))+"_")
 	}
 
-	var lines []string
-	lines = append(lines, inputView)
-	lines = append(lines, muted.Render(strings.Repeat("─", innerW)))
+	lines := []string{
+		inputView,
+		dialog.Divider(innerW),
+	}
+	listStart := len(lines)
+	visible := 0
 
 	maxVisible := min(10, max(4, height-10))
 	if len(s.filtered) == 0 {
@@ -254,6 +287,7 @@ func (s *State) Render(title, placeholder, emptyText, footer string, width, heig
 			s.scroll = s.cursor - maxVisible + 1
 		}
 		end := min(len(s.filtered), s.scroll+maxVisible)
+		visible = end - s.scroll
 		for i := s.scroll; i < end; i++ {
 			cmd := s.filtered[i]
 			row := formatCommandRow(cmd, innerW, i == s.cursor, catStyle, normalStyle, selectedStyle, disabledStyle, muted)
@@ -261,10 +295,21 @@ func (s *State) Render(title, placeholder, emptyText, footer string, width, heig
 		}
 	}
 
-	lines = append(lines, "")
-	lines = append(lines, muted.Render(common.TruncateDisplay(footer, innerW)))
-
-	return dialog.Panel(title, strings.Join(lines, "\n"), panelW, width, height)
+	modal := dialog.Modal(dialog.ModalSpec{
+		Title:       title,
+		Body:        lines,
+		FooterHints: hints,
+		FooterText:  footer,
+		MaxWidth:    68,
+		Width:       width,
+		Height:      height,
+	})
+	return Layout{
+		Modal:     modal,
+		ListStart: listStart,
+		Scroll:    s.scroll,
+		Visible:   visible,
+	}
 }
 
 func formatCommandRow(

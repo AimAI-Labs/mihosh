@@ -66,3 +66,35 @@ func TestSetCustomProbesPreservesMeasuredDelay(t *testing.T) {
 	assert.Greater(t, len(s.unlock.items), 1)
 	assert.Equal(t, "CustomAI", s.unlock.items[len(s.unlock.items)-1].name)
 }
+
+func TestSiteEditorMouseInteractionAndNoLeak(t *testing.T) {
+	s := NewState("", model.DefaultSiteTests(), nil, 5000, nil)
+	s.connViewMode = ConnViewTraffic
+	s.openSiteEditor()
+	require.True(t, s.siteEditor.open)
+	require.Greater(t, len(s.siteEditor.items), 2)
+
+	// Wheel down moves cursor inside site editor, not underlying page.
+	s, _ = s.HandleMouseScroll(false, 10, 10, 100, 30)
+	assert.Equal(t, 1, s.siteEditor.cursor)
+
+	// Clicking row 2 inside list selects item 2 and keeps modal open.
+	lay := layoutSiteEditorDialog(s.siteEditor, 100, 30)
+	left, top, _, _ := lay.modal.Dialog.Bounds()
+	s, _ = s.HandleMouseLeft(left+4, top+1+lay.listStart+2, 100, 30)
+	require.True(t, s.siteEditor.open)
+	assert.Equal(t, 2, s.siteEditor.cursor)
+
+	// Clicking Cancel closes editor.
+	cancelX := left + 2 + lay.modal.Cancel.X
+	cancelY := top + 1 + lay.modal.ButtonsTop + lay.modal.Cancel.Y
+	s, _ = s.HandleMouseLeft(cancelX, cancelY, 100, 30)
+	assert.False(t, s.siteEditor.open)
+
+	// Clicking outside closes editor without triggering traffic site test.
+	s.openSiteEditor()
+	require.True(t, s.siteEditor.open)
+	s, cmd := s.HandleMouseLeft(0, 0, 100, 30)
+	assert.False(t, s.siteEditor.open)
+	assert.Nil(t, cmd)
+}

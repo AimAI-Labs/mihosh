@@ -46,3 +46,38 @@ func TestEffectiveTestURLAndGroupURLModal(t *testing.T) {
 	require.NotNil(t, cmd)
 	assert.Equal(t, "http://www.gstatic.com/generate_204", s.EffectiveTestURL("AI"))
 }
+
+func TestGroupURLModalMouseInsideButtonsAndOutside(t *testing.T) {
+	s := NewState(nil, "http://www.gstatic.com/generate_204", 3000).
+		ApplyGroups(map[string]model.Group{
+			"AI": {Name: "AI", Type: "Selector", All: []string{"NodeA"}},
+		}, []string{"AI"})
+
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'U'}})
+	require.True(t, s.groupURLModal.open)
+	s.groupURLModal.input.SetValue("https://custom.example/204")
+
+	lay := layoutGroupTestURLDialog(s.groupURLModal, 90, 28)
+	left, top, _, _ := lay.Dialog.Bounds()
+
+	// Clicking inside keeps modal open (does not accidentally dismiss).
+	s, _ = s.HandleMouseLeft(left+4, top+2, 90, 28)
+	assert.True(t, s.groupURLModal.open)
+
+	// Clicking Confirm saves and closes modal.
+	confirmX := left + 2 + lay.Confirm.X
+	confirmY := top + 1 + lay.ButtonsTop + lay.Confirm.Y
+	s, cmd := s.HandleMouseLeft(confirmX, confirmY, 90, 28)
+	assert.False(t, s.groupURLModal.open)
+	require.NotNil(t, cmd)
+	assert.Equal(t, "https://custom.example/204", s.EffectiveTestURL("AI"))
+
+	// Reopen and click outside closes without saving change.
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'U'}})
+	require.True(t, s.groupURLModal.open)
+	s.groupURLModal.input.SetValue("https://ignored.example")
+	s, cmd = s.HandleMouseLeft(0, 0, 90, 28)
+	assert.False(t, s.groupURLModal.open)
+	assert.Nil(t, cmd)
+	assert.Equal(t, "https://custom.example/204", s.EffectiveTestURL("AI"))
+}

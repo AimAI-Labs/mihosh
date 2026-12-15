@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -182,7 +183,7 @@ func buildTopNModal(items []TopNItem, dim TopNDimension, width, height, scroll i
 	}
 
 	var dimTabs []string
-	activeTabStyle := lipgloss.NewStyle().Foreground(common.TokyoCyan()).Bold(true)
+	activeTabStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoCyan())).Bold(true)
 	for d := TopNDimension(0); d < TopNDimCount; d++ {
 		title := TopNDimensionTitle(d)
 		if d == dim {

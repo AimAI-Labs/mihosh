@@ -847,6 +847,7 @@ func (s State) findConnectionByName(name string) *model.Connection {
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
 		Active:    s.FilterMode() || s.connDetailMode || s.topNModalMode || s.unlock.open || s.dns.open || s.currentIP.modalOpen || s.quickRule.open || s.siteEditor.open,
+		Modal:     s.unlock.open || s.dns.open || s.currentIP.modalOpen || s.quickRule.open || s.siteEditor.open,
 		Help:      s.dns.open || s.FilterMode() || s.quickRule.open || s.siteEditor.open,
 		Interrupt: s.FilterMode() || s.dns.open || s.quickRule.open || s.siteEditor.open,
 	}
