@@ -455,7 +455,7 @@ func buildMihomoShowInfo(endpoint config.MihomoEndpoint, mihomoPath string) miho
 		ExternalController: endpoint.ExternalController,
 		Secret:             utils.MaskSecret(endpoint.Secret),
 		MixedPort:          endpoint.MixedPort,
-		ProxyURL:           config.MixedPortToProxyURL(endpoint.MixedPort),
+		ProxyURL:           service.EndpointProxyURL(endpoint),
 		ConfigPath:         mihomoPath,
 	}
 }

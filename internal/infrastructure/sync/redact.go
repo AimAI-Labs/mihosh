@@ -11,11 +11,12 @@ import (
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/fsutil"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 	"gopkg.in/yaml.v3"
 )
 
 // RedactedPlaceholder replaces sensitive credentials during backup/sync export.
-const RedactedPlaceholder = "[REDACTED]"
+const RedactedPlaceholder = profile.RedactedPlaceholder
 
 var (
 	uuidPattern        = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)

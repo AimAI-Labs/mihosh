@@ -1,6 +1,8 @@
 package service
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -90,8 +92,8 @@ func TestRestoreBundleRejectsInvalidRulesWithoutReplacingAnyFile(t *testing.T) {
 	bundle.Config.Preferences.Language = "en-US"
 	archive := filepath.Join(t.TempDir(), "invalid-rules.tar.gz")
 	_, err = syncinfra.WriteArchiveFile(archive, bundle)
-	require.NoError(t, err)
-	result, err := svc.ImportArchive(archive)
+	require.ErrorIs(t, err, syncinfra.ErrInvalidArchive)
+	result, err := svc.RestoreBundle(bundle, archive, "")
 	require.ErrorContains(t, err, "validate rule-edits.yaml")
 	require.False(t, result.RestoredMerge)
 	afterConfig, afterFiles, err := config.ReadProfileFiles()
@@ -242,6 +244,8 @@ func TestSyncRestoreReportsAvailabilityOnSameAndNewDevice(t *testing.T) {
 func TestSyncExportAndPushRedactAllOverlayFiles(t *testing.T) {
 	root := t.TempDir()
 	seedSyncDevice(t, root)
+	const privateURL = "https://marker@sample.invalid/private?fixture=marker"
+	require.NoError(t, config.Update(func(cfg *config.Config) error { cfg.TestURL = privateURL; return nil }))
 	merge := []byte("# merge-comment-credential\nexternal-ui: &shared alias-credential\nsecret: *shared\n")
 	rules := []byte("# rules-comment-credential\nunknown: dropped-rule-metadata\nlist: &list ['DOMAIN,fixture.test,https://example.invalid/ru1']\nlegacy:\n  prepend-rules: *list\nedits:\n  - rule: 'DOMAIN,fixture.test,https://example.invalid/ru2'\n")
 	chains := []byte("# chains-comment-credential\nunknown: dropped-chain-metadata\nchains:\n  - group: 'https://example.invalid/cha1'\n    nodes: ['https://example.invalid/cha2', DIRECT]\n    enabled: true\n")
@@ -262,6 +266,8 @@ func TestSyncExportAndPushRedactAllOverlayFiles(t *testing.T) {
 	require.NoError(t, err)
 	fromPush, err := syncinfra.DecodeTarGz(snapshot.Payload)
 	require.NoError(t, err)
+	require.Empty(t, fromArchive.Config.Preferences.TestURL)
+	require.Empty(t, fromPush.Config.Preferences.TestURL)
 	require.Equal(t, fromArchive.MergeYAML, fromPush.MergeYAML)
 	require.Equal(t, fromArchive.RuleEdits, fromPush.RuleEdits)
 	require.Equal(t, fromArchive.ChainEdits, fromPush.ChainEdits)
@@ -273,8 +279,9 @@ func TestSyncExportAndPushRedactAllOverlayFiles(t *testing.T) {
 	}
 	_, err = svc.ImportArchive(archive)
 	require.NoError(t, err)
-	_, files, err := config.ReadProfileFiles()
+	restored, files, err := config.ReadProfileFiles()
 	require.NoError(t, err)
+	require.Equal(t, privateURL, restored.TestURL)
 	require.Contains(t, string(files.Merge), "alias-credential")
 	require.Contains(t, string(files.Rules), "/ru1")
 	require.Contains(t, string(files.Rules), "/ru2")
@@ -551,4 +558,47 @@ func TestRestoreBundlePreservesCredentialsOnlyForMatchingSources(t *testing.T) {
 	require.Equal(t, newURL, cfg.Subs[1].Source.URL)
 	require.Equal(t, stablePath, cfg.Subs[2].Source.Path)
 	require.Equal(t, "new.yaml", cfg.Subs[3].Source.Path)
+}
+
+func TestIncompleteArchivePreservesLocalStateAndBackup(t *testing.T) {
+	root := t.TempDir()
+	seedSyncDevice(t, root)
+	svc := NewSyncService()
+	for name, body := range map[string]string{"merge.yaml": "mode: rule\n", "rule-edits.yaml": "edits: []\n", "chain-edits.yaml": "chains: []\n"} {
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(body), 0600))
+	}
+	before, files, err := config.ReadProfileFiles()
+	require.NoError(t, err)
+	bundle, err := svc.CollectLocalBundle(false)
+	require.NoError(t, err)
+	data, err := syncinfra.EncodeZip(bundle)
+	require.NoError(t, err)
+	source, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	require.NoError(t, err)
+	backup := filepath.Join(root, "backups", "sync-before-restore.tar.gz")
+	_, err = syncinfra.WriteArchiveFile(backup, bundle)
+	require.NoError(t, err)
+	original, err := os.ReadFile(backup)
+	require.NoError(t, err)
+	for _, skip := range []string{"merge.yaml", "rule-edits.yaml", "chain-edits.yaml"} {
+		var damaged bytes.Buffer
+		zw := zip.NewWriter(&damaged)
+		for _, entry := range source.File {
+			if entry.Name != skip {
+				require.NoError(t, zw.Copy(entry))
+			}
+		}
+		require.NoError(t, zw.Close())
+		file := filepath.Join(t.TempDir(), "fixture.zip")
+		require.NoError(t, os.WriteFile(file, damaged.Bytes(), 0600))
+		_, err = svc.ImportArchive(file)
+		require.ErrorIs(t, err, syncinfra.ErrInvalidArchive)
+		after, got, err := config.ReadProfileFiles()
+		require.NoError(t, err)
+		require.Equal(t, before, after)
+		require.Equal(t, files, got)
+		saved, err := os.ReadFile(backup)
+		require.NoError(t, err)
+		require.Equal(t, original, saved)
+	}
 }

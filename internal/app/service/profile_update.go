@@ -18,17 +18,25 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// SourceRequiredError contains only the action code, never the source URL.
+type SourceRequiredError string
+
+func (e SourceRequiredError) Error() string { return i18n.T("sync.restore." + string(e)) }
+
 var errProfileValidationUnavailable = errors.New("subscription validation unavailable")
 
 func downloadSubscription(ctx context.Context, p profile.Profile) ([]byte, *profile.SubscriptionUsage, error) {
 	var opts profile.DownloadOptions
 	if p.Source.UseProxy {
-		opts.ProxyURL = subscriptionProxyURL(config.ResolveMihomoEndpoint())
+		opts.ProxyURL = EndpointProxyURL(config.ResolveMihomoEndpoint())
 	}
 	return profile.DownloadWithOptions(ctx, p.Source, opts)
 }
 
 func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profile) (string, error) {
+	if status := p.Source.RequiredSourceStatus(); status != "" {
+		return status, SourceRequiredError(status)
+	}
 	started := time.Now()
 	raw, usage, err := downloadSubscription(ctx, p)
 	stage := profile.FetchReady
@@ -162,6 +170,9 @@ type activationSnapshot struct {
 
 // snapshotForActivation pins the selected source without publishing new raw bytes.
 func snapshotForActivation(ctx context.Context, p profile.Profile) (activationSnapshot, error) {
+	if status := p.Source.RequiredSourceStatus(); status != "" {
+		return activationSnapshot{}, SourceRequiredError(status)
+	}
 	var snapshot activationSnapshot
 	var rawErr error
 	err := config.WithLockedConfig(func(cfg *config.Config) error {

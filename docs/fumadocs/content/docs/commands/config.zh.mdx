@@ -63,3 +63,7 @@ mihosh config set theme gruvbox
 mihosh config set border-style square
 mihosh config edit --editor vim
 ```
+
+## 外部控制器的代理地址
+
+连接外部控制器时，订阅更新、诊断、出口测试和 mihosh on 使用控制器的主机名与混合端口。远端主机需要允许访问该端口。使用本地端口转发时，请同时转发控制器端口和混合端口，将控制器设为本地回环地址，并填写对应的本地混合端口。

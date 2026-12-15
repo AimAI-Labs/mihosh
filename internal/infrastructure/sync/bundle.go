@@ -109,6 +109,10 @@ func BuildBundle(cfg *config.Config, mergeYAML, ruleEdits, chainEdits []byte, re
 		Theme:               cfg.Theme,
 		BorderStyle:         cfg.BorderStyle,
 	}
+	if redact && prefs.TestURL != "" && prefs.TestURL != config.DefaultConfig.TestURL {
+		prefs.TestURL = ""
+		redactedCount++
+	}
 	if cfg.FileDiffOptions != nil {
 		opts := *cfg.FileDiffOptions
 		prefs.FileDiffOptions = &opts
@@ -251,6 +255,27 @@ type archiveEntry struct {
 	Data []byte
 }
 
+func validateBundleFile(name string, data []byte) error {
+	var doc yaml.Node
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	if dec.Decode(&doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode || dec.Decode(&yaml.Node{}) != io.EOF {
+		return fmt.Errorf("%w: expected one YAML mapping in %s", ErrInvalidArchive, name)
+	}
+	var err error
+	switch name {
+	case entryMerge:
+		err = profile.ValidateMergeWrite(data)
+	case entryRuleEdits:
+		_, err = profile.DecodeRuleEdits(data)
+	case entryChainEdits:
+		_, err = profile.DecodeChainEdits(data)
+	}
+	if err != nil {
+		return fmt.Errorf("%w: validate %s", ErrInvalidArchive, name)
+	}
+	return nil
+}
+
 func bundleEntries(b Bundle) ([]archiveEntry, error) {
 	cfgBytes, err := marshalBundleYAML(b.Config)
 	if err != nil {
@@ -274,13 +299,32 @@ func bundleEntries(b Bundle) ([]archiveEntry, error) {
 		files = append(files, entryChainEdits)
 		entries = append(entries, archiveEntry{Name: entryChainEdits, Data: b.ChainEdits})
 	}
+	if manifest.SchemaVersion != BundleSchemaVersion {
+		return nil, ErrUnsupportedSchema
+	}
 	manifest.Files = files
 	manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("encode manifest: %w", err)
 	}
 	manifestBytes = append(manifestBytes, '\n')
-	return append([]archiveEntry{{Name: entryManifest, Data: manifestBytes}}, entries...), nil
+	entries = append([]archiveEntry{{Name: entryManifest, Data: manifestBytes}}, entries...)
+	total := 0
+	for _, e := range entries {
+		if len(e.Data) > MaxArchiveFileBytes {
+			return nil, fmt.Errorf("%w: entry %q exceeds size limit", ErrInvalidArchive, e.Name)
+		}
+		total += len(e.Data)
+		if total > MaxArchiveBytes {
+			return nil, fmt.Errorf("%w: archive exceeds total size limit", ErrInvalidArchive)
+		}
+	}
+	for _, entry := range entries[1:] {
+		if err := validateBundleFile(entry.Name, entry.Data); err != nil {
+			return nil, err
+		}
+	}
+	return entries, nil
 }
 
 // EncodeTarGz serializes a Bundle into a .tar.gz archive byte slice.
@@ -322,6 +366,9 @@ func EncodeTarGz(b Bundle) ([]byte, error) {
 	if err := gz.Close(); err != nil {
 		return nil, err
 	}
+	if buf.Len() > MaxArchiveBytes {
+		return nil, fmt.Errorf("%w: compressed archive exceeds size limit", ErrInvalidArchive)
+	}
 	return buf.Bytes(), nil
 }
 
@@ -357,6 +404,9 @@ func EncodeZip(b Bundle) ([]byte, error) {
 	if err := zw.Close(); err != nil {
 		return nil, err
 	}
+	if buf.Len() > MaxArchiveBytes {
+		return nil, fmt.Errorf("%w: compressed archive exceeds size limit", ErrInvalidArchive)
+	}
 	return buf.Bytes(), nil
 }
 
@@ -390,6 +440,26 @@ func assembleDecodedBundle(files map[string][]byte) (Bundle, error) {
 	}
 	if manifest.SchemaVersion <= 0 || manifest.SchemaVersion > BundleSchemaVersion {
 		return Bundle{}, fmt.Errorf("%w: %d", ErrUnsupportedSchema, manifest.SchemaVersion)
+	}
+
+	// An absent file list cannot distinguish an incomplete legacy backup
+	// from an intentional deletion. Require an explicit full snapshot.
+	if len(manifest.Files) != len(files) {
+		return Bundle{}, fmt.Errorf("%w: incomplete file list", ErrInvalidArchive)
+	}
+	seen := make(map[string]bool)
+	for _, name := range manifest.Files {
+		data, exists := files[name]
+		if !exists || seen[name] {
+			return Bundle{}, fmt.Errorf("%w: inconsistent file list", ErrInvalidArchive)
+		}
+		seen[name] = true
+		if name == entryManifest {
+			continue
+		}
+		if err := validateBundleFile(name, data); err != nil {
+			return Bundle{}, err
+		}
 	}
 
 	cfgData, ok := files[entryConfig]
@@ -564,6 +634,9 @@ func ReadArchiveFile(sourcePath string) (Bundle, error) {
 
 // DecodeArchive auto-detects .zip vs .tar.gz by magic header bytes.
 func DecodeArchive(data []byte) (Bundle, error) {
+	if len(data) > MaxArchiveBytes {
+		return Bundle{}, fmt.Errorf("%w: compressed archive exceeds size limit", ErrInvalidArchive)
+	}
 	if len(data) < 4 {
 		return Bundle{}, fmt.Errorf("%w: file too small", ErrInvalidArchive)
 	}

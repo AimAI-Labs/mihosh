@@ -385,6 +385,57 @@ func snapshotMergeBeforeWrite(previous, data []byte) {
 	}
 }
 
+// CanRemoveProfileDir checks current ownership under the caller's config lock.
+func CanRemoveProfileDir(subs []Profile, uid string) bool {
+	raw, err := rawStoragePath(uid)
+	if err != nil {
+		return false
+	}
+	root, err := mihoshConfigDir()
+	if err != nil {
+		return false
+	}
+	dirs := []string{filepath.Dir(raw), filepath.Join(root, "history", "raw", uid)}
+	rawInfo, err := os.Stat(raw)
+	if err != nil && !os.IsNotExist(err) {
+		return false
+	}
+	for _, sub := range subs {
+		if sub.UID == uid {
+			return false
+		}
+		if sub.Source.Kind != SourceLocal || sub.Source.Path == "" {
+			continue
+		}
+		source, err := filepath.Abs(sub.Source.Path)
+		if err != nil {
+			return false
+		}
+		info, err := os.Stat(source)
+		if err != nil && !os.IsNotExist(err) {
+			return false
+		}
+		if info != nil && rawInfo != nil && os.SameFile(info, rawInfo) {
+			return false
+		}
+		resolved, _ := filepath.EvalSymlinks(source)
+		for _, dir := range dirs {
+			realDir, _ := filepath.EvalSymlinks(dir)
+			for _, base := range []string{dir, realDir} {
+				if base == "" {
+					continue
+				}
+				for _, path := range []string{source, resolved} {
+					if rel, err := filepath.Rel(base, path); err == nil && filepath.IsLocal(rel) {
+						return false
+					}
+				}
+			}
+		}
+	}
+	return true
+}
+
 // DeleteProfileDir 删除某订阅的整个目录（raw + 历史快照）。
 // 目录不存在不报错。
 func DeleteProfileDir(uid string) error {

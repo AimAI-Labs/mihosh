@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -229,6 +231,9 @@ func (s *UninstallService) Uninstall(ctx context.Context, opts UninstallOptions)
 		ExecutablePath: plan.ExecutablePath,
 	}
 
+	if !opts.KeepConfig && plan.ConfigExists && !plan.ConfigDirRemovable {
+		result.Warnings = append(result.Warnings, i18n.T("uninstall.summary.review_remaining"))
+	}
 	if opts.DryRun {
 		result.CoreStopped = plan.CoreRunning
 		result.ServiceRemoved = plan.ServiceInstalled
@@ -440,6 +445,41 @@ func waitForNetworkGuardExit(lockPath string) {
 
 var uninstallConfigDirs = []string{".sync-restore", "config-backups", "core", "history", "profiles", "raw", "runtime"}
 
+// Shared config directories may contain unrelated JSON files with the same names.
+func ownedStateFile(root fs.FS, entry fs.DirEntry) bool {
+	info, err := entry.Info()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 4<<20 {
+		return false
+	}
+	f, err := root.Open(entry.Name())
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	decoder := json.NewDecoder(io.LimitReader(f, 4<<20))
+	decoder.DisallowUnknownFields()
+	if entry.Name() == "controllers.json" {
+		var saved []SavedController
+		if decoder.Decode(&saved) != nil || saved == nil {
+			return false
+		}
+		for _, item := range saved {
+			if item.Name == "" || item.Address == "" {
+				return false
+			}
+		}
+	} else {
+		var cache struct {
+			Scope   string                     `json:"scope"`
+			Results map[string]json.RawMessage `json:"results"`
+		}
+		if decoder.Decode(&cache) != nil || cache.Scope == "" || cache.Results == nil {
+			return false
+		}
+	}
+	return decoder.Decode(new(any)) == io.EOF
+}
+
 func uninstallConfigEntries(root fs.FS) (owned []string, allOwned bool, err error) {
 	entries, err := fs.ReadDir(root, ".")
 	if err != nil {
@@ -463,6 +503,12 @@ func uninstallConfigEntries(root fs.FS) (owned []string, allOwned bool, err erro
 				} else {
 					allOwned = false
 				}
+			}
+		case "controllers.json", "unlock-results.json":
+			if ownedStateFile(root, entry) {
+				owned = append(owned, entry.Name())
+			} else {
+				allOwned = false
 			}
 		case ".config.lock", "config.yaml", "merge.yaml", "rule-edits.yaml", "chain-edits.yaml", "proxy.sh":
 			if entry.IsDir() {

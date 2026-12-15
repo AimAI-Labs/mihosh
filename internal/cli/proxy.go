@@ -103,7 +103,7 @@ func configuredProxyAddress() (string, error) {
 		}
 	}
 
-	addr := config.MixedPortToProxyURL(config.ResolveMihomoEndpoint().MixedPort)
+	addr := service.EndpointProxyURL(config.ResolveMihomoEndpoint())
 
 	// 复用 doctor.go 的代理地址规范化：自动补 scheme、校验端口与协议。
 	parsed, err := service.NormalizeProxyURL(addr)

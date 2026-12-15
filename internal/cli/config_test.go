@@ -343,3 +343,20 @@ func TestConfigEditRunsEditorWithQuotedPathAndArguments(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(content), "mode: rule")
 }
+
+func TestProxyCommandAndConfigAgreeOnRemoteController(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	for _, trial := range []struct{ address, want string }{
+		{"external.invalid:9090", "http://external.invalid:17890"},
+		{"[2001:db8::1]:9090", "http://[2001:db8::1]:17890"},
+		{"127.0.0.1:19090", "http://127.0.0.1:17890"},
+	} {
+		cfg := configpkg.DefaultConfig
+		cfg.Core.Mode, cfg.Core.ExternalController, cfg.Core.ExternalMixedPort = "external", trial.address, 17890
+		require.NoError(t, configpkg.Save(&cfg))
+		addr, err := configuredProxyAddress()
+		require.NoError(t, err)
+		require.Equal(t, trial.want, addr)
+		require.Equal(t, addr, buildMihomoShowInfo(configpkg.ResolveMihomoEndpoint(), "").ProxyURL)
+	}
+}

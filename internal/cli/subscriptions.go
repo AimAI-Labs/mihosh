@@ -134,10 +134,7 @@ func newSubscriptionCommand() *cobra.Command {
 				[]string{"UID", "NAME", "STAGE"}, rows); err != nil {
 				return err
 			}
-			if batch.Failed > 0 {
-				return wrapNetworkError(errors.New(i18n.Tf("cli.sub.err_update", batch.Failed)))
-			}
-			return nil
+			return subscriptionBatchError(batch)
 		},
 	}
 	update.Flags().BoolVar(&all, "all", false, "")
@@ -162,16 +159,28 @@ func newSubscriptionCommand() *cobra.Command {
 			}
 			result, applyErr := svc.Activate(uid)
 			stage := "waiting"
-			if applyErr != nil {
+			var required service.SourceRequiredError
+			if errors.As(applyErr, &required) {
+				stage = string(required)
+			} else if applyErr != nil {
 				stage = "failed"
 			} else if result.NeedsRestart {
 				stage = "needs_restart"
 			} else if result.CoreApplied {
 				stage = "applied"
 			}
-			if err := writeFieldResult(cmd.OutOrStdout(), format, uid+"\t"+stage,
-				outputField{"uid", uid}, outputField{"stage", stage}); err != nil {
+			if format == outputFormatJSON {
+				err = writeJSON(cmd.OutOrStdout(), map[string]any{"uid": uid, "stage": stage,
+					"config_written": result.ConfigWritten, "core_applied": result.CoreApplied, "active_saved": result.ActiveSaved,
+					"remote": result.Remote, "needs_restart": result.NeedsRestart, "restarted": result.Restarted, "merge_warning": result.MergeErr != nil})
+			} else {
+				err = writeFieldResult(cmd.OutOrStdout(), format, uid+"\t"+stage, outputField{"uid", uid}, outputField{"stage", stage})
+			}
+			if err != nil {
 				return err
+			}
+			if required != "" {
+				return wrapConfigError(required)
 			}
 			if applyErr != nil {
 				return wrapGeneralError(errors.New(i18n.T("cli.sub.err_activate")))
@@ -180,6 +189,31 @@ func newSubscriptionCommand() *cobra.Command {
 		},
 	})
 	return sub
+}
+
+// A configuration error takes priority over transport failures, then cancellation.
+func subscriptionBatchError(batch service.BatchUpdateResult) error {
+	if batch.Failed == 0 {
+		return nil
+	}
+	summary := errors.New(i18n.Tf("cli.sub.err_update", batch.Failed))
+	network := false
+	for _, item := range batch.Items {
+		switch item.Reason {
+		case "file_required", "credentials_required":
+			return wrapConfigError(errors.New(i18n.T("sync.restore." + item.Reason)))
+		case "local_file":
+			return wrapConfigError(errors.New(i18n.T("profile.fetcher.err_read_local")))
+		case "config":
+			return wrapConfigError(summary)
+		case "network":
+			network = true
+		}
+	}
+	if network {
+		return wrapNetworkError(summary)
+	}
+	return wrapGeneralError(summary)
 }
 
 func lookupSubscription(svc *service.ProfileService, selector string) (string, error) {

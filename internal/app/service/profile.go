@@ -23,6 +23,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -81,6 +82,33 @@ func (s *ProfileService) ListProfiles() ([]profile.Profile, string, error) {
 	return cfg.Subs, cfg.ActiveSub, nil
 }
 
+func normalizeProfileSource(src profile.SubSource) (profile.SubSource, error) {
+	src.URL = trimSpace(src.URL)
+	src.Path = trimSpace(src.Path)
+	src.UserAgent = trimSpace(src.UserAgent)
+	value := src.Display()
+	src.Kind = profile.ParseSourceKind(value)
+	if src.Kind == profile.SourceLocal {
+		path, err := filepath.Abs(value)
+		if err != nil {
+			return src, err
+		}
+		src.Path, src.URL = path, ""
+	} else {
+		src.URL, src.Path = value, ""
+	}
+	if src.Kind != profile.SourceRemote {
+		src.UseProxy = false
+		src.UserAgent = ""
+		src.InsecureSkipVerify = false
+		src.UpdateInterval = 0
+	} else if src.UpdateInterval < 0 {
+		src.UpdateInterval = 0
+	}
+
+	return src, nil
+}
+
 // AddProfile 新增订阅：生成 UID + 创建 profile 目录 + 写入元数据。
 // 返回新建的 Profile。
 func (s *ProfileService) AddProfile(name string, src profile.SubSource) (profile.Profile, error) {
@@ -91,20 +119,10 @@ func (s *ProfileService) AddProfile(name string, src profile.SubSource) (profile
 	if trimSpace(src.Display()) == "" {
 		return profile.Profile{}, errors.New("订阅来源不能为空")
 	}
-	// 规范化来源字段：去除首尾空白，并按内容推断 Kind（统一用户输入）。
-	src.URL = trimSpace(src.URL)
-	src.Path = trimSpace(src.Path)
-	src.UserAgent = trimSpace(src.UserAgent)
-	src.Kind = profile.ParseSourceKind(src.Display())
-	if src.Kind != profile.SourceRemote {
-		src.UseProxy = false
-		src.UserAgent = ""
-		src.InsecureSkipVerify = false
-		src.UpdateInterval = 0
-	} else if src.UpdateInterval < 0 {
-		src.UpdateInterval = 0
+	src, err := normalizeProfileSource(src)
+	if err != nil {
+		return profile.Profile{}, err
 	}
-
 	return saveNewProfile(profile.Profile{Name: name, Source: src}, nil, false, nil)
 }
 
@@ -170,32 +188,34 @@ func reserveProfileUID(existing []profile.Profile, generate func() (string, erro
 	return "", "", errors.New("unable to reserve a unique subscription ID")
 }
 
-// DeleteProfile 删除订阅：移除元数据 + 删除 raw/merge 目录。
+// DeleteProfile 移除订阅元数据，回收没有其他引用的原始文件和历史。
 // 若删除的是当前激活订阅，同时清空 active_sub。
 func (s *ProfileService) DeleteProfile(uid string) error {
-	exists, err := s.uidExists(uid)
-	if err != nil {
-		return err
-	}
-	if !exists {
-		return ErrSubNotFound
-	}
-
-	if err := s.persistMutation(func(cfg *config.Config) {
+	if err := config.Update(func(cfg *config.Config) error {
+		before := len(cfg.Subs)
 		filtered := cfg.Subs[:0]
 		for _, p := range cfg.Subs {
 			if p.UID != uid {
 				filtered = append(filtered, p)
 			}
 		}
+		if len(filtered) == before {
+			return ErrSubNotFound
+		}
 		cfg.Subs = filtered
 		if cfg.ActiveSub == uid {
 			cfg.ActiveSub = ""
 		}
+		return nil
 	}); err != nil {
 		return err
 	}
-	return profile.DeleteProfileDir(uid)
+	return config.WithLockedConfig(func(cfg *config.Config) error {
+		if !profile.CanRemoveProfileDir(cfg.Subs, uid) {
+			return nil
+		}
+		return profile.DeleteProfileDir(uid)
+	})
 }
 
 // RenameProfile 重命名订阅。
@@ -217,18 +237,9 @@ func (s *ProfileService) EditProfile(uid, name string, src profile.SubSource) er
 	if trimSpace(src.Display()) == "" {
 		return errors.New("订阅来源不能为空")
 	}
-	// 规范化来源字段：去除首尾空白，并按内容推断 Kind（与 AddProfile 一致）。
-	src.URL = trimSpace(src.URL)
-	src.Path = trimSpace(src.Path)
-	src.UserAgent = trimSpace(src.UserAgent)
-	src.Kind = profile.ParseSourceKind(src.Display())
-	if src.Kind != profile.SourceRemote {
-		src.UseProxy = false
-		src.UserAgent = ""
-		src.InsecureSkipVerify = false
-		src.UpdateInterval = 0
-	} else if src.UpdateInterval < 0 {
-		src.UpdateInterval = 0
+	src, err := normalizeProfileSource(src)
+	if err != nil {
+		return err
 	}
 	return s.mutateProfile(uid, name, func(p *profile.Profile) error {
 		if !p.Source.SameOrigin(src) {
@@ -272,9 +283,10 @@ func (s *ProfileService) FetchProfileContext(ctx context.Context, uid string) er
 }
 
 type ProfileUpdateResult struct {
-	UID   string `json:"uid"`
-	Name  string `json:"name"`
-	Stage string `json:"stage"`
+	Reason string `json:"reason,omitempty"`
+	UID    string `json:"uid"`
+	Name   string `json:"name"`
+	Stage  string `json:"stage"`
 }
 
 func (s *ProfileService) acquireFetchSlot(ctx context.Context) (func(), error) {
@@ -305,11 +317,12 @@ func (s *ProfileService) UpdateProfileWithProxy(ctx context.Context, uid string,
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	result := ProfileUpdateResult{UID: uid, Stage: "unavailable"}
+	result := ProfileUpdateResult{UID: uid, Stage: "unavailable", Reason: "config"}
 	release, err := s.acquireFetchSlot(ctx)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			result.Stage = "canceled"
+			result.Reason = "canceled"
 		}
 		return result, err
 	}
@@ -326,11 +339,27 @@ func (s *ProfileService) UpdateProfileWithProxy(ctx context.Context, uid string,
 		p.Source.UseProxy = *useProxy
 	}
 	result.Name = p.Name
+	result.Reason = ""
 	result.Stage, err = fetchSubscription(ctx, cfg, p)
+	if err != nil {
+		switch {
+		case result.Stage == "canceled":
+			result.Reason = "canceled"
+		case result.Stage == "file_required" || result.Stage == "credentials_required":
+			result.Reason = result.Stage
+		case result.Stage != profile.FetchDownloadFailed:
+			result.Reason = "config"
+		case p.Source.Kind == profile.SourceLocal:
+			result.Reason = "local_file"
+		default:
+			result.Reason = "network"
+		}
+	}
 	return result, err
 }
 
-func subscriptionProxyURL(endpoint config.MihomoEndpoint) string {
+// EndpointProxyURL uses the controller host. Forward both ports to loopback for a local tunnel.
+func EndpointProxyURL(endpoint config.MihomoEndpoint) string {
 	local := config.MixedPortToProxyURL(endpoint.MixedPort)
 	controller, err := url.Parse(api.ControllerHTTPURL(endpoint.ExternalController))
 	if err != nil {
@@ -361,7 +390,7 @@ func (s *ProfileService) BatchUpdateRemoteProfiles(ctx context.Context, uids []s
 	}
 	res := BatchUpdateResult{Total: len(uids), Items: make([]ProfileUpdateResult, len(uids))}
 	for i, uid := range uids {
-		res.Items[i] = ProfileUpdateResult{UID: uid, Stage: "canceled"}
+		res.Items[i] = ProfileUpdateResult{UID: uid, Stage: "canceled", Reason: "canceled"}
 	}
 	if len(uids) == 0 {
 		return res
@@ -447,6 +476,7 @@ func (s *ProfileService) SaveMerge(content []byte) error {
 
 // ActivateResult 激活流程的结果。
 type ActivateResult struct {
+	AffectsActive bool   // 回滚涉及激活订阅
 	BackupName    string // 产生的备份文件名（首次生成时为空）
 	MergeErr      error  // merge.yaml 解析错误（非致命，已降级忽略覆写）
 	Restarted     bool   // external-controller 或 secret 变更后已重启内核
@@ -488,6 +518,9 @@ func (s *ProfileService) activateLocked(uid string, cleared []string) (result Ac
 	p, err := s.findProfile(uid)
 	if err != nil {
 		return ActivateResult{}, err
+	}
+	if status := p.Source.RequiredSourceStatus(); status != "" {
+		return result, SourceRequiredError(status)
 	}
 	defer func() {
 		if activationErr != nil {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
@@ -647,10 +648,78 @@ func TestSubscriptionProxyURLUsesControllerHostAndMixedPort(t *testing.T) {
 		{"http://[::1]:9090", "http://127.0.0.1:7888"},
 	} {
 		t.Run(trial.controller, func(t *testing.T) {
-			require.Equal(t, trial.want, subscriptionProxyURL(config.MihomoEndpoint{
+			require.Equal(t, trial.want, EndpointProxyURL(config.MihomoEndpoint{
 				ExternalController: trial.controller,
 				MixedPort:          7888,
 			}))
 		})
 	}
+}
+
+func TestDeleteProfilePreservesReferencedSource(t *testing.T) {
+	for _, kind := range []string{"raw", "profiles", "alias"} {
+		t.Run(kind, func(t *testing.T) {
+			s := newIsolatedService(t)
+			a, err := s.AddProfile("A", profile.SubSource{Kind: profile.SourceLocal, Path: "unused"})
+			require.NoError(t, err)
+			dir, err := config.GetConfigDir()
+			require.NoError(t, err)
+			storage := kind
+			if storage == "alias" {
+				storage = "raw"
+			}
+			path := filepath.Join(dir, storage, a.UID, "raw.yaml")
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0700))
+			require.NoError(t, os.WriteFile(path, []byte("rules: [MATCH]\n"), 0600))
+			if kind == "alias" {
+				alias := filepath.Join(dir, "alias.yaml")
+				if os.Symlink(path, alias) != nil {
+					t.Skip("no symlinks")
+				}
+				path = alias
+			}
+			b, err := s.AddProfile("B", profile.SubSource{Kind: profile.SourceLocal, Path: path})
+			require.NoError(t, err)
+			require.NoError(t, s.DeleteProfile(a.UID))
+			require.FileExists(t, path)
+			require.NoError(t, s.FetchProfile(b.UID))
+		})
+	}
+}
+
+func TestProfileSourceBindingAndRequiredCredentials(t *testing.T) {
+	s := newIsolatedService(t)
+	a, b := t.TempDir(), t.TempDir()
+	t.Chdir(a)
+	local, err := s.AddProfile("file", profile.SubSource{Kind: profile.SourceLocal, Path: "./a.yaml"})
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(a, "a.yaml"), local.Source.Path)
+	require.NoError(t, s.EditProfile(local.UID, "file", profile.SubSource{Kind: profile.SourceLocal, Path: "./b.yaml"}))
+	require.NoError(t, os.WriteFile(filepath.Join(a, "b.yaml"), []byte("mode: rule\n"), 0600))
+	t.Chdir(b)
+	require.NoError(t, s.FetchProfile(local.UID))
+	require.NoError(t, config.Update(func(cfg *config.Config) error { cfg.Subs[0].Source.Path = "b.yaml"; return nil }))
+	require.NoError(t, os.WriteFile("b.yaml", []byte("mode: global\n"), 0600))
+	require.Error(t, s.FetchProfile(local.UID))
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); _, _ = w.Write([]byte("mode: rule\n")) }))
+	defer server.Close()
+	src := profile.SubSource{URL: server.URL + "/" + profile.RedactedPlaceholder, UpdateInterval: 1}
+	remote, err := s.AddProfile("remote", src)
+	require.NoError(t, err)
+	batch, err := s.UpdateDueRemoteProfiles(t.Context(), time.Now())
+	require.NoError(t, err)
+	require.Zero(t, batch.Total)
+	item, err := s.UpdateProfile(t.Context(), remote.UID)
+	require.Error(t, err)
+	require.Equal(t, "credentials_required", item.Stage)
+	_, err = s.Activate(remote.UID)
+	require.Error(t, err)
+	require.Zero(t, hits.Load())
+	src.URL = server.URL
+	require.NoError(t, s.EditProfile(remote.UID, "remote", src))
+	batch, err = s.UpdateDueRemoteProfiles(t.Context(), time.Now())
+	require.NoError(t, err)
+	require.Equal(t, 1, batch.Updated)
+	require.EqualValues(t, 1, hits.Load())
 }

@@ -59,7 +59,7 @@ var testCmd = &cobra.Command{
 			return wrapParameterError(err)
 		}
 
-		proxyURL := config.MixedPortToProxyURL(config.ResolveMihomoEndpoint().MixedPort)
+		proxyURL := service.EndpointProxyURL(config.ResolveMihomoEndpoint())
 		if err := runTestAction(os.Stdout, proxySvc, proxyURL, action, target, format); err != nil {
 			return wrapNetworkError(err)
 		}
@@ -85,7 +85,7 @@ var testGroupCmd = &cobra.Command{
 		client := loadClient(cfg)
 		proxySvc := service.NewProxyService(client, cfg.TestURL, cfg.Timeout)
 
-		proxyURL := config.MixedPortToProxyURL(config.ResolveMihomoEndpoint().MixedPort)
+		proxyURL := service.EndpointProxyURL(config.ResolveMihomoEndpoint())
 		if err := runTestAction(os.Stdout, proxySvc, proxyURL, actionGroup, args[0], format); err != nil {
 			return wrapNetworkError(err)
 		}

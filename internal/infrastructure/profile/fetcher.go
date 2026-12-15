@@ -69,6 +69,9 @@ func DownloadWithOptions(ctx context.Context, source SubSource, opts DownloadOpt
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
+	if status := source.RequiredSourceStatus(); status != "" {
+		return nil, nil, errors.New(i18n.T("sync.restore." + status))
+	}
 	var data []byte
 	var usage *SubscriptionUsage
 	var err error

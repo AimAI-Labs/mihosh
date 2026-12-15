@@ -63,3 +63,7 @@ mihosh config set theme gruvbox
 mihosh config set border-style square
 mihosh config edit --editor vim
 ```
+
+## Proxy address for external controllers
+
+Subscription updates, diagnostics, exit IP tests and mihosh on use the controller host and mixed port. The mixed port must be reachable on that host. For local tunneling, forward both ports, set the controller address to loopback and use the forwarded local mixed port.

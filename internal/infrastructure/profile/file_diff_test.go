@@ -55,3 +55,11 @@ tagged: !!str "🚀\u000a"
 `)
 	require.Equal(t, want, readableYAMLUnicode(source))
 }
+
+func TestStrictSnapshotDiff(t *testing.T) {
+	for _, pair := range [][2]string{{"a-b.example", "ab.example"}, {"dns:\n  enable: true", "dns:\nenable: true"}, {"节点: 中文-甲", "节点: 中文甲"}, {"a\r\n", "a\n"}, {"\"\\u0041\"", "\"A\""}} {
+		require.NotEmpty(t, DiffSnapshot(pair[0], pair[1], 0))
+		require.Empty(t, DiffSnapshot(pair[0], pair[0], 0))
+	}
+	require.Empty(t, DiffSnapshot("a-b.example", "ab.example", DiffIgnorePunctuation))
+}

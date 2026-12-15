@@ -55,7 +55,8 @@ func TestSubscriptionCLIWorkflow(t *testing.T) {
 	i18n.Init()
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
 	const secret = "private-feed-fixture"
-	var rejectApply atomic.Bool
+	var rejectApply, failCommit atomic.Bool
+	root := os.Getenv("MIHOSH_CONFIG_DIR")
 	rejectApply.Store(true)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -69,6 +70,11 @@ func TestSubscriptionCLIWorkflow(t *testing.T) {
 		case "/configs":
 			if r.Method != http.MethodPut {
 				t.Errorf("activation method = %s", r.Method)
+			}
+			if failCommit.Load() {
+				if err := os.WriteFile(filepath.Join(root, "config.yaml"), []byte("invalid: [\n"), 0600); err != nil {
+					t.Error(err)
+				}
 			}
 			if rejectApply.Load() {
 				http.Error(w, secret, http.StatusBadRequest)
@@ -122,9 +128,28 @@ func TestSubscriptionCLIWorkflow(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, exitCodeGeneral, code)
 	rejectApply.Store(false)
+	original, err := os.ReadFile(filepath.Join(root, "config.yaml"))
+	require.NoError(t, err)
+	failCommit.Store(true)
+	out, code, err = run("", "activate", added["uid"], "-o", "json")
+	require.Error(t, err)
+	require.Equal(t, exitCodeGeneral, code)
+	var partial map[string]any
+	require.NoError(t, json.Unmarshal([]byte(out), &partial))
+	require.Equal(t, true, partial["core_applied"])
+	require.Equal(t, false, partial["active_saved"])
+	require.Equal(t, true, partial["remote"])
+	failCommit.Store(false)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "config.yaml"), original, 0600))
 	out, _, err = run("", "activate", added["uid"], "-o", "json")
 	require.NoError(t, err)
 	require.Contains(t, out, "applied")
+	var activation map[string]any
+	require.NoError(t, json.Unmarshal([]byte(out), &activation))
+	for _, key := range []string{"core_applied", "active_saved", "remote"} {
+		require.Equal(t, true, activation[key])
+	}
+	require.Equal(t, false, activation["config_written"])
 
 	out, _, err = run("", "list", "-o", "json")
 	require.NoError(t, err)
@@ -147,4 +172,17 @@ func TestSubscriptionCLIWorkflow(t *testing.T) {
 	require.Len(t, update.Items, 2)
 	require.Equal(t, "Broken", update.Items[1].Name)
 	require.Equal(t, "download_failed", update.Items[1].Stage)
+	require.Equal(t, "network", update.Items[1].Reason)
+	_, _, err = run("", "add", "missing", filepath.Join(t.TempDir(), "missing.yaml"))
+	require.NoError(t, err)
+	for _, format := range []string{"json", "plain", "table"} {
+		out, code, err = run("", "update", "missing", "-o", format)
+		require.Equal(t, exitCodeConfig, code)
+		require.ErrorContains(t, err, i18n.T("profile.fetcher.err_read_local"))
+		if format == "json" {
+			require.Contains(t, out, "local_file")
+		}
+	}
+	update.Items = append(update.Items, service.ProfileUpdateResult{Reason: "config"})
+	require.Equal(t, exitCodeConfig, exitCodeForError(subscriptionBatchError(update)))
 }

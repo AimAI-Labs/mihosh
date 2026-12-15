@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -312,4 +313,86 @@ func TestRedactYAMLKeepsSkipAuthPrefixesOnRestore(t *testing.T) {
 	require.Contains(t, string(restored), "::1/128")
 	require.Contains(t, string(restored), "user:password")
 	require.Contains(t, string(restored), "private")
+}
+
+func TestArchiveLimitsAndPrivatePreference(t *testing.T) {
+	cfg := config.DefaultConfig
+	cfg.TestURL = "https://marker@sample.invalid/marker?marker=1"
+	for _, redact := range []bool{false, true} {
+		b, err := BuildBundle(&cfg, nil, nil, nil, redact)
+		require.NoError(t, err)
+		other := cfg
+		other.TestURL = "https://other.invalid/"
+		alt, err := BuildBundle(&other, nil, nil, nil, redact)
+		require.NoError(t, err)
+		h, err := ContentSHA256(b)
+		require.NoError(t, err)
+		h2, err := ContentSHA256(alt)
+		require.NoError(t, err)
+		require.Equal(t, redact, h == h2)
+		for _, ext := range []string{".zip", ".tar.gz"} {
+			path := filepath.Join(t.TempDir(), "last"+ext)
+			b.MergeYAML = []byte("mode: rule\n#" + strings.Repeat("a", MaxArchiveFileBytes-12))
+			require.Len(t, b.MergeYAML, MaxArchiveFileBytes)
+			_, err = WriteArchiveFile(path, b)
+			require.NoError(t, err)
+			b.MergeYAML = append(b.MergeYAML, 'x')
+			_, err = WriteArchiveFile(path, b)
+			require.ErrorIs(t, err, ErrInvalidArchive)
+			got, err := ReadArchiveFile(path)
+			require.NoError(t, err)
+			require.Len(t, got.MergeYAML, MaxArchiveFileBytes)
+			require.Equal(t, !redact, strings.Contains(got.Config.Preferences.TestURL, "marker"))
+		}
+	}
+}
+func TestManifestRequiresExactSnapshot(t *testing.T) {
+	names := []string{entryManifest, entryConfig, entryMerge, entryRuleEdits, entryChainEdits}
+	files := map[string][]byte{}
+	for _, name := range names {
+		files[name] = []byte("{}")
+	}
+	set := func(list []string) {
+		data, err := json.Marshal(Manifest{SchemaVersion: 1, Files: list})
+		require.NoError(t, err)
+		files[entryManifest] = data
+	}
+	set(names)
+	_, err := assembleDecodedBundle(files)
+	require.NoError(t, err)
+	for _, name := range names[2:] {
+		delete(files, name)
+		_, err = assembleDecodedBundle(files)
+		require.ErrorIs(t, err, ErrInvalidArchive)
+		for _, bad := range []string{"", "null", "[", "---\n{}\n---\n{}"} {
+			files[name] = []byte(bad)
+			_, err = assembleDecodedBundle(files)
+			require.ErrorIs(t, err, ErrInvalidArchive)
+		}
+		files[name] = []byte("{}")
+	}
+	for _, list := range [][]string{nil, names[:4], append(names[:4:4], entryMerge), append(names, "other")} {
+		set(list)
+		_, err = assembleDecodedBundle(files)
+		require.ErrorIs(t, err, ErrInvalidArchive)
+	}
+}
+
+func TestAggregateArchiveLimit(t *testing.T) {
+	// Use YAML comments as padding so each overlay remains a valid mapping.
+	pad := func(size int) []byte { return []byte("{}\n#" + strings.Repeat("x", size-4)) }
+	b := Bundle{MergeYAML: pad(MaxArchiveFileBytes), RuleEdits: pad(MaxArchiveFileBytes), ChainEdits: pad(MaxArchiveFileBytes)}
+	b.Config.Preferences.TestURL = "https://example.invalid/"
+	entries, err := bundleEntries(b)
+	require.NoError(t, err)
+	remaining := MaxArchiveBytes
+	for _, entry := range entries {
+		remaining -= len(entry.Data)
+	}
+	b.Config.Preferences.TestURL += strings.Repeat("x", remaining)
+	_, err = bundleEntries(b)
+	require.NoError(t, err)
+	b.Config.Preferences.TestURL += "x"
+	_, err = bundleEntries(b)
+	require.ErrorContains(t, err, "total size limit")
 }

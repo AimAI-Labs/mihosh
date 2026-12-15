@@ -72,6 +72,7 @@ const (
 	ProfileApplyApplied          = profile.ApplyApplied
 	ProfileApplyFailed           = profile.ApplyFailed
 
+	DefaultFileDiffOptions     = profile.DefaultFileDiffOptions
 	DiffIgnoreIndent           = profile.DiffIgnoreIndent
 	DiffIgnoreWhitespace       = profile.DiffIgnoreWhitespace
 	DiffIgnoreFormatCharacters = profile.DiffIgnoreFormatCharacters

@@ -41,7 +41,7 @@ func (s *ProfileService) DiffSnapshotWithCurrent(kind profile.SnapshotKind, uid,
 	default:
 		return nil, fmt.Errorf("unsupported snapshot kind: %q", kind)
 	}
-	return profile.DiffFiles(string(before), string(after), opts), nil
+	return profile.DiffSnapshot(string(before), string(after), opts), nil
 }
 
 // RollbackSnapshot restores a historical raw.yaml or merge.yaml snapshot and re-applies
@@ -63,6 +63,7 @@ func (s *ProfileService) RollbackSnapshot(kind profile.SnapshotKind, uid, snapsh
 		}
 		res := NewConfigService().applyMergeMutation(context.Background(), s.core, s.client, mergeMutation{snapshotID: &snapshotID})
 		return &ActivateResult{
+			AffectsActive: active,
 			BackupName:    res.BackupName,
 			Restarted:     res.Restarted,
 			NeedsRestart:  res.NeedsRestart,
@@ -114,6 +115,7 @@ func (s *ProfileService) rollbackRawSnapshot(uid, snapshotID string) (*ActivateR
 		return &ActivateResult{}, nil
 	}
 	result, err := s.activateLocked(uid, nil)
+	result.AffectsActive = true
 	if err != nil {
 		restoreErr := config.Update(func(cfg *config.Config) error {
 			current, readErr := subscriptionForMutation(cfg, before)

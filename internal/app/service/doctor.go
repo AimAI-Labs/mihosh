@@ -49,7 +49,7 @@ type DoctorReport struct {
 }
 
 func RunDoctorChecks(ctx context.Context, cfg *config.Config, endpoint config.MihomoEndpoint) DoctorReport {
-	return buildDoctorSummary(runDoctorChecks(ctx, cfg, endpoint, config.MixedPortToProxyURL(endpoint.MixedPort)))
+	return buildDoctorSummary(runDoctorChecks(ctx, cfg, endpoint, EndpointProxyURL(endpoint)))
 }
 
 func runDoctorChecks(ctx context.Context, cfg *config.Config, endpoint config.MihomoEndpoint, proxyURL string) []DoctorCheck {
@@ -73,7 +73,7 @@ func (s *CoreService) Diagnose(ctx context.Context, probe bool) DoctorReport {
 		return buildDoctorSummary([]DoctorCheck{{Name: "mihosh_config", Status: DoctorStatusFail, Message: i18n.T("cli.doctor.err_load_config"), Hint: i18n.T("cli.doctor.hint_config_dir")}})
 	}
 	endpoint := config.ResolveMihomoTarget(cfg).Endpoint
-	proxyURL := subscriptionProxyURL(endpoint)
+	proxyURL := EndpointProxyURL(endpoint)
 	checks := runDoctorChecks(ctx, cfg, endpoint, proxyURL)
 	checks = append(checks, s.checkDoctorRuntime(ctx, cfg, endpoint)...)
 	if probe {

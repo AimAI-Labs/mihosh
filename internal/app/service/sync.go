@@ -279,7 +279,7 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 		if prefs.BorderStyle != "" && prefs.BorderStyle != "rounded" && prefs.BorderStyle != "square" {
 			return config.ProfileFiles{}, fmt.Errorf("invalid border_style preference: %q", prefs.BorderStyle)
 		}
-		if prefs.TestURL != "" {
+		if prefs.TestURL != "" && !syncinfra.ContainsRedacted(prefs.TestURL) {
 			cfg.TestURL = prefs.TestURL
 		}
 		if prefs.Timeout > 0 {
@@ -395,7 +395,7 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 		_ = config.WithLockedConfig(func(cfg *config.Config) error {
 			protected := append(append([]profile.Profile(nil), cfg.Subs...), localSources...)
 			for _, sub := range removed {
-				if validateSyncSubUID(sub.UID) == nil && canRemoveSyncedCache(protected, sub.UID) {
+				if validateSyncSubUID(sub.UID) == nil && profile.CanRemoveProfileDir(protected, sub.UID) {
 					_ = profile.DeleteProfileDir(sub.UID)
 				}
 			}
@@ -406,12 +406,10 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 }
 
 func restoredSubscriptionStatus(sub profile.Profile) string {
-	switch sub.Source.Kind {
-	case profile.SourceRemote:
-		if sub.Source.URL == "" || syncinfra.ContainsRedacted(sub.Source.URL) {
-			return "credentials_required"
-		}
-	case profile.SourceLocal:
+	if status := sub.Source.RequiredSourceStatus(); status != "" {
+		return status
+	}
+	if sub.Source.Kind == profile.SourceLocal {
 		if info, err := os.Stat(sub.Source.Path); err == nil && info.Mode().IsRegular() {
 			return "available"
 		}
@@ -447,20 +445,6 @@ func collectSyncRestoreBackup(cfg *config.Config) (syncinfra.Bundle, error) {
 		return syncinfra.Bundle{}, err
 	}
 	return syncinfra.BuildBundle(cfg, merge, rules, chains, false)
-}
-
-func canRemoveSyncedCache(subs []profile.Profile, uid string) bool {
-	for _, sub := range subs {
-		if sub.UID == uid {
-			return false
-		}
-		// An explicitly local subscription can point to another profile's raw copy.
-		if sub.Source.Kind == profile.SourceLocal &&
-			strings.Contains(filepath.ToSlash(filepath.Clean(sub.Source.Path)), "/"+uid+"/") {
-			return false
-		}
-	}
-	return true
 }
 
 func syncDestination(dsn, key string) string {

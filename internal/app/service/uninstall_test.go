@@ -49,6 +49,8 @@ func setupUninstallFixture(t *testing.T, svcStub *stubUninstallServices, homebre
 	require.NoError(t, os.WriteFile(filepath.Join(root, "proxy.sh"), []byte("echo proxy\n"), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "bin", "mihosh"), []byte("svcbin"), 0700))
 
+	require.NoError(t, writeSavedControllers([]SavedController{{Name: "test", Address: "localhost:9090"}}))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "unlock-results.json"), []byte("{\"scope\":\"fixture\",\"results\":{}}"), 0600))
 	cfg := config.DefaultConfig
 	cfg.Core.Mode = "managed"
 	cfg.Core.Runtime = "service"
@@ -113,6 +115,8 @@ func TestUninstallKeepConfigPreservesUserFilesAndResetsRuntimeFlags(t *testing.T
 	require.NoFileExists(t, filepath.Join(root, "proxy.sh"))
 	require.NoFileExists(t, filepath.Join(root, "bin", "mihosh"))
 	require.FileExists(t, filepath.Join(root, "merge.yaml"))
+	require.FileExists(t, filepath.Join(root, "controllers.json"))
+	require.FileExists(t, filepath.Join(root, "unlock-results.json"))
 	require.FileExists(t, filepath.Join(root, "raw", "sub1", "raw.yaml"))
 	require.Empty(t, FindShellProxyStartupFiles(home))
 
@@ -152,6 +156,10 @@ func TestUninstallPreservesUnownedFilesInCustomDirectory(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, dry.ConfigPreserved)
 	require.Contains(t, dry.ConfigEntriesRemoved, "config.yaml")
+	for _, name := range []string{"controllers.json", "unlock-results.json"} {
+		require.Contains(t, dry.ConfigEntriesRemoved, name)
+		require.FileExists(t, filepath.Join(root, name))
+	}
 	require.NotContains(t, dry.ConfigEntriesRemoved, "notes.txt")
 	require.FileExists(t, filepath.Join(root, "config.yaml"))
 
@@ -161,6 +169,8 @@ func TestUninstallPreservesUnownedFilesInCustomDirectory(t *testing.T) {
 	require.False(t, res.ConfigRemoved)
 	require.NoFileExists(t, filepath.Join(root, "config.yaml"))
 	require.NoFileExists(t, filepath.Join(root, "bin", "mihosh"))
+	require.NoFileExists(t, filepath.Join(root, "controllers.json"))
+	require.NoFileExists(t, filepath.Join(root, "unlock-results.json"))
 	require.FileExists(t, marker)
 	require.FileExists(t, otherBinary)
 }
@@ -244,4 +254,19 @@ func TestFormatUninstallSummaryLocalized(t *testing.T) {
 	})
 	require.Contains(t, out, "/home/test/.mihosh")
 	require.Contains(t, out, "/usr/local/bin/mihosh")
+}
+
+func TestUninstallKeepsUnrecognizedStateAndBackups(t *testing.T) {
+	svc, root, _, _ := setupUninstallFixture(t, &stubUninstallServices{}, false)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "backups"), 0700))
+	names := []string{"controllers.json", "unlock-results.json", "backups/personal.zip"}
+	for _, name := range names {
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte("other"), 0600))
+	}
+	res, err := svc.Uninstall(t.Context(), UninstallOptions{})
+	require.NoError(t, err)
+	require.NotEmpty(t, res.Warnings)
+	for _, name := range names {
+		require.FileExists(t, filepath.Join(root, name))
+	}
 }

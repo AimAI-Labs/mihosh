@@ -27,11 +27,22 @@ const (
 func DiffFiles(before, after string, options FileDiffOptions) []FileDiffRow {
 	before = strings.ReplaceAll(before, "\r\n", "\n")
 	after = strings.ReplaceAll(after, "\r\n", "\n")
+	return diffLines(before, after, options, true)
+}
+
+// DiffSnapshot keeps the original bytes in strict mode, including escapes and line endings.
+func DiffSnapshot(before, after string, options FileDiffOptions) []FileDiffRow {
+	return diffLines(before, after, options, false)
+}
+
+func diffLines(before, after string, options FileDiffOptions, preview bool) []FileDiffRow {
 	a, b := strings.Split(before, "\n"), strings.Split(after, "\n")
-	matcher := difflib.NewMatcher(
-		diffKeys(strings.Split(string(readableYAMLUnicode([]byte(before))), "\n"), options),
-		diffKeys(strings.Split(string(readableYAMLUnicode([]byte(after))), "\n"), options),
-	)
+	ak, bk := a, b
+	if preview {
+		ak = strings.Split(string(readableYAMLUnicode([]byte(before))), "\n")
+		bk = strings.Split(string(readableYAMLUnicode([]byte(after))), "\n")
+	}
+	matcher := difflib.NewMatcher(diffKeys(ak, options), diffKeys(bk, options))
 	var rows []FileDiffRow
 	for _, group := range matcher.GetGroupedOpCodes(3) {
 		first, last := group[0], group[len(group)-1]

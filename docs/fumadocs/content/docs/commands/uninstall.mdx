@@ -30,6 +30,8 @@ mihosh uninstall [flags]
   - Requires `--yes` (or `--dry-run`). Without `--yes`, exits with code `2`.
   - When `--yes` is passed, `--keep-config` defaults to `false` unless explicitly set.
 
+Mihosh removes recognized configuration files, saved controllers and unlock results. Personal backups and unrecognized files remain. Check the retained directory for any remaining credentials.
+
 ## Special Installation Cases
 
 - **Homebrew installations**: Mihosh cleans services, shell hooks, and (unless `--keep-config` is set) configuration data, then prints `brew uninstall mihosh` instead of deleting files inside Homebrew's Cellar directly.

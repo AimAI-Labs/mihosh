@@ -11,6 +11,7 @@ package profile
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -117,10 +118,24 @@ const (
 	ApplyFailed           = "failed"
 )
 
+// RequiredSourceStatus returns the action required before a download.
+func (s SubSource) RequiredSourceStatus() string {
+	if s.Kind == SourceLocal {
+		if !filepath.IsAbs(s.Path) {
+			return "file_required"
+		}
+	} else if strings.TrimSpace(s.URL) == "" || strings.Contains(s.URL, RedactedPlaceholder) {
+		return "credentials_required"
+	}
+	return ""
+}
+
+const RedactedPlaceholder = "[REDACTED]"
+
 // IsDueForUpdate reports whether a remote subscription has an enabled auto-update
 // schedule whose interval has elapsed since the latest download attempt.
 func (p Profile) IsDueForUpdate(now time.Time) bool {
-	if p.Source.Kind != SourceRemote || p.Source.UpdateInterval <= 0 {
+	if p.Source.Kind != SourceRemote || p.Source.UpdateInterval <= 0 || p.Source.RequiredSourceStatus() != "" {
 		return false
 	}
 	last := time.Unix(p.UpdatedAt, 0)
