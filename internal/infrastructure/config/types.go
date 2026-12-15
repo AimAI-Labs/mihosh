@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 )
@@ -39,21 +40,23 @@ type SyncRevision struct {
 
 // Config 保存应用偏好、订阅元数据与内核管理设置。
 type Config struct {
-	Core                CoreConfig               `mapstructure:"core"`
-	Sync                SyncConfig               `mapstructure:"sync"`
-	SyncRevisions       map[string]SyncRevision  `mapstructure:"sync_revisions"`
-	TestURL             string                   `mapstructure:"test_url"`
-	Timeout             int                      `mapstructure:"timeout"`
-	Language            string                   `mapstructure:"language"`
-	AutoRefreshInterval int                      `mapstructure:"auto_refresh_interval"`
-	Theme               string                   `mapstructure:"theme"`
-	BorderStyle         string                   `mapstructure:"border_style"`
-	ShellProxy          bool                     `mapstructure:"shell_proxy"`
-	FileDiffOptions     *profile.FileDiffOptions `mapstructure:"file_diff_options"`
-	StatusBarMetrics    []string                 `mapstructure:"status_bar_metrics"`
-	DeviceAliases       map[string]string        `mapstructure:"-" yaml:"device_aliases,omitempty"`
-	PinnedGroups        []string                 `mapstructure:"pinned_groups" yaml:"pinned_groups,omitempty"`
-	HiddenGroups        []string                 `mapstructure:"hidden_groups" yaml:"hidden_groups,omitempty"`
+	Core                CoreConfig                `mapstructure:"core"`
+	Sync                SyncConfig                `mapstructure:"sync"`
+	SyncRevisions       map[string]SyncRevision   `mapstructure:"sync_revisions"`
+	TestURL             string                    `mapstructure:"test_url"`
+	Timeout             int                       `mapstructure:"timeout"`
+	Language            string                    `mapstructure:"language"`
+	AutoRefreshInterval int                       `mapstructure:"auto_refresh_interval"`
+	Theme               string                    `mapstructure:"theme"`
+	BorderStyle         string                    `mapstructure:"border_style"`
+	ShellProxy          bool                      `mapstructure:"shell_proxy"`
+	FileDiffOptions     *profile.FileDiffOptions  `mapstructure:"file_diff_options"`
+	StatusBarMetrics    []string                  `mapstructure:"status_bar_metrics"`
+	DeviceAliases       map[string]string         `mapstructure:"-" yaml:"device_aliases,omitempty"`
+	PinnedGroups        []string                  `mapstructure:"pinned_groups" yaml:"pinned_groups,omitempty"`
+	HiddenGroups        []string                  `mapstructure:"hidden_groups" yaml:"hidden_groups,omitempty"`
+	SiteTests           []model.SiteTestConfig    `mapstructure:"site_tests" yaml:"site_tests,omitempty"`
+	CustomUnlockProbes  []model.CustomUnlockProbe `mapstructure:"custom_unlock_probes" yaml:"custom_unlock_probes,omitempty"`
 
 	// 订阅管理：subs 为订阅元数据列表，active_sub 为当前激活订阅 UID（空=未启用）。
 	// raw/merge 内容按 UID 存为独立文件（见 profile 包），不进本结构。

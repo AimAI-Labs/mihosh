@@ -10,6 +10,42 @@ type SiteTest struct {
 	Error   string // 错误信息（如"timeout"）
 }
 
+// SiteTestConfig persists a user-configured latency test target.
+type SiteTestConfig struct {
+	Name string `mapstructure:"name" yaml:"name" json:"name"`
+	URL  string `mapstructure:"url" yaml:"url" json:"url"`
+	Icon string `mapstructure:"icon,omitempty" yaml:"icon,omitempty" json:"icon,omitempty"`
+}
+
+// CustomUnlockProbe defines a user-configured HTTP unlock check endpoint.
+type CustomUnlockProbe struct {
+	Name         string `mapstructure:"name" yaml:"name" json:"name"`
+	URL          string `mapstructure:"url" yaml:"url" json:"url"`
+	ExpectStatus int    `mapstructure:"expect_status,omitempty" yaml:"expect_status,omitempty" json:"expect_status,omitempty"`
+	MatchText    string `mapstructure:"match_text,omitempty" yaml:"match_text,omitempty" json:"match_text,omitempty"`
+}
+
+// ResolveSiteTests converts custom site configurations into SiteTest entries,
+// falling back to DefaultSiteTests when none are configured.
+func ResolveSiteTests(custom []SiteTestConfig) []SiteTest {
+	if len(custom) == 0 {
+		return DefaultSiteTests()
+	}
+	out := make([]SiteTest, 0, len(custom))
+	for _, item := range custom {
+		icon := item.Icon
+		if icon == "" {
+			icon = "●"
+		}
+		out = append(out, SiteTest{
+			Name: item.Name,
+			URL:  item.URL,
+			Icon: icon,
+		})
+	}
+	return out
+}
+
 // DefaultSiteTests 返回预设的网站测试列表
 func DefaultSiteTests() []SiteTest {
 	return []SiteTest{

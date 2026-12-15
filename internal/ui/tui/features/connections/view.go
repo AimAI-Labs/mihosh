@@ -62,6 +62,7 @@ type PageState struct {
 	CurrentIPModalScroll int
 	ReadOnly             bool
 	QuickRule            quickRuleModal
+	SiteEditor           siteEditorState
 }
 
 // RenderConnectionsPage 渲染连接监控页面
@@ -81,6 +82,9 @@ func RenderConnectionsPage(state PageState) string {
 		page = renderTrafficTab(state, content)
 	default:
 		page = renderConnectionListTab(state)
+	}
+	if state.SiteEditor.open {
+		return renderSiteEditorDialog(state.SiteEditor, state.Width, state.Height).Overlay(page, true)
 	}
 	if state.QuickRule.open {
 		return renderQuickRuleDialog(state.QuickRule, state.Width, state.Height).Overlay(page, true)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -139,6 +140,76 @@ func (s *ConfigService) UpdateGroupPrefs(pinned, hidden []string) error {
 	return config.Update(func(cfg *config.Config) error {
 		cfg.PinnedGroups = cleanPinned
 		cfg.HiddenGroups = cleanHidden
+		return nil
+	})
+}
+
+func validateHTTPProbeURL(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.ContainsFunc(trimmed, unicode.IsControl) {
+		return "", fmt.Errorf("%w: probe URL must be non-empty without control characters", ErrInvalidConfigValue)
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return "", fmt.Errorf("%w: invalid HTTP(S) probe URL %q", ErrInvalidConfigValue, raw)
+	}
+	return trimmed, nil
+}
+
+// SetSiteTests validates and persists custom connection latency test sites in config.yaml.
+func (s *ConfigService) SetSiteTests(sites []model.SiteTestConfig) error {
+	clean := make([]model.SiteTestConfig, 0, len(sites))
+	for _, site := range sites {
+		name := strings.TrimSpace(site.Name)
+		if name == "" || strings.ContainsFunc(name, unicode.IsControl) {
+			return fmt.Errorf("%w: site name cannot be empty", ErrInvalidConfigValue)
+		}
+		targetURL, err := validateHTTPProbeURL(site.URL)
+		if err != nil {
+			return err
+		}
+		clean = append(clean, model.SiteTestConfig{
+			Name: name,
+			URL:  targetURL,
+			Icon: strings.TrimSpace(site.Icon),
+		})
+	}
+	if len(clean) == 0 {
+		clean = nil
+	}
+	return config.Update(func(cfg *config.Config) error {
+		cfg.SiteTests = clean
+		return nil
+	})
+}
+
+// SetCustomUnlockProbes validates and persists custom unlock endpoints in config.yaml.
+func (s *ConfigService) SetCustomUnlockProbes(probes []model.CustomUnlockProbe) error {
+	clean := make([]model.CustomUnlockProbe, 0, len(probes))
+	for _, probe := range probes {
+		name := strings.TrimSpace(probe.Name)
+		if name == "" || strings.ContainsFunc(name, unicode.IsControl) {
+			return fmt.Errorf("%w: custom unlock probe name cannot be empty", ErrInvalidConfigValue)
+		}
+		targetURL, err := validateHTTPProbeURL(probe.URL)
+		if err != nil {
+			return err
+		}
+		if probe.ExpectStatus < 0 || probe.ExpectStatus > 599 {
+			return fmt.Errorf("%w: invalid expected HTTP status %d", ErrInvalidConfigValue, probe.ExpectStatus)
+		}
+		clean = append(clean, model.CustomUnlockProbe{
+			Name:         name,
+			URL:          targetURL,
+			ExpectStatus: probe.ExpectStatus,
+			MatchText:    strings.TrimSpace(probe.MatchText),
+		})
+	}
+	if len(clean) == 0 {
+		clean = nil
+	}
+	return config.Update(func(cfg *config.Config) error {
+		cfg.CustomUnlockProbes = clean
 		return nil
 	})
 }

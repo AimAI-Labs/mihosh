@@ -1,0 +1,250 @@
+package connections
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
+
+type siteEditorState struct {
+	open      bool
+	items     []model.SiteTestConfig
+	cursor    int
+	adding    bool
+	nameInput textinput.Model
+	urlInput  textinput.Model
+	focus     int // 0=name, 1=url
+	errText   string
+	saving    bool
+}
+
+type siteTestsSavedMsg struct {
+	sites []model.SiteTestConfig
+	err   error
+}
+
+func (s *siteEditorState) close() {
+	*s = siteEditorState{}
+}
+
+func siteConfigsFromTests(custom []model.SiteTestConfig, current []model.SiteTest) []model.SiteTestConfig {
+	if len(custom) > 0 {
+		out := make([]model.SiteTestConfig, len(custom))
+		copy(out, custom)
+		return out
+	}
+	out := make([]model.SiteTestConfig, 0, len(current))
+	for _, item := range current {
+		out = append(out, model.SiteTestConfig{Name: item.Name, URL: item.URL, Icon: item.Icon})
+	}
+	return out
+}
+
+func (s *State) openSiteEditor() {
+	items := siteConfigsFromTests(s.customSites, s.siteTests)
+	s.siteEditor = siteEditorState{
+		open:  true,
+		items: items,
+	}
+}
+
+func newSiteEditorInput(placeholder string) textinput.Model {
+	in := textinput.New()
+	in.Placeholder = placeholder
+	in.CharLimit = 256
+	in.Width = 42
+	return in
+}
+
+func (s State) handleSiteEditorKey(msg tea.KeyMsg) (State, tea.Cmd) {
+	ed := &s.siteEditor
+	if ed.saving {
+		return s, nil
+	}
+	if ed.adding {
+		switch {
+		case key.Matches(msg, common.Keys.Escape):
+			ed.adding = false
+			ed.errText = ""
+			return s, nil
+		case msg.Type == tea.KeyTab, msg.Type == tea.KeyShiftTab, key.Matches(msg, common.Keys.Up), key.Matches(msg, common.Keys.Down):
+			ed.focus = 1 - ed.focus
+			if ed.focus == 0 {
+				ed.nameInput.Focus()
+				ed.urlInput.Blur()
+			} else {
+				ed.nameInput.Blur()
+				ed.urlInput.Focus()
+			}
+			return s, nil
+		case key.Matches(msg, common.Keys.Enter):
+			if ed.focus == 0 {
+				ed.focus = 1
+				ed.nameInput.Blur()
+				ed.urlInput.Focus()
+				return s, nil
+			}
+			name := strings.TrimSpace(ed.nameInput.Value())
+			rawURL := strings.TrimSpace(ed.urlInput.Value())
+			parsed, err := url.Parse(rawURL)
+			if name == "" || err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+				ed.errText = i18n.T("conns.site_editor.invalid_entry")
+				return s, nil
+			}
+			ed.items = append(ed.items, model.SiteTestConfig{
+				Name: name,
+				URL:  rawURL,
+				Icon: "●",
+			})
+			ed.cursor = len(ed.items) - 1
+			ed.adding = false
+			ed.errText = ""
+			return s, nil
+		}
+		var cmd tea.Cmd
+		if ed.focus == 0 {
+			ed.nameInput, cmd = ed.nameInput.Update(msg)
+		} else {
+			ed.urlInput, cmd = ed.urlInput.Update(msg)
+		}
+		return s, cmd
+	}
+
+	switch {
+	case key.Matches(msg, common.Keys.Escape), msg.String() == "q":
+		ed.close()
+		return s, nil
+	case key.Matches(msg, common.Keys.Up), msg.String() == "k":
+		if ed.cursor > 0 {
+			ed.cursor--
+		}
+	case key.Matches(msg, common.Keys.Down), msg.String() == "j":
+		if ed.cursor < len(ed.items)-1 {
+			ed.cursor++
+		}
+	case msg.String() == "K":
+		if ed.cursor > 0 && ed.cursor < len(ed.items) {
+			ed.items[ed.cursor], ed.items[ed.cursor-1] = ed.items[ed.cursor-1], ed.items[ed.cursor]
+			ed.cursor--
+		}
+	case msg.String() == "J":
+		if ed.cursor >= 0 && ed.cursor < len(ed.items)-1 {
+			ed.items[ed.cursor], ed.items[ed.cursor+1] = ed.items[ed.cursor+1], ed.items[ed.cursor]
+			ed.cursor++
+		}
+	case msg.String() == "d":
+		if ed.cursor >= 0 && ed.cursor < len(ed.items) {
+			ed.items = append(ed.items[:ed.cursor], ed.items[ed.cursor+1:]...)
+			ed.cursor = max(0, min(ed.cursor, len(ed.items)-1))
+		}
+	case msg.String() == "n":
+		ed.adding = true
+		ed.errText = ""
+		ed.focus = 0
+		ed.nameInput = newSiteEditorInput(i18n.T("conns.site_editor.name_placeholder"))
+		ed.urlInput = newSiteEditorInput("https://example.com")
+		ed.nameInput.Focus()
+	case msg.String() == "R":
+		ed.items = siteConfigsFromTests(nil, model.DefaultSiteTests())
+		ed.cursor = 0
+		return s.saveSiteEditor(nil)
+	case key.Matches(msg, common.Keys.Enter), msg.String() == "ctrl+s":
+		return s.saveSiteEditor(ed.items)
+	}
+	return s, nil
+}
+
+func (s State) saveSiteEditor(items []model.SiteTestConfig) (State, tea.Cmd) {
+	clean := make([]model.SiteTestConfig, len(items))
+	copy(clean, items)
+	s.siteEditor.saving = true
+	cfgSvc := s.configSvc
+	if cfgSvc == nil {
+		s.siteEditor.close()
+		s = s.SetCustomProbes(clean, s.customUnlockProbes)
+		return s, func() tea.Msg {
+			return messages.NoticeMsg{Text: i18n.T("conns.site_editor.saved"), Level: messages.NoticeSuccess}
+		}
+	}
+	return s, func() tea.Msg {
+		err := cfgSvc.SetSiteTests(clean)
+		return siteTestsSavedMsg{sites: clean, err: err}
+	}
+}
+
+func renderSiteEditorDialog(ed siteEditorState, width, height int) dialog.Dialog {
+	panelW := dialog.PanelWidth(width, 66)
+	innerW := max(24, panelW-4)
+
+	title := i18n.T("conns.site_editor.title")
+	labelStyle := lipgloss.NewStyle().Foreground(common.TokyoCyan()).Bold(true)
+	normalStyle := lipgloss.NewStyle().Foreground(common.TokyoForeground())
+	selectedStyle := lipgloss.NewStyle().Foreground(common.TokyoGreen()).Bold(true)
+	mutedStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
+	errStyle := lipgloss.NewStyle().Foreground(common.TokyoRed())
+
+	var lines []string
+	if ed.adding {
+		lines = append(lines, labelStyle.Render(i18n.T("conns.site_editor.add_title")))
+		lines = append(lines, common.TruncateDisplay(labelStyle.Render(i18n.T("conns.site_editor.name_label")+": ")+ed.nameInput.View(), innerW))
+		lines = append(lines, common.TruncateDisplay(labelStyle.Render(i18n.T("conns.site_editor.url_label")+": ")+ed.urlInput.View(), innerW))
+		if ed.errText != "" {
+			lines = append(lines, errStyle.Render(common.TruncateDisplay(ed.errText, innerW)))
+		}
+		lines = append(lines, "")
+		lines = append(lines, mutedStyle.Render(common.TruncateDisplay(i18n.T("conns.site_editor.add_footer"), innerW)))
+		return dialog.Panel(title, strings.Join(lines, "\n"), panelW, width, height)
+	}
+
+	if len(ed.items) == 0 {
+		lines = append(lines, mutedStyle.Render(i18n.T("conns.site_editor.empty")))
+	} else {
+		maxRows := min(10, len(ed.items))
+		start := max(0, min(ed.cursor-maxRows/2, len(ed.items)-maxRows))
+		end := min(len(ed.items), start+maxRows)
+		for i := start; i < end; i++ {
+			item := ed.items[i]
+			prefix := "  "
+			style := normalStyle
+			if i == ed.cursor {
+				prefix = common.SymbolSelectActive
+				style = selectedStyle
+			}
+			line := fmt.Sprintf("%s%s  %s", prefix, item.Name, item.URL)
+			lines = append(lines, style.Render(common.TruncateDisplay(line, innerW)))
+		}
+	}
+
+	if ed.errText != "" {
+		lines = append(lines, errStyle.Render(common.TruncateDisplay(ed.errText, innerW)))
+	}
+	lines = append(lines, "")
+	lines = append(lines, mutedStyle.Render(common.TruncateDisplay(i18n.T("conns.site_editor.footer"), innerW)))
+
+	return dialog.Panel(title, strings.Join(lines, "\n"), panelW, width, height)
+}
+
+func mergeCustomSiteTests(sites []model.SiteTestConfig, existing []model.SiteTest) []model.SiteTest {
+	next := model.ResolveSiteTests(sites)
+	byURL := make(map[string]model.SiteTest, len(existing))
+	for _, item := range existing {
+		byURL[item.URL] = item
+	}
+	for i := range next {
+		if prev, ok := byURL[next[i].URL]; ok {
+			next[i].Delay = prev.Delay
+			next[i].Error = prev.Error
+		}
+	}
+	return next
+}

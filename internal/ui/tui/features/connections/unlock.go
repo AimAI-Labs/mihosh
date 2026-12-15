@@ -41,6 +41,9 @@ func (s *State) openUnlock() {
 		for _, name := range service.UnlockServiceNames() {
 			s.unlock.items = append(s.unlock.items, unlockItem{name: name, result: results[name]})
 		}
+		for _, probe := range s.customUnlockProbes {
+			s.unlock.items = append(s.unlock.items, unlockItem{name: probe.Name, result: results[probe.Name]})
+		}
 	}
 	s.unlock.open = true
 }
@@ -159,12 +162,20 @@ func (s State) startUnlock(indices []int) (State, tea.Cmd) {
 
 func (s State) launchUnlock() (State, tea.Cmd) {
 	var cmds []tea.Cmd
+	builtInCount := len(service.UnlockServiceNames())
+	customProbes := append([]model.CustomUnlockProbe(nil), s.customUnlockProbes...)
 	for _, task := range s.unlock.batch.Take() {
 		index := s.unlock.indices[task.Index]
 		ctx, proxy := s.unlock.ctx, s.proxyAddr
 		cmds = append(cmds, messages.CoreRequest(s.client, func(_ *service.Client) tea.Msg {
+			var result model.UnlockResult
+			if index >= builtInCount && index-builtInCount < len(customProbes) {
+				result = service.CheckCustomUnlock(ctx, proxy, customProbes[index-builtInCount])
+			} else {
+				result = service.CheckUnlock(ctx, proxy, index)
+			}
 			return messages.UnlockTestMsg{
-				BatchID: task.BatchID, TaskID: task.Index, Result: service.CheckUnlock(ctx, proxy, index),
+				BatchID: task.BatchID, TaskID: task.Index, Result: result,
 			}
 		}))
 	}

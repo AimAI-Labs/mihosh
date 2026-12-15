@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
@@ -242,4 +243,33 @@ func TestSaveAndLoadGroupPrefsRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, loaded.PinnedGroups)
 	require.Empty(t, loaded.HiddenGroups)
+}
+
+func TestSaveAndLoadCustomProbesRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+
+	cfg := DefaultConfig
+	cfg.SiteTests = []model.SiteTestConfig{
+		{Name: "OpenAI", URL: "https://api.openai.com", Icon: "✿"},
+		{Name: "GitHub", URL: "https://github.com"},
+	}
+	cfg.CustomUnlockProbes = []model.CustomUnlockProbe{
+		{Name: "CustomAPI", URL: "https://example.com/status", ExpectStatus: 200, MatchText: "ok"},
+	}
+	require.NoError(t, Save(&cfg))
+
+	loaded, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, cfg.SiteTests, loaded.SiteTests)
+	require.Equal(t, cfg.CustomUnlockProbes, loaded.CustomUnlockProbes)
+
+	cfg.SiteTests = nil
+	cfg.CustomUnlockProbes = nil
+	require.NoError(t, Save(&cfg))
+
+	loaded, err = Load()
+	require.NoError(t, err)
+	require.Empty(t, loaded.SiteTests)
+	require.Empty(t, loaded.CustomUnlockProbes)
 }

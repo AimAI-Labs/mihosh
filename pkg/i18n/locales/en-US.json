@@ -1139,6 +1139,19 @@
   "conns.quick_rule.hint_close_conn": "Close Conn",
   "conns.quick_rule.hint_apply": "Apply Rule",
 
+  "conns.site_editor.title": "Custom Site Tests",
+  "conns.site_editor.add_title": "Add Test Site",
+  "conns.site_editor.name_label": "Name",
+  "conns.site_editor.name_placeholder": "OpenAI",
+  "conns.site_editor.url_label": "URL",
+  "conns.site_editor.empty": "No sites configured (press n to add or R to reset)",
+  "conns.site_editor.invalid_entry": "Enter a non-empty name and valid http(s) URL",
+  "conns.site_editor.saved": "Saved custom test sites",
+  "conns.site_editor.footer": "↑↓ select  K/J move  n add  d delete  R reset  ↵ save  Esc cancel",
+  "conns.site_editor.add_footer": "Tab switch field  ↵ confirm  Esc back",
+  "conns.site_editor.hint_edit": "Add/Del/Reset",
+  "conns.site_editor.hint_sites": "Sites",
+
   "menu.sub": "Sub",
   "title.sub": "Subscriptions",
 

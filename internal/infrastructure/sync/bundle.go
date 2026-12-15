@@ -63,17 +63,19 @@ type Manifest struct {
 // PortablePreferences captures cross-device Mihosh preferences while excluding
 // host-specific paths, core binaries, and controller/database secrets.
 type PortablePreferences struct {
-	TestURL             string                   `yaml:"test_url,omitempty" json:"test_url,omitempty"`
-	Timeout             int                      `yaml:"timeout,omitempty" json:"timeout,omitempty"`
-	Language            string                   `yaml:"language,omitempty" json:"language,omitempty"`
-	AutoRefreshInterval int                      `yaml:"auto_refresh_interval" json:"auto_refresh_interval"`
-	Theme               string                   `yaml:"theme,omitempty" json:"theme,omitempty"`
-	BorderStyle         string                   `yaml:"border_style,omitempty" json:"border_style,omitempty"`
-	ShellProxy          bool                     `yaml:"shell_proxy,omitempty" json:"shell_proxy,omitempty"` // Legacy bundles only.
-	FileDiffOptions     *profile.FileDiffOptions `yaml:"file_diff_options,omitempty" json:"file_diff_options,omitempty"`
-	DeviceAliases       map[string]string        `yaml:"device_aliases,omitempty" json:"device_aliases,omitempty"`
-	PinnedGroups        []string                 `yaml:"pinned_groups,omitempty" json:"pinned_groups,omitempty"`
-	HiddenGroups        []string                 `yaml:"hidden_groups,omitempty" json:"hidden_groups,omitempty"`
+	TestURL             string                    `yaml:"test_url,omitempty" json:"test_url,omitempty"`
+	Timeout             int                       `yaml:"timeout,omitempty" json:"timeout,omitempty"`
+	Language            string                    `yaml:"language,omitempty" json:"language,omitempty"`
+	AutoRefreshInterval int                       `yaml:"auto_refresh_interval" json:"auto_refresh_interval"`
+	Theme               string                    `yaml:"theme,omitempty" json:"theme,omitempty"`
+	BorderStyle         string                    `yaml:"border_style,omitempty" json:"border_style,omitempty"`
+	ShellProxy          bool                      `yaml:"shell_proxy,omitempty" json:"shell_proxy,omitempty"` // Legacy bundles only.
+	FileDiffOptions     *profile.FileDiffOptions  `yaml:"file_diff_options,omitempty" json:"file_diff_options,omitempty"`
+	DeviceAliases       map[string]string         `yaml:"device_aliases,omitempty" json:"device_aliases,omitempty"`
+	PinnedGroups        []string                  `yaml:"pinned_groups,omitempty" json:"pinned_groups,omitempty"`
+	HiddenGroups        []string                  `yaml:"hidden_groups,omitempty" json:"hidden_groups,omitempty"`
+	SiteTests           []model.SiteTestConfig    `yaml:"site_tests,omitempty" json:"site_tests,omitempty"`
+	CustomUnlockProbes  []model.CustomUnlockProbe `yaml:"custom_unlock_probes,omitempty" json:"custom_unlock_probes,omitempty"`
 }
 
 // BundleConfig stores portable preferences and subscription metadata inside the archive.
@@ -129,6 +131,26 @@ func BuildBundle(cfg *config.Config, mergeYAML, ruleEdits, chainEdits []byte, re
 	}
 	if len(cfg.HiddenGroups) > 0 {
 		prefs.HiddenGroups = append([]string(nil), cfg.HiddenGroups...)
+	}
+	for _, site := range cfg.SiteTests {
+		cloned := site
+		if redact && site.URL != "" {
+			cloned.URL = RedactSubscriptionURL(site.URL)
+			if cloned.URL != site.URL {
+				redactedCount++
+			}
+		}
+		prefs.SiteTests = append(prefs.SiteTests, cloned)
+	}
+	for _, probe := range cfg.CustomUnlockProbes {
+		cloned := probe
+		if redact && probe.URL != "" {
+			cloned.URL = RedactSubscriptionURL(probe.URL)
+			if cloned.URL != probe.URL {
+				redactedCount++
+			}
+		}
+		prefs.CustomUnlockProbes = append(prefs.CustomUnlockProbes, cloned)
 	}
 
 	subs := make([]profile.Profile, 0, len(cfg.Subs))

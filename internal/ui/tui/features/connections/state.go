@@ -100,19 +100,22 @@ type State struct {
 	deviceAliases map[string]string
 	queryCache    *connQueryCache
 
-	client         *service.Client
-	coreSvc        *service.CoreService
-	configSvc      *service.ConfigService
-	readOnly       bool
-	remote         bool
-	timeout        int
-	chartData      *model.ChartData
-	chartStyle     components.TrafficChartStyle
-	chartTimeRange components.TrafficTimeRange
-	chartHideUp    bool
-	chartHideDown  bool
-	policyGroups   []string
-	quickRule      quickRuleModal
+	client             *service.Client
+	coreSvc            *service.CoreService
+	configSvc          *service.ConfigService
+	readOnly           bool
+	remote             bool
+	timeout            int
+	chartData          *model.ChartData
+	chartStyle         components.TrafficChartStyle
+	chartTimeRange     components.TrafficTimeRange
+	chartHideUp        bool
+	chartHideDown      bool
+	policyGroups       []string
+	quickRule          quickRuleModal
+	customSites        []model.SiteTestConfig
+	customUnlockProbes []model.CustomUnlockProbe
+	siteEditor         siteEditorState
 
 	siteBatch        service.TestBatch
 	siteTestIndices  []int
@@ -189,6 +192,18 @@ func (s State) SetPolicyGroups(groups []string) State {
 		return s
 	}
 	s.policyGroups = append([]string(nil), groups...)
+	return s
+}
+
+// SetCustomProbes applies custom traffic site tests and custom unlock endpoints.
+func (s State) SetCustomProbes(sites []model.SiteTestConfig, probes []model.CustomUnlockProbe) State {
+	s.customSites = append([]model.SiteTestConfig(nil), sites...)
+	s.siteTests = mergeCustomSiteTests(sites, s.siteTests)
+	s.selectedSiteTest = max(0, min(s.selectedSiteTest, max(0, len(s.siteTests)-1)))
+	s.customUnlockProbes = append([]model.CustomUnlockProbe(nil), probes...)
+	if !s.unlock.open && !s.unlock.batch.Active() {
+		s.unlock.items = nil
+	}
 	return s
 }
 
@@ -385,6 +400,7 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		CurrentIPModalScroll: s.currentIP.modalScroll,
 		ReadOnly:             s.readOnly,
 		QuickRule:            s.quickRule,
+		SiteEditor:           s.siteEditor,
 	}
 }
 
@@ -401,6 +417,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			next.coreSvc = s.coreSvc
 			next.configSvc = s.configSvc
 			next.policyGroups = s.policyGroups
+			next.customSites = s.customSites
+			next.customUnlockProbes = s.customUnlockProbes
+			next.siteTests = model.ResolveSiteTests(s.customSites)
 			next.pageHidden = s.pageHidden
 			next.connIPRequestID = s.connIPRequestID
 			next.unlock.width, next.unlock.height = s.unlock.width, s.unlock.height
@@ -424,6 +443,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			s.closeUnlock()
 			s.closeDNSQuery()
 			s.closeCurrentIPModal()
+			s.siteEditor.close()
 		}
 		if msg.Invalidate || msg.ProxyURL != s.proxyAddr || msg.ReadOnly {
 			s.routePending = false
@@ -475,7 +495,21 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			)
 		}
 		return s, emitResult
+	case siteTestsSavedMsg:
+		s.siteEditor.saving = false
+		if msg.err != nil {
+			s.siteEditor.errText = msg.err.Error()
+			return s, nil
+		}
+		s.siteEditor.close()
+		s = s.SetCustomProbes(msg.sites, s.customUnlockProbes)
+		return s, func() tea.Msg {
+			return messages.NoticeMsg{Text: i18n.T("conns.site_editor.saved"), Level: messages.NoticeSuccess}
+		}
 	case tea.KeyMsg:
+		if s.siteEditor.open {
+			return s.handleSiteEditorKey(msg)
+		}
 		if s.quickRule.open {
 			return s.handleQuickRuleKey(msg)
 		}
@@ -578,6 +612,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 						indices[i] = i
 					}
 					return s.startSiteTests(indices, s.timeout)
+				}
+			case msg.String() == "e":
+				if !s.readOnly {
+					s.openSiteEditor()
 				}
 			case key.Matches(msg, common.Keys.Left):
 				if !s.readOnly && s.selectedSiteTest > 0 {
@@ -808,8 +846,8 @@ func (s State) findConnectionByName(name string) *model.Connection {
 // InputCapture declares which input belongs to the current page mode.
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
-		Active:    s.FilterMode() || s.connDetailMode || s.topNModalMode || s.unlock.open || s.dns.open || s.currentIP.modalOpen || s.quickRule.open,
-		Help:      s.dns.open || s.FilterMode() || s.quickRule.open,
-		Interrupt: s.FilterMode() || s.dns.open || s.quickRule.open,
+		Active:    s.FilterMode() || s.connDetailMode || s.topNModalMode || s.unlock.open || s.dns.open || s.currentIP.modalOpen || s.quickRule.open || s.siteEditor.open,
+		Help:      s.dns.open || s.FilterMode() || s.quickRule.open || s.siteEditor.open,
+		Interrupt: s.FilterMode() || s.dns.open || s.quickRule.open || s.siteEditor.open,
 	}
 }

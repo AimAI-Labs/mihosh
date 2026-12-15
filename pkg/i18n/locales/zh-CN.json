@@ -1139,6 +1139,19 @@
   "conns.quick_rule.hint_close_conn": "断连开关",
   "conns.quick_rule.hint_apply": "应用规则",
 
+  "conns.site_editor.title": "自定义测速站点",
+  "conns.site_editor.add_title": "新增测速站点",
+  "conns.site_editor.name_label": "名称",
+  "conns.site_editor.name_placeholder": "OpenAI",
+  "conns.site_editor.url_label": "网址",
+  "conns.site_editor.empty": "当前无测速站点（按 n 添加，按 R 恢复默认）",
+  "conns.site_editor.invalid_entry": "请输入非空名称与有效的 http(s) 网址",
+  "conns.site_editor.saved": "自定义测速站点已保存",
+  "conns.site_editor.footer": "↑↓ 选择  K/J 排序  n 新增  d 删除  R 重置  ↵ 保存  Esc 取消",
+  "conns.site_editor.add_footer": "Tab 切换输入  ↵ 确认  Esc 返回",
+  "conns.site_editor.hint_edit": "增删重置",
+  "conns.site_editor.hint_sites": "站点",
+
   "menu.sub": "订阅",
   "title.sub": "订阅管理",
 

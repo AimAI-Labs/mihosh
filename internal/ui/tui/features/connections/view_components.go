@@ -674,6 +674,21 @@ func connectionsByViewMode(state PageState) []model.Connection {
 // 共享自 components/common。
 
 func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
+	if s.siteEditor.open {
+		if s.siteEditor.adding {
+			return []common.InlineHelpHint{
+				{Key: "Tab", Desc: i18n.T("help.conns.hint_field")},
+				{Key: "↵", Desc: i18n.T("help.conns_search.confirm"), Tone: common.InlineHelpToneSuccess},
+				{Key: "Esc", Desc: i18n.T("help.conns_search.cancel")},
+			}
+		}
+		return []common.InlineHelpHint{
+			{Key: "↑↓/KJ", Desc: i18n.T("help.conns.hint_select")},
+			{Key: "n/d/R", Desc: i18n.T("conns.site_editor.hint_edit")},
+			{Key: "↵", Desc: i18n.T("help.conns_search.confirm"), Tone: common.InlineHelpToneSuccess},
+			{Key: "Esc", Desc: i18n.T("help.conns_search.cancel")},
+		}
+	}
 	if s.quickRule.open {
 		hints := []common.InlineHelpHint{
 			{Key: "↑↓", Desc: i18n.T("help.conns.hint_select")},
@@ -764,6 +779,9 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 				common.InlineHelpHint{Key: "S", Desc: i18n.T("help.conns.hint_test_all"), Tone: common.InlineHelpToneSuccess},
 				common.InlineHelpHint{Key: "s", Desc: i18n.T("help.conns.hint_test"), Tone: common.InlineHelpToneSuccess},
 			)
+		}
+		if !s.readOnly {
+			hints = append(hints, common.InlineHelpHint{Key: "e", Desc: i18n.T("conns.site_editor.hint_sites"), Tone: common.InlineHelpToneInfo})
 		}
 		hints = append(hints,
 			common.InlineHelpHint{Key: "v", Desc: i18n.T("help.conns.hint_chart_style"), Tone: common.InlineHelpToneInfo},

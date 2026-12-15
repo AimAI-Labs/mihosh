@@ -137,6 +137,8 @@ func writeConfigFile(cfg *Config, configDir, destination string) error {
 		setYAMLTopLevelStringMap(&after, "device_aliases", cfg.DeviceAliases)
 		setYAMLTopLevelStringSlice(&after, "pinned_groups", cfg.PinnedGroups)
 		setYAMLTopLevelStringSlice(&after, "hidden_groups", cfg.HiddenGroups)
+		setYAMLTopLevelValue(&after, "site_tests", cfg.SiteTests, len(cfg.SiteTests) == 0)
+		setYAMLTopLevelValue(&after, "custom_unlock_probes", cfg.CustomUnlockProbes, len(cfg.CustomUnlockProbes) == 0)
 
 		if len(bytes.TrimSpace(existing)) > 0 {
 			var before yaml.Node
@@ -300,6 +302,43 @@ func setYAMLTopLevelStringSlice(doc *yaml.Node, key string, items []string) {
 	root.Content = append(root.Content,
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
 		seqNode,
+	)
+}
+
+func setYAMLTopLevelValue(doc *yaml.Node, key string, value any, clearWhenEmpty bool) {
+	if doc == nil {
+		return
+	}
+	if len(doc.Content) == 0 {
+		doc.Kind = yaml.DocumentNode
+		doc.Content = []*yaml.Node{{Kind: yaml.MappingNode}}
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return
+	}
+	filtered := make([]*yaml.Node, 0, len(root.Content))
+	for i := 0; i < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			continue
+		}
+		filtered = append(filtered, root.Content[i], root.Content[i+1])
+	}
+	root.Content = filtered
+	if clearWhenEmpty {
+		return
+	}
+	raw, err := yaml.Marshal(value)
+	if err != nil {
+		return
+	}
+	var encoded yaml.Node
+	if err := yaml.Unmarshal(raw, &encoded); err != nil || len(encoded.Content) == 0 {
+		return
+	}
+	root.Content = append(root.Content,
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
+		encoded.Content[0],
 	)
 }
 

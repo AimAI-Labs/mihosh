@@ -91,6 +91,54 @@ func CheckUnlock(ctx context.Context, proxyURL string, index int) model.UnlockRe
 	return result
 }
 
+// CheckCustomUnlock tests one user-configured HTTP endpoint through Mihomo's proxy.
+func CheckCustomUnlock(ctx context.Context, proxyURL string, probe model.CustomUnlockProbe) model.UnlockResult {
+	client, err := newProxyProbeClient(proxyURL)
+	if err != nil {
+		return model.UnlockResult{Status: model.UnlockFailed, CheckedAt: time.Now()}
+	}
+	defer client.CloseIdleConnections()
+	ctx, cancel := context.WithTimeout(ctx, unlockTimeout)
+	defer cancel()
+	return evalCustomUnlockProbe(ctx, client, probe)
+}
+
+func evalCustomUnlockProbe(ctx context.Context, client *http.Client, probe model.CustomUnlockProbe) model.UnlockResult {
+	checkedAt := time.Now()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	parsed, err := url.Parse(strings.TrimSpace(probe.URL))
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return model.UnlockResult{Status: model.UnlockFailed, CheckedAt: checkedAt}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
+	if err != nil {
+		return model.UnlockResult{Status: model.UnlockFailed, CheckedAt: checkedAt}
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	resp, err := client.Do(req)
+	if err != nil {
+		return model.UnlockResult{Status: model.UnlockFailed, CheckedAt: checkedAt}
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return model.UnlockResult{Status: model.UnlockFailed, CheckedAt: checkedAt}
+	}
+	expected := probe.ExpectStatus
+	if expected <= 0 {
+		expected = http.StatusOK
+	}
+	if resp.StatusCode != expected {
+		return model.UnlockResult{Status: model.UnlockRestricted, CheckedAt: checkedAt}
+	}
+	if probe.MatchText != "" && !strings.Contains(string(body), probe.MatchText) {
+		return model.UnlockResult{Status: model.UnlockRestricted, CheckedAt: checkedAt}
+	}
+	return model.UnlockResult{Status: model.UnlockAvailable, CheckedAt: checkedAt}
+}
+
 type unlockClient struct {
 	ctx  context.Context
 	http *http.Client
