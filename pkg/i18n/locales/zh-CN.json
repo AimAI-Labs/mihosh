@@ -1782,5 +1782,22 @@
   "controllers.rw_scope": "已启用运行时控制：可切换远端节点/模式、测速、关闭连接、查询 DNS 与刷新 Provider（仅作用于远端运行态）；本机磁盘配置与内核托管仍保持隔离。",
   "controllers.readonly_switch_hint": "按 Alt+C 或点击底栏实例名称可切换回本机或其他控制器。",
   "controllers.sub_readonly_title": "订阅管理（仅本机可用）",
-  "controllers.sub_readonly_body": "当前正在查看远端只读控制器实例。订阅管理、覆写和托管配置操作仅适用于本机实例。"
+  "controllers.sub_readonly_body": "当前正在查看远端只读控制器实例。订阅管理、覆写和托管配置操作仅适用于本机实例。",
+
+  "palette.title": "命令面板",
+  "palette.placeholder": "输入关键词过滤页面、策略组、模式或操作…",
+  "palette.empty": "无匹配命令",
+  "palette.footer": "↑↓ 选择  ↵ 执行  Esc 关闭",
+  "palette.current": "当前",
+  "palette.cat.page": "页面",
+  "palette.cat.mode": "模式",
+  "palette.cat.group": "策略组",
+  "palette.cat.action": "操作",
+  "palette.action.refresh": "刷新当前页面",
+  "palette.action.controllers": "切换控制器实例",
+  "palette.action.help": "显示快捷键帮助",
+  "palette.action.test_active": "测试当前节点延迟",
+  "palette.action.flush_dns": "清空 DNS 缓存",
+  "palette.action.flush_fakeip": "清空 FakeIP 缓存",
+  "palette.action.quit": "退出 Mihosh"
 }

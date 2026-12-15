@@ -1782,5 +1782,22 @@
   "controllers.rw_scope": "Runtime control is enabled: you can switch proxies/mode, test latency, close connections, query DNS, and refresh providers on this remote instance. Local disk configs and managed core remain isolated.",
   "controllers.readonly_switch_hint": "Press Alt+C or click the status bar instance label to switch back to Local or another controller.",
   "controllers.sub_readonly_title": "Subscriptions (Local Only)",
-  "controllers.sub_readonly_body": "You are viewing a read-only remote controller instance. Subscriptions, overrides, and local runtime actions apply only to the Local instance."
+  "controllers.sub_readonly_body": "You are viewing a read-only remote controller instance. Subscriptions, overrides, and local runtime actions apply only to the Local instance.",
+
+  "palette.title": "Command Palette",
+  "palette.placeholder": "Type to filter pages, groups, modes, or actions…",
+  "palette.empty": "No matching commands",
+  "palette.footer": "↑↓ select  ↵ run  Esc close",
+  "palette.current": "Current",
+  "palette.cat.page": "Page",
+  "palette.cat.mode": "Mode",
+  "palette.cat.group": "Group",
+  "palette.cat.action": "Action",
+  "palette.action.refresh": "Refresh current page",
+  "palette.action.controllers": "Switch controller instance",
+  "palette.action.help": "Show keyboard help",
+  "palette.action.test_active": "Test active node latency",
+  "palette.action.flush_dns": "Flush DNS cache",
+  "palette.action.flush_fakeip": "Flush FakeIP cache",
+  "palette.action.quit": "Quit Mihosh"
 }

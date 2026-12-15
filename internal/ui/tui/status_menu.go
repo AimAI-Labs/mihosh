@@ -12,6 +12,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/notice"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/palette"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/nodes"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -28,6 +29,7 @@ const (
 	statusMenuMetrics
 	statusMenuMetricDetail
 	statusMenuHistory
+	statusMenuPalette
 )
 
 var statusModes = [...]string{"rule", "global", "direct"}
@@ -55,6 +57,7 @@ type statusMenuState struct {
 	now                   func() time.Time
 	clickDelay            time.Duration
 	connectionCache       *detailConnectionCache
+	palette               palette.State
 }
 
 func (s statusMenuState) clock() time.Time {
@@ -183,6 +186,9 @@ type statusMenuView struct {
 
 func (m Model) statusMenuLayout() statusMenuView {
 	s := m.statusMenu
+	if s.kind == statusMenuPalette {
+		return statusMenuView{popup: m.renderCommandPalette()}
+	}
 	title, footer, width := "", "Esc", 22
 	switch s.kind {
 	case statusMenuMetrics:
@@ -278,6 +284,9 @@ func (m Model) statusMenuLayout() statusMenuView {
 
 func (m Model) handleStatusMenuKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	s := &m.statusMenu
+	if s.kind == statusMenuPalette {
+		return m.handleCommandPaletteKey(msg)
+	}
 	if s.saving {
 		return m, nil
 	}
@@ -354,6 +363,10 @@ func (m *Model) switchMetricDetail(delta int) {
 }
 
 func (m *Model) moveStatusMenu(delta int) {
+	if m.statusMenu.kind == statusMenuPalette {
+		m.statusMenu.palette = m.statusMenu.palette.Move(delta)
+		return
+	}
 	view := m.statusMenuLayout()
 	if m.statusMenu.kind == statusMenuHistory || m.statusMenu.kind == statusMenuMetricDetail {
 		m.statusMenu.offset = max(0, min(view.first+delta, view.count-view.visible))
@@ -389,7 +402,7 @@ func (m Model) handleStatusMenuMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			m.closeStatusMenu(true)
 			return m, nil
 		}
-		if s.kind == statusMenuMetricDetail {
+		if s.kind == statusMenuMetricDetail || s.kind == statusMenuPalette {
 			return m, nil
 		}
 		row := msg.Y - top - view.rowTop

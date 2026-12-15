@@ -193,6 +193,10 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case msg.String() == "alt+c":
 		return m.openControllers()
+
+	case msg.String() == "ctrl+k", msg.String() == ":":
+		m.openCommandPalette()
+		return m, nil
 	}
 
 	// 分发到页面子状态
