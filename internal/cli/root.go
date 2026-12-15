@@ -6,6 +6,9 @@ import (
 	"io"
 	"os"
 
+	"strings"
+
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/bootstrap"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
@@ -15,6 +18,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 )
+
+var controllerFlag string
 
 var rootCmd = &cobra.Command{
 	Use:           "mihosh",
@@ -72,6 +77,7 @@ func writeNetworkRecoveryNotice(w io.Writer, err error) {
 }
 
 func init() {
+	rootCmd.PersistentFlags().StringVarP(&controllerFlag, "controller", "c", "", "")
 	rootCmd.AddCommand(newCoreCommand())
 	rootCmd.AddCommand(newSetupCommand())
 	rootCmd.AddCommand(configCmd)
@@ -127,6 +133,26 @@ func loadConfigOrDefault() (*config.Config, error) {
 // 避免各处重复 api.NewClient + endpoint 解析。
 func loadClient(cfg *config.Config) *api.Client {
 	return bootstrap.NewClient(cfg)
+}
+
+func loadClientWithError(cfg *config.Config) (*api.Client, error) {
+	if name := strings.TrimSpace(controllerFlag); name != "" {
+		entry, err := service.ResolveSavedController(name)
+		if err != nil {
+			return nil, err
+		}
+		timeout := config.DefaultConfig.Timeout
+		if cfg != nil && cfg.Timeout > 0 {
+			timeout = cfg.Timeout
+		}
+		client := api.NewClient(config.MihomoEndpoint{
+			ExternalController: entry.Address,
+			Secret:             entry.Secret,
+		}, timeout)
+		client.UpdateAccess(entry.Address, entry.Secret, entry.AccessMode())
+		return client, nil
+	}
+	return bootstrap.NewClient(cfg), nil
 }
 
 func localizeCommands() {
@@ -229,6 +255,9 @@ func localizeCommands() {
 	}
 	rootCmd.Short = i18n.T("cli.root.short")
 	rootCmd.Long = i18n.T("cli.root.long")
+	if f := rootCmd.PersistentFlags().Lookup("controller"); f != nil {
+		f.Usage = i18n.T("cli.root.flag_controller")
+	}
 
 	statusCmd.Short = i18n.T("cli.status.short")
 	statusCmd.Long = i18n.T("cli.status.long")

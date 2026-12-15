@@ -60,6 +60,15 @@ func readControllerBody(body io.Reader, limit int64) ([]byte, error) {
 	return data, err
 }
 
+// ControllerAccess controls which Mihomo REST API operations a client may invoke.
+type ControllerAccess string
+
+const (
+	ControllerAccessFull           ControllerAccess = "full"
+	ControllerAccessReadOnly       ControllerAccess = "read-only"
+	ControllerAccessRuntimeControl ControllerAccess = "runtime-control"
+)
+
 // Client mihomo API 客户端
 //
 // baseURL/secret 支持运行时热更新（UpdateEndpoint），用 mu 保护，
@@ -71,10 +80,13 @@ type Client struct {
 	secret     string
 	httpClient *http.Client
 	generation uint64
-	readOnly   bool
+	access     ControllerAccess
 }
 
-var ErrReadOnlyController = errors.New("controller instance is read-only")
+var (
+	ErrReadOnlyController      = errors.New("controller instance is read-only")
+	ErrControllerActionBlocked = errors.New("controller instance does not allow this operation")
+)
 
 // noProxyTransport 屏蔽系统环境变量代理（如 http_proxy/https_proxy），
 // 确保与 mihomo 本地 API 的通信不受终端代理污染。
@@ -90,6 +102,7 @@ func NewClient(endpoint config.MihomoEndpoint, timeout int) *Client {
 	return &Client{
 		baseURL: endpoint.ExternalController,
 		secret:  endpoint.Secret,
+		access:  ControllerAccessFull,
 		httpClient: &http.Client{
 			Timeout:   time.Duration(timeout) * time.Millisecond,
 			Transport: noProxyTransport,
@@ -100,14 +113,25 @@ func NewClient(endpoint config.MihomoEndpoint, timeout int) *Client {
 // UpdateEndpoint 原子更新 baseURL 与 secret。
 // 后续 DoRequest 会使用新值；httpClient 的 timeout 等保持不变。
 func (c *Client) UpdateEndpoint(baseURL, secret string) {
-	c.UpdateTarget(baseURL, secret, false)
+	c.UpdateAccess(baseURL, secret, ControllerAccessFull)
 }
 
 func (c *Client) UpdateTarget(baseURL, secret string, readOnly bool) {
+	access := ControllerAccessFull
+	if readOnly {
+		access = ControllerAccessReadOnly
+	}
+	c.UpdateAccess(baseURL, secret, access)
+}
+
+func (c *Client) UpdateAccess(baseURL, secret string, access ControllerAccess) {
+	if access == "" {
+		access = ControllerAccessFull
+	}
 	c.mu.Lock()
 	c.baseURL = baseURL
 	c.secret = secret
-	c.readOnly = readOnly
+	c.access = access
 	c.generation++
 	c.mu.Unlock()
 }
@@ -116,13 +140,28 @@ func (c *Client) UpdateTarget(baseURL, secret string, readOnly bool) {
 func (c *Client) Snapshot() *Client {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return &Client{baseURL: c.baseURL, secret: c.secret, httpClient: c.httpClient, generation: c.generation, readOnly: c.readOnly}
+	access := c.access
+	if access == "" {
+		access = ControllerAccessFull
+	}
+	return &Client{baseURL: c.baseURL, secret: c.secret, httpClient: c.httpClient, generation: c.generation, access: access}
+}
+
+func (c *Client) Access() ControllerAccess {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.access == "" {
+		return ControllerAccessFull
+	}
+	return c.access
 }
 
 func (c *Client) ReadOnly() bool {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.readOnly
+	return c.Access() == ControllerAccessReadOnly
+}
+
+func (c *Client) AllowsRuntimeControl() bool {
+	return c.Access() != ControllerAccessReadOnly
 }
 
 func (c *Client) Generation() uint64 {
@@ -174,10 +213,20 @@ func (c *Client) doRawRequest(ctx context.Context, method, path string, body int
 	c.mu.RLock()
 	baseURL := c.baseURL
 	secret := c.secret
-	readOnly := c.readOnly
+	access := c.access
+	if access == "" {
+		access = ControllerAccessFull
+	}
 	c.mu.RUnlock()
-	if readOnly && !isControllerViewRequest(method, path) {
-		return nil, ErrReadOnlyController
+	switch access {
+	case ControllerAccessReadOnly:
+		if !isControllerViewRequest(method, path) {
+			return nil, ErrReadOnlyController
+		}
+	case ControllerAccessRuntimeControl:
+		if !isControllerRuntimeRequest(method, path) {
+			return nil, ErrControllerActionBlocked
+		}
 	}
 
 	reqURL := ControllerHTTPURL(baseURL) + path
@@ -224,9 +273,45 @@ func isControllerViewRequest(method, path string) bool {
 	if method != http.MethodGet {
 		return false
 	}
-	switch path {
+	endpoint, _, _ := strings.Cut(path, "?")
+	switch endpoint {
 	case "/version", "/configs", "/proxies", "/rules", "/connections", "/memory", "/providers/proxies", "/providers/rules":
 		return true
+	default:
+		return false
+	}
+}
+
+func isControllerRuntimeRequest(method, path string) bool {
+	if isControllerViewRequest(method, path) {
+		return true
+	}
+	endpoint, _, _ := strings.Cut(path, "?")
+	switch method {
+	case http.MethodGet:
+		if endpoint == "/dns/query" {
+			return true
+		}
+		if strings.HasPrefix(endpoint, "/proxies/") && strings.HasSuffix(endpoint, "/delay") {
+			return true
+		}
+		if strings.HasPrefix(endpoint, "/group/") && strings.HasSuffix(endpoint, "/delay") {
+			return true
+		}
+		if strings.HasPrefix(endpoint, "/providers/proxies/") && strings.HasSuffix(endpoint, "/healthcheck") {
+			return true
+		}
+		return false
+	case http.MethodPut:
+		return strings.HasPrefix(endpoint, "/proxies/") ||
+			strings.HasPrefix(endpoint, "/providers/proxies/") ||
+			strings.HasPrefix(endpoint, "/providers/rules/")
+	case http.MethodPatch:
+		return endpoint == "/configs" || endpoint == "/rules/disable"
+	case http.MethodDelete:
+		return endpoint == "/connections" || strings.HasPrefix(endpoint, "/connections/")
+	case http.MethodPost:
+		return endpoint == "/cache/dns/flush" || endpoint == "/cache/fakeip/flush"
 	default:
 		return false
 	}

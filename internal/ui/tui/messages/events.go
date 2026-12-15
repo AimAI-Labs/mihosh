@@ -648,6 +648,7 @@ type CoreTargetChangedMsg struct {
 	Reset      bool
 	Invalidate bool // In-flight requests are stale even when the endpoint is unchanged.
 	ReadOnly   bool
+	Remote     bool
 	ConfigPath string
 	ProxyURL   string
 }

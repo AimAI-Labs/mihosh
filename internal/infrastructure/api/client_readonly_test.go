@@ -100,3 +100,64 @@ func TestClientReadOnlyAllowsViewsAndBlocksMutations(t *testing.T) {
 	require.NotErrorIs(t, err, ErrReadOnlyController)
 	require.Equal(t, int32(1), nonGetCalls.Load())
 }
+
+func TestClientRuntimeControlAllowsSafeOperationsAndBlocksCoreLifecycle(t *testing.T) {
+	i18n.Init()
+	var blockedCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/dns/query":
+			_, _ = w.Write([]byte(`{"Status":0,"Answer":[]}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/proxies/DIRECT/delay":
+			_, _ = w.Write([]byte(`{"delay":42}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/group/Proxy/delay":
+			_, _ = w.Write([]byte(`{"DIRECT":42}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/providers/proxies/p1/healthcheck":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPut && r.URL.Path == "/proxies/Proxy":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPatch && r.URL.Path == "/configs":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodDelete && (r.URL.Path == "/connections" || r.URL.Path == "/connections/c1"):
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPut && (r.URL.Path == "/providers/proxies/p1" || r.URL.Path == "/providers/rules/r1"):
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPost && (r.URL.Path == "/cache/dns/flush" || r.URL.Path == "/cache/fakeip/flush"):
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			blockedCalls.Add(1)
+			http.Error(w, "unexpected path: "+r.Method+" "+r.URL.Path, http.StatusForbidden)
+		}
+	}))
+	defer server.Close()
+
+	client := NewClient(config.MihomoEndpoint{ExternalController: server.URL, Secret: "s3cr3t"}, 1000)
+	client.UpdateAccess(server.URL, "s3cr3t", ControllerAccessRuntimeControl)
+	require.False(t, client.ReadOnly())
+	require.True(t, client.AllowsRuntimeControl())
+	require.Equal(t, ControllerAccessRuntimeControl, client.Snapshot().Access())
+
+	require.NoError(t, client.SelectProxy("Proxy", "DIRECT"))
+	require.NoError(t, client.UpdateConfig(model.UpdateConfigRequest{Mode: "global"}))
+	require.NoError(t, client.CloseConnection("c1"))
+	require.NoError(t, client.CloseAllConnections())
+	require.NoError(t, client.RefreshProvider(model.ProxyProvider, "p1"))
+	require.NoError(t, client.RefreshProvider(model.RuleProvider, "r1"))
+	require.NoError(t, client.CheckProxyProvider("p1"))
+	require.NoError(t, client.FlushDNSCache())
+	require.NoError(t, client.FlushFakeIP())
+	delay, err := client.TestProxyDelay("DIRECT", "http://example.com", 1000)
+	require.NoError(t, err)
+	require.Equal(t, 42, delay)
+	require.NoError(t, client.TestGroupDelay("Proxy", "http://example.com", 1000))
+	_, err = client.QueryDNS("example.com", "A")
+	require.NoError(t, err)
+
+	// Host-level lifecycle & config reload operations must remain blocked.
+	require.ErrorIs(t, client.ReloadConfig("/tmp/cfg.yaml"), ErrControllerActionBlocked)
+	require.ErrorIs(t, client.ReloadConfigsAPI(), ErrControllerActionBlocked)
+	require.ErrorIs(t, client.RestartCore(), ErrControllerActionBlocked)
+	require.ErrorIs(t, client.UpdateGeoData(), ErrControllerActionBlocked)
+	require.ErrorIs(t, client.UpgradeCore(""), ErrControllerActionBlocked)
+	require.Zero(t, blockedCalls.Load())
+}

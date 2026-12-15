@@ -29,7 +29,10 @@ var statusCmd = &cobra.Command{
 			return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.status.err_load_config"), err))
 		}
 
-		client := loadClient(cfg)
+		client, err := loadClientWithError(cfg)
+		if err != nil {
+			return wrapParameterError(err)
+		}
 
 		configs, err := client.GetConfigs()
 		if err != nil {

@@ -77,6 +77,7 @@ type State struct {
 	coreSvc        *service.CoreService
 	providerPanel  providers.State
 	readOnly       bool
+	remote         bool
 	testURL        string
 	timeout        int
 	Mode           string // 运行模式 "Rule", "Global", "Direct", in mihomo API lowercase.
@@ -300,14 +301,16 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			next := NewState(s.client, s.testURL, s.timeout).SetServices(s.configSvc, s.coreSvc).SetTestLifetime(s.testLifetime)
 			next.Layout = s.Layout
 			next.readOnly = msg.ReadOnly
-			if msg.ReadOnly {
+			next.remote = msg.Remote
+			if msg.ReadOnly || msg.Remote {
 				next.Chains = nil
 				next.ChainModal = ChainModalState{}
 			}
 			return next, nil
 		}
 		s.readOnly = msg.ReadOnly
-		if msg.ReadOnly {
+		s.remote = msg.Remote
+		if msg.ReadOnly || msg.Remote {
 			s.Chains = nil
 			s.ChainModal = ChainModalState{}
 		}
@@ -441,7 +444,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return s.LocateActiveProxy()
 
 		case msg.String() == "c":
-			if !s.readOnly {
+			if !s.readOnly && !s.remote {
 				return s.OpenChainModal()
 			}
 

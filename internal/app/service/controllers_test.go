@@ -84,6 +84,37 @@ func TestSavedControllersCRUDAndValidation(t *testing.T) {
 	require.Equal(t, i18n.T("controllers.invalid_file"), err.Error())
 }
 
+func TestSavedControllerAccessAndResolve(t *testing.T) {
+	i18n.Init()
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+
+	// Invalid access rejected.
+	_, err := SaveControllerEntry("", SavedController{Name: "bad", Address: "10.0.0.1:9090", Access: "admin"})
+	require.Error(t, err)
+
+	// Default access is read-only.
+	entries, err := SaveControllerEntry("", SavedController{Name: "nas", Address: "10.0.0.1:9090"})
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.False(t, entries[0].AllowsRuntimeControl())
+	require.Equal(t, ControllerAccessReadOnly, entries[0].AccessMode())
+
+	// Explicit runtime-control persists and resolves case-insensitively.
+	entries, err = SaveControllerEntry("", SavedController{Name: "Router", Address: "10.0.0.2:9090", Access: "runtime-control"})
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+
+	resolved, err := ResolveSavedController("router")
+	require.NoError(t, err)
+	require.Equal(t, "Router", resolved.Name)
+	require.True(t, resolved.AllowsRuntimeControl())
+	require.Equal(t, ControllerAccessRuntimeControl, resolved.AccessMode())
+
+	_, err = ResolveSavedController("missing")
+	require.Error(t, err)
+}
+
 func TestCheckControllerSuccessAuthAndUnreachable(t *testing.T) {
 	i18n.Init()
 	const secret = "super-secret-token"

@@ -61,6 +61,7 @@ type StatusBarData struct {
 	LinkStatus        string
 	Instance          string
 	ReadOnly          bool
+	Remote            bool
 }
 
 type StatusSpan struct{ Start, End int }
@@ -123,6 +124,13 @@ func LayoutStatusBar(width int, data StatusBarData) StatusBarLayout {
 				name = candidate
 			}
 			style = lipgloss.NewStyle().Foreground(theme.Resolve(styles.Warning()))
+		} else if data.Remote {
+			badge := " [" + i18n.T("controllers.rw_badge") + "]"
+			candidate := name + badge
+			if room-4-lipgloss.Width(candidate) >= 3 && lipgloss.Width(candidate) <= 24 {
+				name = candidate
+			}
+			style = lipgloss.NewStyle().Foreground(theme.Resolve(styles.Success()))
 		}
 		bar.Instance.appendTo(&line, style.Render(name))
 		line += dim.Render(" │ ")

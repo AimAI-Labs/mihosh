@@ -61,7 +61,10 @@ func newDNSCommand() *cobra.Command {
 				c := config.DefaultConfig
 				cfg = &c
 			}
-			client := loadClient(cfg)
+			client, err := loadClientWithError(cfg)
+			if err != nil {
+				return wrapParameterError(err)
+			}
 			resp, err := client.QueryDNS(domain, qtype)
 			if err != nil {
 				return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.dns.query.err_query"), err))

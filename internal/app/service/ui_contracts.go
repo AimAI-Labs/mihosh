@@ -13,14 +13,15 @@ import (
 // infrastructure adapters. The aliases preserve the existing runtime data
 // shapes while the service package remains the only assembly boundary.
 type (
-	Client          = api.Client
-	WSClient        = api.WSClient
-	WSStatus        = api.WSStatus
-	WSStream        = api.WSStream
-	ConnectionsData = api.ConnectionsData
-	MemoryData      = api.MemoryData
-	TrafficData     = api.TrafficData
-	LogData         = api.LogData
+	Client           = api.Client
+	ControllerAccess = api.ControllerAccess
+	WSClient         = api.WSClient
+	WSStatus         = api.WSStatus
+	WSStream         = api.WSStream
+	ConnectionsData  = api.ConnectionsData
+	MemoryData       = api.MemoryData
+	TrafficData      = api.TrafficData
+	LogData          = api.LogData
 
 	Config           = config.Config
 	MihomoCoreConfig = config.CoreConfig
@@ -47,6 +48,10 @@ type (
 )
 
 const (
+	ControllerAccessFull           = api.ControllerAccessFull
+	ControllerAccessReadOnly       = api.ControllerAccessReadOnly
+	ControllerAccessRuntimeControl = api.ControllerAccessRuntimeControl
+
 	WSMemory      = api.WSMemory
 	WSTraffic     = api.WSTraffic
 	WSConnections = api.WSConnections
@@ -82,12 +87,13 @@ const (
 var DefaultConfig = config.DefaultConfig
 
 var (
-	ErrProvidersUnsupported = api.ErrProvidersUnsupported
-	ErrReadOnlyController   = api.ErrReadOnlyController
-	ErrRawNotFound          = profile.ErrRawNotFound
-	ErrChainProxyNotFound   = profile.ErrChainProxyNotFound
-	ErrChainCycle           = profile.ErrChainCycle
-	ErrChainConflict        = profile.ErrChainConflict
+	ErrProvidersUnsupported    = api.ErrProvidersUnsupported
+	ErrReadOnlyController      = api.ErrReadOnlyController
+	ErrControllerActionBlocked = api.ErrControllerActionBlocked
+	ErrRawNotFound             = profile.ErrRawNotFound
+	ErrChainProxyNotFound      = profile.ErrChainProxyNotFound
+	ErrChainCycle              = profile.ErrChainCycle
+	ErrChainConflict           = profile.ErrChainConflict
 )
 
 func Load() (*Config, error) { return config.Load() }

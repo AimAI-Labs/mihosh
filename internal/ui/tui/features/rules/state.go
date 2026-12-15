@@ -122,15 +122,16 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		s.providerPanel = s.providerPanel.Complete(msg)
 		return s, nil
 	case messages.CoreTargetChangedMsg:
+		localReadOnly := msg.ReadOnly || msg.Remote
 		if msg.Reset {
 			next := NewState(s.client, s.configSvc, s.coreSvc)
 			next.FilterEngine = s.FilterEngine
 			next.ColorAdjustLight, next.ColorAdjustDark = s.ColorAdjustLight, s.ColorAdjustDark
-			next.readOnly = msg.ReadOnly
+			next.readOnly = localReadOnly
 			s = next
 		} else {
-			s.readOnly = msg.ReadOnly
-			if msg.ReadOnly {
+			s.readOnly = localReadOnly
+			if localReadOnly {
 				s.showAddForm = false
 				s.showEditForm = false
 				s.showDeleteConfirm = false

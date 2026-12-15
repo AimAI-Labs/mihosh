@@ -266,7 +266,7 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 	}
 
 	// 普通模式：单行精简提示（核心操作 + ? 打开完整帮助）
-	return []common.InlineHelpHint{
+	hints := []common.InlineHelpHint{
 		{Key: "↑↓", Desc: i18n.T("help.nodes.hint_select")},
 		{Key: "←→", Desc: i18n.T("help.nodes.hint_group")},
 		{Key: "↵", Desc: i18n.T("help.nodes.hint_switch")},
@@ -276,12 +276,17 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 		{Key: "v", Desc: i18n.T("help.nodes.hint_layout"), Tone: common.InlineHelpToneInfo},
 		{Key: "g", Desc: i18n.T("help.nodes.hint_locate"), Tone: common.InlineHelpToneInfo},
 		{Key: "p", Desc: i18n.T("providers.proxies"), Tone: common.InlineHelpToneInfo},
-		{Key: "c", Desc: i18n.T("help.nodes.hint_chain"), Tone: common.InlineHelpToneInfo},
-		{Key: "s", Desc: i18n.T("help.nodes.hint_sort"), Tone: common.InlineHelpToneInfo},
-		{Key: "/", Desc: i18n.T("help.nodes.hint_search")},
-		{Key: "f", Desc: i18n.T("help.nodes.hint_result")},
-		{Key: "?", Desc: i18n.T("help.nodes.hint_more")},
 	}
+	if !s.remote {
+		hints = append(hints, common.InlineHelpHint{Key: "c", Desc: i18n.T("help.nodes.hint_chain"), Tone: common.InlineHelpToneInfo})
+	}
+	hints = append(hints,
+		common.InlineHelpHint{Key: "s", Desc: i18n.T("help.nodes.hint_sort"), Tone: common.InlineHelpToneInfo},
+		common.InlineHelpHint{Key: "/", Desc: i18n.T("help.nodes.hint_search")},
+		common.InlineHelpHint{Key: "f", Desc: i18n.T("help.nodes.hint_result")},
+		common.InlineHelpHint{Key: "?", Desc: i18n.T("help.nodes.hint_more")},
+	)
+	return hints
 }
 
 func (s State) InlineHelpFirstWidth(width int) int {

@@ -22,6 +22,51 @@ type SavedController struct {
 	Name    string `json:"name"`
 	Address string `json:"address"`
 	Secret  string `json:"secret,omitempty"`
+	Access  string `json:"access,omitempty"`
+}
+
+// AccessMode returns the normalized controller access level, defaulting to read-only.
+func (c SavedController) AccessMode() api.ControllerAccess {
+	switch strings.ToLower(strings.TrimSpace(c.Access)) {
+	case string(api.ControllerAccessRuntimeControl):
+		return api.ControllerAccessRuntimeControl
+	default:
+		return api.ControllerAccessReadOnly
+	}
+}
+
+// AllowsRuntimeControl reports whether the saved controller allows safe runtime mutations.
+func (c SavedController) AllowsRuntimeControl() bool {
+	return c.AccessMode() == api.ControllerAccessRuntimeControl
+}
+
+func normalizeControllerAccess(raw string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", string(api.ControllerAccessReadOnly):
+		return "", nil
+	case string(api.ControllerAccessRuntimeControl):
+		return string(api.ControllerAccessRuntimeControl), nil
+	default:
+		return "", errors.New(i18n.T("controllers.invalid_access"))
+	}
+}
+
+// ResolveSavedController looks up a saved controller by alias (case-insensitive).
+func ResolveSavedController(name string) (SavedController, error) {
+	target := strings.TrimSpace(name)
+	if target == "" {
+		return SavedController{}, errors.New(i18n.T("controllers.invalid_name"))
+	}
+	entries, err := ListSavedControllers()
+	if err != nil {
+		return SavedController{}, err
+	}
+	for _, entry := range entries {
+		if strings.EqualFold(entry.Name, target) {
+			return entry, nil
+		}
+	}
+	return SavedController{}, errors.New(i18n.Tf("controllers.not_found", target))
 }
 
 var ErrControllerAuth = errors.New("Mihomo controller rejected authentication")
@@ -57,6 +102,11 @@ func saveControllerEntry(previousName string, entry SavedController, upsert bool
 	entry.Name = strings.TrimSpace(entry.Name)
 	entry.Address = strings.TrimSpace(entry.Address)
 	entry.Secret = strings.TrimSpace(entry.Secret)
+	access, accessErr := normalizeControllerAccess(entry.Access)
+	if accessErr != nil {
+		return nil, accessErr
+	}
+	entry.Access = access
 	if entry.Name == "" || strings.ContainsFunc(entry.Name, unicode.IsControl) {
 		return nil, errors.New(i18n.T("controllers.invalid_name"))
 	}

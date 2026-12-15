@@ -13,19 +13,20 @@ import (
 )
 
 type StatusSnapshot struct {
-	Instance    string
-	Address     string
-	Version     string
-	Mode        string
-	ActiveGroup string
-	ActiveNode  string
-	ActiveDelay int
-	Connections int
-	HasConns    bool
-	Memory      int64
-	HasMemory   bool
-	Connected   bool
-	Connecting  bool
+	Instance       string
+	Address        string
+	Version        string
+	Mode           string
+	ActiveGroup    string
+	ActiveNode     string
+	ActiveDelay    int
+	Connections    int
+	HasConns       bool
+	Memory         int64
+	HasMemory      bool
+	Connected      bool
+	Connecting     bool
+	RuntimeControl bool
 }
 
 func RenderStatusPage(status StatusSnapshot, width, height int) string {
@@ -75,8 +76,18 @@ func RenderStatusPage(status StatusSnapshot, width, height int) string {
 		return ansi.Truncate(line, contentWidth, "…")
 	}
 
+	badge := "[" + i18n.T("controllers.readonly_badge") + "]"
+	badgeRendered := warn.Render(badge)
+	titleKey := "controllers.status_title"
+	scopeKey := "controllers.readonly_scope"
+	if status.RuntimeControl {
+		badgeRendered = success.Render("[" + i18n.T("controllers.rw_badge") + "]")
+		titleKey = "controllers.status_title_rw"
+		scopeKey = "controllers.rw_scope"
+	}
+
 	rows := []string{
-		row("controllers.status_instance", accent.Render(label(status.Instance))+"  "+warn.Render("["+i18n.T("controllers.readonly_badge")+"]")),
+		row("controllers.status_instance", accent.Render(label(status.Instance))+"  "+badgeRendered),
 		row("controllers.status_address", label(status.Address)),
 		row("controllers.status_connection", connLabel),
 		row("controllers.status_version", version),
@@ -85,11 +96,11 @@ func RenderStatusPage(status StatusSnapshot, width, height int) string {
 		row("controllers.status_connections", conns),
 		row("controllers.status_memory", memory),
 		"",
-		ansi.Wrap(muted.Render(i18n.T("controllers.readonly_scope")), contentWidth, ""),
+		ansi.Wrap(muted.Render(i18n.T(scopeKey)), contentWidth, ""),
 		ansi.Wrap(muted.Render(i18n.T("controllers.readonly_switch_hint")), contentWidth, ""),
 	}
 
-	return renderBoundedPanel(i18n.T("controllers.status_title"), strings.Join(rows, "\n"), width, height)
+	return renderBoundedPanel(i18n.T(titleKey), strings.Join(rows, "\n"), width, height)
 }
 
 func RenderReadOnlySubPage(instance string, width, height int) string {

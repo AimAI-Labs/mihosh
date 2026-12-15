@@ -31,7 +31,10 @@ var listCmd = &cobra.Command{
 			return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.list.err_load_config"), err))
 		}
 
-		client := loadClient(cfg)
+		client, err := loadClientWithError(cfg)
+		if err != nil {
+			return wrapParameterError(err)
+		}
 		proxySvc := service.NewProxyService(client, cfg.TestURL, cfg.Timeout)
 
 		proxiesMap, err := proxySvc.GetProxies()

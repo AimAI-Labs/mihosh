@@ -31,7 +31,10 @@ var connectionsCmd = &cobra.Command{
 			return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.connections.err_load_config"), err))
 		}
 
-		client := loadClient(cfg)
+		client, err := loadClientWithError(cfg)
+		if err != nil {
+			return wrapParameterError(err)
+		}
 		connSvc := service.NewConnectionService(client)
 
 		conns, err := connSvc.GetConnections()

@@ -86,7 +86,7 @@ func (m Model) selectedStatusMetrics() []string {
 func (m Model) statusBar() layout.StatusBarLayout {
 	data := layout.StatusBarData{
 		Chart: m.chartData, Connections: m.connsState.Connections, Metrics: m.selectedStatusMetrics(),
-		Mode: m.nodesState.Mode, Instance: m.controllers.Label(), ReadOnly: m.usingSavedController(),
+		Mode: m.nodesState.Mode, Instance: m.controllers.Label(), ReadOnly: m.controllerReadOnly(), Remote: m.usingSavedController(),
 		LinkStatus: m.linkStatusText(),
 	}
 	if data.LinkStatus == "" {
@@ -155,7 +155,7 @@ func (m *Model) openStatusMenu(kind statusMenuKind, anchor int) {
 	}
 	switch kind {
 	case statusMenuMode:
-		if !m.connectionReady || m.client == nil || m.usingSavedController() {
+		if !m.connectionReady || m.client == nil || m.controllerReadOnly() {
 			return
 		}
 		menu.focus = max(0, slices.Index(statusModes[:], strings.ToLower(m.nodesState.Mode)))
@@ -525,7 +525,7 @@ func (m Model) handleStatusBarClick(x int) (tea.Model, tea.Cmd) {
 		}
 		m.nodesState, locate = m.nodesState.LocateActiveProxy()
 		return m, tea.Batch(navigation, locate)
-	case bar.Delay.Contains(x) && m.connectionReady && !m.nodesState.Testing && !m.usingSavedController():
+	case bar.Delay.Contains(x) && m.connectionReady && !m.nodesState.Testing && !m.controllerReadOnly():
 		if proxy, _, ok := m.nodesState.GetActiveProxyAndDelay(); ok {
 			var cmd tea.Cmd
 			m.nodesState, cmd = m.nodesState.StartSingleTest(proxy)

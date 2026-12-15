@@ -26,7 +26,10 @@ func newModeCommand() *cobra.Command {
 				return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.mode.err_load_config"), err))
 			}
 
-			client := loadClient(cfg)
+			client, err := loadClientWithError(cfg)
+			if err != nil {
+				return wrapParameterError(err)
+			}
 
 			if len(args) == 0 {
 				// Get configs

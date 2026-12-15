@@ -17,6 +17,10 @@ func (m Model) usingSavedController() bool {
 	return m.controllers.Current.Name != ""
 }
 
+func (m Model) controllerReadOnly() bool {
+	return m.usingSavedController() && !m.controllers.Current.AllowsRuntimeControl()
+}
+
 func (m Model) openControllers() (tea.Model, tea.Cmd) {
 	m.closeStatusMenu(true)
 	var cmd tea.Cmd
@@ -27,7 +31,22 @@ func (m Model) openControllers() (tea.Model, tea.Cmd) {
 func (m Model) applyControllerEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case messages.ControllersListedMsg:
+		prevAccess := m.controllers.Current.AccessMode()
 		m.controllers = m.controllers.Listed(msg)
+		if m.usingSavedController() && m.controllers.Current.AccessMode() != prevAccess {
+			if m.client != nil {
+				m.client.UpdateAccess(m.controllers.Current.Address, m.controllers.Current.Secret, m.controllers.Current.AccessMode())
+			}
+			changed := messages.CoreTargetChangedMsg{
+				ReadOnly: m.controllerReadOnly(),
+				Remote:   true,
+			}
+			m.coreState, _ = m.coreState.Update(changed)
+			m.rulesState, _ = m.rulesState.Update(changed)
+			m.connsState, _ = m.connsState.Update(changed)
+			m.nodesState, _ = m.nodesState.Update(changed)
+			m.logsState, _ = m.logsState.Update(changed)
+		}
 		return m, nil, true
 
 	case messages.ControllerPickedMsg:
@@ -134,18 +153,19 @@ func (m Model) remoteStatusSnapshot() controllers.StatusSnapshot {
 		hasMem = true
 	}
 	return controllers.StatusSnapshot{
-		Instance:    m.controllers.Label(),
-		Address:     m.controllers.Current.Address,
-		Version:     m.controllers.Version,
-		Mode:        layout.StatusModeLabel(m.nodesState.Mode),
-		ActiveGroup: group,
-		ActiveNode:  node,
-		ActiveDelay: delay,
-		Connections: conns,
-		HasConns:    hasConns,
-		Memory:      mem,
-		HasMemory:   hasMem,
-		Connected:   m.connectionReady,
-		Connecting:  m.connectionChecking,
+		Instance:       m.controllers.Label(),
+		Address:        m.controllers.Current.Address,
+		Version:        m.controllers.Version,
+		Mode:           layout.StatusModeLabel(m.nodesState.Mode),
+		ActiveGroup:    group,
+		ActiveNode:     node,
+		ActiveDelay:    delay,
+		Connections:    conns,
+		HasConns:       hasConns,
+		Memory:         mem,
+		HasMemory:      hasMem,
+		Connected:      m.connectionReady,
+		Connecting:     m.connectionChecking,
+		RuntimeControl: m.controllers.Current.AllowsRuntimeControl(),
 	}
 }

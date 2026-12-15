@@ -51,7 +51,10 @@ var testCmd = &cobra.Command{
 			return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.test.err_load_config"), err))
 		}
 
-		client := loadClient(cfg)
+		client, err := loadClientWithError(cfg)
+		if err != nil {
+			return wrapParameterError(err)
+		}
 		proxySvc := service.NewProxyService(client, cfg.TestURL, cfg.Timeout)
 
 		action, target, err := resolveTestAction(args)
@@ -82,7 +85,10 @@ var testGroupCmd = &cobra.Command{
 			return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.test.err_load_config"), err))
 		}
 
-		client := loadClient(cfg)
+		client, err := loadClientWithError(cfg)
+		if err != nil {
+			return wrapParameterError(err)
+		}
 		proxySvc := service.NewProxyService(client, cfg.TestURL, cfg.Timeout)
 
 		proxyURL := service.EndpointProxyURL(config.ResolveMihomoEndpoint())

@@ -102,6 +102,12 @@ func (m *Model) updateCoreTarget(target service.MihomoTarget, update coreTargetA
 	}
 	reset = reset || update == coreTargetSwitch
 	invalidate := reset || update != coreTargetSync
+	readOnly := m.controllerReadOnly()
+	remote := m.usingSavedController()
+	access := service.ControllerAccessFull
+	if remote {
+		access = m.controllers.Current.AccessMode()
+	}
 	if invalidate {
 		m.connsState = m.connsState.BindTarget(m.wsCtx)
 		m.refreshPending, m.refreshAgain = 0, false
@@ -109,7 +115,7 @@ func (m *Model) updateCoreTarget(target service.MihomoTarget, update coreTargetA
 		m.connectionReady = false
 		m.connectionChecking = false
 		if m.client != nil {
-			m.client.UpdateTarget(endpoint.ExternalController, endpoint.Secret, m.usingSavedController())
+			m.client.UpdateAccess(endpoint.ExternalController, endpoint.Secret, access)
 		}
 		if m.wsClient != nil {
 			m.wsClient.UpdateEndpoint(endpoint.ExternalController, endpoint.Secret)
@@ -120,10 +126,10 @@ func (m *Model) updateCoreTarget(target service.MihomoTarget, update coreTargetA
 		}
 	}
 	proxyURL := ""
-	if !m.usingSavedController() && endpoint.MixedPort > 0 {
+	if !remote && endpoint.MixedPort > 0 {
 		proxyURL = service.EndpointProxyURL(endpoint)
 	}
-	changed := messages.CoreTargetChangedMsg{Reset: reset, Invalidate: invalidate, ReadOnly: m.usingSavedController(), ConfigPath: target.ConfigPath, ProxyURL: proxyURL}
+	changed := messages.CoreTargetChangedMsg{Reset: reset, Invalidate: invalidate, ReadOnly: readOnly, Remote: remote, ConfigPath: target.ConfigPath, ProxyURL: proxyURL}
 	m.coreState, _ = m.coreState.Update(changed)
 	m.rulesState, _ = m.rulesState.Update(changed)
 	m.connsState, _ = m.connsState.Update(changed)

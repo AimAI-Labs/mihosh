@@ -31,9 +31,10 @@ type State struct {
 }
 
 type controllerEditor struct {
-	originalName string
-	fields       [3]textinput.Model
-	focus        int
+	originalName   string
+	fields         [3]textinput.Model
+	runtimeControl bool
+	focus          int
 }
 
 func (s State) Editing() bool { return s.Open && s.editor != nil }
@@ -76,11 +77,19 @@ func (s State) Listed(msg messages.ControllersListedMsg) State {
 		return s
 	}
 	s.entries = msg.Entries
+	if s.Current.Name != "" && s.editor == nil {
+		if idx := slices.IndexFunc(s.entries, func(entry service.SavedController) bool {
+			return strings.EqualFold(entry.Name, s.Current.Name)
+		}); idx >= 0 {
+			s.Current.Access = s.entries[idx].Access
+		}
+	}
 	if s.editor != nil {
 		name := strings.TrimSpace(s.editor.fields[0].Value())
 		s.selected = s.indexOf(name)
 		if s.selected > 0 && s.Current.Name != "" && strings.EqualFold(s.editor.originalName, s.Current.Name) {
 			s.Current.Name = s.entries[s.selected-1].Name
+			s.Current.Access = s.entries[s.selected-1].Access
 		}
 		s.editor = nil
 		s.message = i18n.T("controllers.saved")
@@ -141,18 +150,26 @@ func (s State) Key(msg tea.KeyMsg) (State, tea.Cmd) {
 	if s.editor != nil {
 		next := *s.editor
 		s.editor = &next
+		totalFields := len(next.fields) + 1
 		switch msg.String() {
 		case "ctrl+s":
 			return s.save()
 		case "enter":
-			if next.focus == len(next.fields)-1 {
+			if next.focus == totalFields-1 {
 				return s.save()
 			}
 			return s.focusField(next.focus + 1)
 		case "tab", "down":
-			return s.focusField((next.focus + 1) % len(next.fields))
+			return s.focusField((next.focus + 1) % totalFields)
 		case "shift+tab", "up":
-			return s.focusField((next.focus + len(next.fields) - 1) % len(next.fields))
+			return s.focusField((next.focus + totalFields - 1) % totalFields)
+		}
+		if next.focus == len(next.fields) {
+			switch msg.String() {
+			case " ", "left", "right", "h", "l":
+				next.runtimeControl = !next.runtimeControl
+			}
+			return s, nil
 		}
 		var cmd tea.Cmd
 		next.fields[next.focus], cmd = next.fields[next.focus].Update(msg)
@@ -172,6 +189,10 @@ func (s State) Key(msg tea.KeyMsg) (State, tea.Cmd) {
 		if s.selected > 0 {
 			return s.edit(s.entries[s.selected-1])
 		}
+	case "w":
+		if s.selected > 0 {
+			return s.toggleSelectedAccess()
+		}
 	case "d":
 		if s.selected > 0 {
 			return s.removeSelected()
@@ -183,7 +204,10 @@ func (s State) Key(msg tea.KeyMsg) (State, tea.Cmd) {
 }
 
 func (s State) edit(entry service.SavedController) (State, tea.Cmd) {
-	s.editor = &controllerEditor{originalName: entry.Name}
+	s.editor = &controllerEditor{
+		originalName:   entry.Name,
+		runtimeControl: entry.AllowsRuntimeControl(),
+	}
 	for i, value := range []string{entry.Name, entry.Address, entry.Secret} {
 		field := textinput.New()
 		field.Prompt = ""
@@ -199,9 +223,14 @@ func (s State) edit(entry service.SavedController) (State, tea.Cmd) {
 
 func (s State) focusField(index int) (State, tea.Cmd) {
 	next := *s.editor
-	next.fields[next.focus].Blur()
+	if next.focus < len(next.fields) {
+		next.fields[next.focus].Blur()
+	}
 	next.focus = index
-	cmd := next.fields[index].Focus()
+	var cmd tea.Cmd
+	if index < len(next.fields) {
+		cmd = next.fields[index].Focus()
+	}
 	s.editor = &next
 	return s, cmd
 }
@@ -209,12 +238,32 @@ func (s State) focusField(index int) (State, tea.Cmd) {
 func (s State) save() (State, tea.Cmd) {
 	originalName := s.editor.originalName
 	fields := s.editor.fields
-	entry := service.SavedController{Name: fields[0].Value(), Address: fields[1].Value(), Secret: fields[2].Value()}
+	access := ""
+	if s.editor.runtimeControl {
+		access = string(service.ControllerAccessRuntimeControl)
+	}
+	entry := service.SavedController{Name: fields[0].Value(), Address: fields[1].Value(), Secret: fields[2].Value(), Access: access}
 	s.request++
 	s.busy, s.message = true, i18n.T("controllers.loading")
 	id := s.request
 	return s, func() tea.Msg {
 		entries, err := service.SaveControllerEntry(originalName, entry)
+		return messages.ControllersListedMsg{ID: id, Entries: entries, Saved: true, Err: err}
+	}
+}
+
+func (s State) toggleSelectedAccess() (State, tea.Cmd) {
+	entry := s.entries[s.selected-1]
+	if entry.AllowsRuntimeControl() {
+		entry.Access = ""
+	} else {
+		entry.Access = string(service.ControllerAccessRuntimeControl)
+	}
+	s.request++
+	s.busy, s.message = true, i18n.T("controllers.loading")
+	id := s.request
+	return s, func() tea.Msg {
+		entries, err := service.SaveControllerEntry(entry.Name, entry)
 		return messages.ControllersListedMsg{ID: id, Entries: entries, Saved: true, Err: err}
 	}
 }
@@ -273,6 +322,12 @@ func (s State) Click(x, y, width, height int) (State, tea.Cmd) {
 		if row >= 0 && row < len(s.editor.fields) {
 			return s.focusField(row)
 		}
+		if row == len(s.editor.fields) {
+			next := *s.editor
+			next.runtimeControl = !next.runtimeControl
+			s.editor = &next
+			return s.focusField(row)
+		}
 		if relY == lay.footerRow {
 			return s.save()
 		}
@@ -315,21 +370,29 @@ func (s State) layout(width, height int) controllersLayout {
 	var window common.ListWindow
 	var footerRow int
 	if s.editor != nil {
-		keys := []string{"name", "address", "secret"}
+		keys := []string{"name", "address", "secret", "access"}
 		labelW := 0
 		for _, key := range keys {
 			labelW = max(labelW, common.DisplayWidth(i18n.T("controllers."+key)))
 		}
 		labelW = min(labelW, max(4, inner/3))
 		for i, key := range keys {
-			field := s.editor.fields[i]
 			name := i18n.T("controllers." + key)
-			field.Width = max(1, inner-labelW-5)
 			marker := "  "
 			if i == s.editor.focus {
 				marker = "› "
 			}
 			padded := common.PadString(ansi.Truncate(name, labelW, "…"), labelW)
+			if i == len(s.editor.fields) {
+				accessLabel := i18n.T("controllers.access_ro")
+				if s.editor.runtimeControl {
+					accessLabel = i18n.T("controllers.access_rw")
+				}
+				rows = append(rows, marker+padded+"  "+accessLabel)
+				continue
+			}
+			field := s.editor.fields[i]
+			field.Width = max(1, inner-labelW-5)
 			rows = append(rows, marker+padded+"  "+field.View())
 		}
 		if addDivider {
@@ -351,7 +414,11 @@ func (s State) layout(width, height int) controllersLayout {
 			}
 			name := i18n.T("controllers.local")
 			if entry.Name != "" {
-				name = label(entry.Name) + " · " + label(entry.Address)
+				badge := i18n.T("controllers.readonly_badge")
+				if entry.AllowsRuntimeControl() {
+					badge = i18n.T("controllers.rw_badge")
+				}
+				name = label(entry.Name) + " [" + badge + "] · " + label(entry.Address)
 			}
 			isCurrent := entry == s.Current
 			if i == s.selected {

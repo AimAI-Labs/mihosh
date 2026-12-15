@@ -601,3 +601,68 @@ func TestControllersModalGlobalDialogTitleAndMouseClicks(t *testing.T) {
 	m = next.(Model)
 	require.False(t, m.controllers.Open)
 }
+
+func TestControllersRuntimeControlRemoteAllowsMutationsWhileProtectingLocalConfig(t *testing.T) {
+	i18n.Init()
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+
+	coreLocal := newMockControllerCore(t, "local", "v1.19.0", "rule", "LocalNode", 10, "local-sec")
+	coreRemote := newMockControllerCore(t, "remote", "v1.19.6", "rule", "RemoteNode", 20, "remote-sec")
+	_, err := service.SaveControllerEntry("", service.SavedController{
+		Name:    "Router",
+		Address: coreRemote.server.URL,
+		Secret:  "remote-sec",
+		Access:  string(service.ControllerAccessRuntimeControl),
+	})
+	require.NoError(t, err)
+
+	m := newTestModel(api.NewClient(config.MihomoEndpoint{ExternalController: coreLocal.server.URL, Secret: "local-sec"}, 1000), "", 1000)
+	t.Cleanup(m.Close)
+	m.currentPage = layout.PageNodes
+	m.width, m.height = 100, 30
+	m.connectionReady = true
+
+	// Switch to runtime-control remote controller.
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}, Alt: true})
+	m = runBatchAndNestedCmds(t, next.(Model), cmd, 4)
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	next, cmd = next.(Model).Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = runBatchAndNestedCmds(t, next.(Model), cmd, 8)
+
+	require.True(t, m.usingSavedController())
+	require.False(t, m.controllerReadOnly())
+	require.Equal(t, service.ControllerAccessRuntimeControl, m.client.Access())
+	require.Contains(t, ansi.Strip(m.View()), i18n.T("controllers.rw_badge"))
+
+	// Runtime node selection must send PUT /proxies/Proxy to the remote controller.
+	beforeWrites := coreRemote.writes.Load()
+	next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = runBatchAndNestedCmds(t, next.(Model), cmd, 4)
+	require.Greater(t, coreRemote.writes.Load(), beforeWrites)
+
+	// Mode switching on nodes page must send PATCH /configs to remote controller.
+	beforeMode := coreRemote.writes.Load()
+	next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
+	m = runBatchAndNestedCmds(t, next.(Model), cmd, 4)
+	require.Greater(t, coreRemote.writes.Load(), beforeMode)
+
+	// Local rule-edit form must remain blocked on remote controllers.
+	m.currentPage = layout.PageRules
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	m = next.(Model)
+	require.False(t, m.rulesState.ToPageState(100, 30).ShowAddForm)
+
+	// Sub and Core pages stay isolated as remote status/local-only screens.
+	m.currentPage = layout.PageCore
+	require.Contains(t, ansi.Strip(m.View()), i18n.T("controllers.status_title_rw"))
+	m.currentPage = layout.PageSub
+	require.Contains(t, ansi.Strip(m.View()), i18n.T("controllers.sub_readonly_title"))
+
+	// Toggling 'w' in controller list switches Router back to read-only immediately.
+	next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}, Alt: true})
+	m = runBatchAndNestedCmds(t, next.(Model), cmd, 4)
+	next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
+	m = runBatchAndNestedCmds(t, next.(Model), cmd, 4)
+	require.True(t, m.controllerReadOnly())
+	require.Equal(t, service.ControllerAccessReadOnly, m.client.Access())
+}
