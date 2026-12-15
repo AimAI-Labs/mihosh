@@ -65,6 +65,10 @@ func wrapNetworkError(err error) error {
 }
 
 func exitCodeForError(err error) int {
+	var runErr *runExitError
+	if errors.As(err, &runErr) && runErr.code != 0 {
+		return runErr.code
+	}
 	switch inferErrorKind(err) {
 	case commandErrorParameter:
 		return exitCodeParameter

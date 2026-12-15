@@ -99,6 +99,10 @@ func init() {
 	rootCmd.AddCommand(newSyncCommand())
 	rootCmd.AddCommand(newSubscriptionCommand())
 	rootCmd.AddCommand(newRulesCommand())
+	rootCmd.AddCommand(newProviderCommand())
+	rootCmd.AddCommand(newLogsCommand())
+	rootCmd.AddCommand(newUnlockCommand())
+	rootCmd.AddCommand(newRunCommand())
 	rootCmd.AddCommand(newUninstallCommand())
 }
 

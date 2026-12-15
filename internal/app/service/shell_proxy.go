@@ -50,12 +50,11 @@ func ShellProxyScript(enabled bool, executable, root string) string {
 }
 
 func ShellActivationScript(shell string, enabled bool, executable, root string) (string, error) {
-	if shell != "bash" && shell != "zsh" {
-		return "", errors.New("shell activation requires Bash or Zsh")
-	}
-	command := "command " + quoteShellProxy(executable)
-	proxyCommand := "MIHOSH_CONFIG_DIR=" + quoteShellProxy(root) + " " + command
-	wrapper := fmt.Sprintf(`mihosh() {
+	switch shell {
+	case "bash", "zsh":
+		command := "command " + quoteShellProxy(executable)
+		proxyCommand := "MIHOSH_CONFIG_DIR=" + quoteShellProxy(root) + " " + command
+		wrapper := fmt.Sprintf(`mihosh() {
   if [ "$#" -eq 2 ] && [ "$1" = proxy ] && { [ "$2" = on ] || [ "$2" = off ]; }; then
     local _mihosh_exports
     _mihosh_exports=$(%s proxy "$2") || return
@@ -67,7 +66,54 @@ func ShellActivationScript(shell string, enabled bool, executable, root string) 
   fi
 }
 `, proxyCommand, proxyCommand, command)
-	return wrapper + shellProxyHelpers(enabled, proxyCommand, "proxy "), nil
+		return wrapper + shellProxyHelpers(enabled, proxyCommand, "proxy "), nil
+	case "fish":
+		return fishActivationScript(enabled, executable, root), nil
+	default:
+		return "", errors.New("shell activation requires bash, zsh, or fish")
+	}
+}
+
+func fishActivationScript(enabled bool, executable, root string) string {
+	execQ := quoteShellProxy(executable)
+	rootQ := quoteShellProxy(root)
+	initial := "off"
+	if enabled {
+		initial = "on"
+	}
+	return fmt.Sprintf(`function mihosh --wraps=%s
+  if test (count $argv) -eq 2; and test "$argv[1]" = proxy; and begin; test "$argv[2]" = on; or test "$argv[2]" = off; end
+    env MIHOSH_CONFIG_DIR=%s %s proxy "$argv[2]" --shell fish | source
+    return $status
+  else if test (count $argv) -ge 1; and test "$argv[1]" = proxy
+    env MIHOSH_CONFIG_DIR=%s %s $argv
+  else
+    command %s $argv
+  end
+end
+function mihosh_proxy_on
+  env MIHOSH_CONFIG_DIR=%s %s proxy on --shell fish | source
+end
+function mihosh_proxy_off
+  env MIHOSH_CONFIG_DIR=%s %s proxy off --shell fish | source
+end
+function mihosh_proxy_status
+  for var in HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy
+    if set -q $var
+      printf '%%s=%%s\n' $var "$$var"
+    else
+      printf '%%s=\n' $var
+    end
+  end
+end
+function mihosh_proxy_ip
+  env MIHOSH_CONFIG_DIR=%s %s test --output plain
+end
+function mihosh_proxy_test
+  env MIHOSH_CONFIG_DIR=%s %s test $argv
+end
+mihosh_proxy_%s
+`, execQ, rootQ, execQ, rootQ, execQ, execQ, rootQ, execQ, rootQ, execQ, rootQ, execQ, rootQ, execQ, initial)
 }
 
 func shellProxyHelpers(enabled bool, command, prefix string) string {

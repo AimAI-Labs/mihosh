@@ -35,6 +35,23 @@ func TestActivateAndProxyOutputs(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out.Bytes(), &result))
 	require.False(t, result.Enabled)
 	require.Contains(t, result.Script, "unset HTTPS_PROXY\n")
+
+	out.Reset()
+	activate = newActivateCommand()
+	activate.SetOut(&out)
+	activate.SetArgs([]string{"fish", "--output", "json"})
+	require.NoError(t, activate.Execute())
+	require.NoError(t, json.Unmarshal(out.Bytes(), &activation))
+	require.Equal(t, "fish", activation.Shell)
+	require.Contains(t, activation.Script, "function mihosh")
+	require.Contains(t, activation.Script, "--shell fish")
+
+	out.Reset()
+	proxy = newProxyCommand()
+	proxy.SetOut(&out)
+	proxy.SetArgs([]string{"off", "--shell", "fish", "--output", "plain"})
+	require.NoError(t, proxy.Execute())
+	require.Contains(t, out.String(), "set -e HTTP_PROXY\n")
 }
 
 func TestWriteProxyProbeResultsIncludesExitMetadata(t *testing.T) {

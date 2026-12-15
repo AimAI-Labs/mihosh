@@ -16,15 +16,15 @@ import (
 func newActivateCommand() *cobra.Command {
 	var output string
 	cmd := &cobra.Command{
-		Use:       "activate <bash|zsh>",
-		ValidArgs: []string{"bash", "zsh"},
+		Use:       "activate <bash|zsh|fish>",
+		ValidArgs: []string{"bash", "zsh", "fish"},
 		Args:      cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			format, err := parseOutputFormat(output)
 			if err != nil {
 				return wrapParameterError(err)
 			}
-			if args[0] != "bash" && args[0] != "zsh" {
+			if args[0] != "bash" && args[0] != "zsh" && args[0] != "fish" {
 				return wrapParameterError(errors.New(i18n.T("cli.activate.invalid_shell")))
 			}
 			cfg, err := config.Load()
@@ -67,8 +67,10 @@ func newActivateCommand() *cobra.Command {
 
 func newProxyCommand() *cobra.Command {
 	var output string
+	var shellKind string
 	cmd := &cobra.Command{Use: "proxy"}
 	cmd.PersistentFlags().StringVarP(&output, "output", "o", "plain", "plain|table|json")
+	cmd.PersistentFlags().StringVar(&shellKind, "shell", "", "bash|zsh|fish")
 	for _, action := range []string{"on", "off"} {
 		cmd.AddCommand(&cobra.Command{
 			Use:  action,
@@ -78,7 +80,7 @@ func newProxyCommand() *cobra.Command {
 				if err != nil {
 					return wrapParameterError(err)
 				}
-				return runProxyToggle(cmd, action == "on", format)
+				return runProxyToggleWithShell(cmd, action == "on", format, shellKind)
 			},
 		})
 	}
@@ -104,12 +106,22 @@ func writeShellTable(cmd *cobra.Command, label, value string, enabled bool) erro
 	return w.Flush()
 }
 
-func runProxyToggle(cmd *cobra.Command, enabled bool, format outputFormat) error {
+func runProxyToggleWithShell(cmd *cobra.Command, enabled bool, format outputFormat, shellKind string) error {
+	shellKind = strings.ToLower(strings.TrimSpace(shellKind))
+	if shellKind != "" && shellKind != "bash" && shellKind != "zsh" && shellKind != "fish" {
+		return wrapParameterError(errors.New(i18n.T("cli.activate.invalid_shell")))
+	}
 	if format == outputFormatPlain {
 		if enabled {
-			return runProxyOn(cmd, nil)
+			addr, err := configuredProxyAddress()
+			if err != nil {
+				return err
+			}
+			writeProxyOnForShell(cmd.OutOrStdout(), cmd.ErrOrStderr(), addr, shellKind)
+			return nil
 		}
-		return runProxyOff(cmd, nil)
+		writeProxyOffForShell(cmd.OutOrStdout(), cmd.ErrOrStderr(), shellKind)
+		return nil
 	}
 	var addr string
 	var script strings.Builder
@@ -119,9 +131,9 @@ func runProxyToggle(cmd *cobra.Command, enabled bool, format outputFormat) error
 		if err != nil {
 			return err
 		}
-		renderProxyOnStatements(&script, addr, noProxyBypass)
+		writeProxyOnForShell(&script, cmd.ErrOrStderr(), addr, shellKind)
 	} else {
-		renderProxyOffStatements(&script)
+		writeProxyOffForShell(&script, cmd.ErrOrStderr(), shellKind)
 	}
 	if format == outputFormatJSON {
 		return writeJSON(cmd.OutOrStdout(), struct {
