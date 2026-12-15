@@ -1,0 +1,59 @@
+---
+title: "mihosh rules"
+description: Inspect routing rules, simulate rule matching, and toggle runtime rule state.
+---
+
+## Description
+
+`mihosh rules` lets you inspect active Mihomo routing rules, test which rule matches a given target locally, and enable or disable individual rules at runtime without rewriting configuration files.
+
+## Subcommands
+
+### `list`
+
+List all active routing rules reported by the Mihomo core, including rule index, type, payload, target proxy, runtime disabled state, and rule size.
+
+```bash
+mihosh rules list [flags]
+```
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+### `match <target>`
+
+Locally simulate Mihomo's top-down rule evaluation against the current active rule list to see which rule matches a target domain or IP address.
+
+```bash
+mihosh rules match <target> [flags]
+```
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--port` | | | Optional destination port to evaluate port-based rules |
+| `--process` | | | Optional process name to evaluate `PROCESS-NAME` rules |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+### `disable <index>`
+
+Toggle the runtime disabled state of a rule by index via Mihomo's `PATCH /rules/disable` endpoint without modifying subscription or merge files. Pass `--enable` to re-enable a previously disabled rule.
+
+```bash
+mihosh rules disable <index> [flags]
+```
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--enable` | | `false` | Re-enable the specified rule instead of disabling it |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+## Examples
+
+```bash
+mihosh rules list -o table
+mihosh rules match api.github.com --port 443
+mihosh rules match 1.1.1.1 --process curl -o json
+mihosh rules disable 12
+mihosh rules disable 12 --enable
+```

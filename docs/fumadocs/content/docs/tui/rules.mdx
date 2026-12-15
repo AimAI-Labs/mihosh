@@ -13,6 +13,8 @@ description: Browse and manage proxy rules
 | `n` | Add a rule |
 | `Enter` | Edit the selected rule |
 | `d` | Confirm deletion of the selected rule |
+| `x` | Toggle runtime enable/disable state for the selected rule (`PATCH /rules/disable`) |
+| `m` | Open the **Rule Match Simulator** modal to test a domain/IP (with optional port & process) |
 
 In the add or edit form, focus Type and press Space to search. Matching is case-insensitive. Use the arrow keys or mouse to select a match, or confirm a custom type name.
 
@@ -33,6 +35,9 @@ In rule mode, Mihomo checks rules from top to bottom and usually uses the first 
 ## Interface Features
 
 - **Global Rule Browsing**: Paginated view of all proxy rules currently taking effect.
+- **Session Hit Tracking**: Displays live per-rule hit badges accumulated from active WebSocket connections during the current session.
+- **Runtime Rule Disable (`x`)**: Quickly disable or re-enable individual rules on the running Mihomo core without rewriting subscription or merge files.
+- **Rule Match Simulator (`m`)**: Locally simulate Mihomo's top-down rule evaluation for a target domain or IP (with optional port and process name) and highlight the first matching rule.
 
 ## Rule providers
 

@@ -10,11 +10,12 @@ description: 在 TUI 中修改配置
 | --- | --- |
 | `↑` / `↓` | 在不同的设置项之间上下移动焦点 |
 | `Enter` | 展开下拉选择框、切换开关 (Toggle) 或进入设置子项 |
-| `b` | 打开备份与云端同步弹窗（本地压缩包导入导出 / PostgreSQL 同步） |
+| `b` | 打开备份与云端同步弹窗（本地压缩包导入导出 / PostgreSQL / WebDAV 同步） |
 | `u` | 打开一键卸载确认弹窗（支持选择保留配置） |
 
 ## 可配置项
 
 - **主题切换**：按 `Enter` 或点击「主题」行打开带实时配色预览的主题选择弹窗，支持 18 款内置主题（涵盖暗色、浅色、色盲友好及终端原生配色）。
 - **语言切换**：动态切换界面语言（支持 `auto`, `en-US`, `zh-CN`）。
+- **切节点与代理偏好**：`auto_disconnect_on_switch`（`none` / `group` / `all`）、`proxy_bypass`（`NO_PROXY` 绕过列表）与 `device_aliases` 可通过 `mihosh config set` 配置，其中 `auto_disconnect_on_switch` 也可通过全局命令面板（`Ctrl+K`）快速循环切换。
 - **系统状态总览**：页面底部通常会显示当前工具的版本、构建信息以及核心的运行状态概览。

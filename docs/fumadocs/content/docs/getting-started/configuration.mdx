@@ -40,6 +40,13 @@ Here are the main application preferences in `~/.mihosh/config.yaml` that can be
 | `auto_refresh_interval` | `auto_refresh_interval` / `auto-refresh-interval` | int | Auto refresh interval in seconds (`0` disables) | `5` |
 | `theme` | `theme` | string | UI theme name | `tokyo-night` |
 | `border_style` | `border_style` / `border-style` | string | Panel border style (`rounded`, `square`) | `square` |
+| `device_aliases` | `device_alias` / `device-alias` | map&lt;string, string&gt; | Map LAN source IPs to device aliases | `{}` |
+| `auto_disconnect_on_switch` | `auto_disconnect_on_switch` / `auto-disconnect-on-switch` | string | Auto-close connections on switch (`none`, `group`, `all`) | `none` |
+| `proxy_bypass` | `proxy_bypass` / `proxy-bypass` | []string | Custom `NO_PROXY` bypass entries for shell/run | `["localhost", "127.0.0.1", "::1"]` |
+| `pinned_groups` / `hidden_groups` | *(TUI persisted)* | []string | Policy group pin/hide preferences | `[]` |
+| `group_test_urls` | *(TUI persisted)* | map&lt;string, string&gt; | Per-group custom latency test URLs | `{}` |
+| `site_tests` | *(TUI persisted)* | []object | Custom site latency checks (`name`, `url`, `icon`) | *(built-in defaults)* |
+| `custom_unlock_probes` | *(config file)* | []object | Custom unlock probe endpoints (`name`, `url`, `expect_status`, `match_text`) | `[]` |
 
 ## Command Line Configuration Management
 
@@ -49,6 +56,9 @@ You can quickly view or modify preferences from the CLI for automation and scrip
 mihosh config set theme catppuccin
 mihosh config set language zh-CN
 mihosh config set border-style square
+mihosh config set device_alias 192.168.1.25=MacBook-Pro
+mihosh config set auto_disconnect_on_switch group
+mihosh config set proxy_bypass "localhost,127.0.0.1,10.0.0.0/8"
 mihosh config show -o table
 ```
 
@@ -57,7 +67,7 @@ mihosh config show -o table
 | Variable | Description |
 | --- | --- |
 | `MIHOSH_CONFIG_DIR` | Absolute path to override the default `~/.mihosh` configuration and data root |
-| `MIHOSH_SYNC_PG_DSN` | Default PostgreSQL DSN for `mihosh sync push/pull/status` |
+| `MIHOSH_SYNC_PG_DSN` | Default PostgreSQL DSN or WebDAV URL for `mihosh sync push/pull/status` |
 | `MIHOSH_SYNC_KEY` | Default profile key for `mihosh sync push/pull/status` |
 
 ## Complete Configuration Example
@@ -65,8 +75,28 @@ mihosh config show -o table
 ```yaml title="~/.mihosh/config.yaml"
 active_sub: c37c7c25
 auto_refresh_interval: 5
+auto_disconnect_on_switch: group
 border_style: square
 language: auto
+device_aliases:
+  192.168.1.25: MacBook-Pro
+proxy_bypass:
+  - localhost
+  - 127.0.0.1
+  - 10.0.0.0/8
+pinned_groups:
+  - Proxy
+group_test_urls:
+  Streaming: http://www.gstatic.com/generate_204
+site_tests:
+  - name: GitHub
+    url: https://github.com
+    icon: "GH"
+custom_unlock_probes:
+  - name: InternalAI
+    url: https://ai.example.com/health
+    expect_status: 200
+    match_text: ok
 subs:
   - uid: c37c7c25
     name: fn

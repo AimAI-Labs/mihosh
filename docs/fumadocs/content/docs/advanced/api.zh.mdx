@@ -16,8 +16,11 @@ Mihosh 作为 Mihomo 的客户端，依赖其 RESTful API 进行交互。以下�
 | `/proxies/:group` | PUT | 选择代理节点 |
 | `/proxies/:group/delay` | GET | 测试节点延迟 |
 | `/group/:group/delay` | GET | 测试组内所有节点 |
+| `/providers/proxies` | GET | 获取代理集合（proxy provider）列表 |
+| `/providers/proxies/:name` | PUT | 刷新指定代理集合 |
+| `/providers/proxies/:name/healthcheck` | GET | 对指定代理集合执行健康检查 |
 
-## 连接与配置
+## 连接、配置与 DNS
 
 | 路径 | 方法 | 描述 |
 | --- | --- | --- |
@@ -26,6 +29,7 @@ Mihosh 作为 Mihomo 的客户端，依赖其 RESTful API 进行交互。以下�
 | `/connections/:id` | DELETE | 关闭指定连接 |
 | `/configs` | GET | 获取当前配置 |
 | `/configs` | PATCH | 更新配置 (如模式切换) |
+| `/dns/query` | GET | 通过 Mihomo DNS 解析器查询 DNS 记录 |
 | `/version` | GET | 获取 Mihomo 版本 |
 
 ## 规则
@@ -33,6 +37,7 @@ Mihosh 作为 Mihomo 的客户端，依赖其 RESTful API 进行交互。以下�
 | 路径 | 方法 | 描述 |
 | --- | --- | --- |
 | `/rules` | GET | 获取规则列表 |
+| `/rules/disable` | PATCH | 运行时动态启用或禁用规则 |
 | `/providers/rules` | GET | 获取规则提供者列表 |
 | `/providers/rules/:name` | PUT | 更新指定规则提供者 |
 
@@ -44,3 +49,11 @@ Mihosh 作为 Mihomo 的客户端，依赖其 RESTful API 进行交互。以下�
 | `/logs` | WS | 实时日志流 |
 | `/connections` | WS | 实时连接变更 |
 | `/memory` | WS | 实时内存使用 |
+
+## 控制器传输协议（Transports）
+
+已保存控制器与 `--controller`（`-c`）均同时支持在 REST 与 WebSocket 流中使用以下传输地址格式：
+
+- **HTTP / HTTPS**：`http://127.0.0.1:9090`、`https://api.example.com` 或 `host:port`
+- **Unix Domain Socket**：`unix:///path/to/mihomo.sock`（直接连接本地套接字文件）
+- **SSH 隧道（Stdio Forward）**：`ssh://[user@]host[:port]/127.0.0.1:9090`（调用系统 `ssh -W` 建立标准输入输出转发，自动兼容 `~/.ssh/config`、密钥认证与 `ProxyJump`）

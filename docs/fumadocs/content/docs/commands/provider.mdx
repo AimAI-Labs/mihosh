@@ -1,0 +1,58 @@
+---
+title: "mihosh provider"
+description: List, refresh, and health-check Mihomo proxy and rule providers.
+---
+
+## Description
+
+`mihosh provider` manages Mihomo proxy providers and rule providers from the command line, supporting status inspection, manual updates, and proxy provider health checks.
+
+## Subcommands
+
+### `list`
+
+List configured proxy and/or rule providers with their type, vehicle (`HTTP`, `File`, etc.), node or rule count, and last update timestamp.
+
+```bash
+mihosh provider list [flags]
+```
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--type` | | `all` | Provider kind to list: `all`, `proxy`, or `rule` |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+### `refresh <name>`
+
+Trigger a refresh of a named proxy provider or rule provider.
+
+```bash
+mihosh provider refresh <name> [flags]
+```
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--type` | | `proxy` | Provider kind to refresh: `proxy` or `rule` |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+### `check <name>`
+
+Run a health check against a named proxy provider.
+
+```bash
+mihosh provider check <name> [flags]
+```
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+## Examples
+
+```bash
+mihosh provider list -o table
+mihosh provider list --type rule -o json
+mihosh provider refresh Airport --type proxy
+mihosh provider refresh RejectList --type rule
+mihosh provider check Airport
+```

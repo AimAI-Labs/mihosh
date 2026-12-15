@@ -1,0 +1,31 @@
+---
+title: "mihosh unlock"
+description: Check streaming and AI service unlock status through the Mihomo proxy.
+---
+
+## Description
+
+`mihosh unlock` probes streaming media and AI services through Mihomo's proxy port to inspect regional availability and latency.
+
+In addition to built-in unlock checks, `mihosh unlock` executes any custom endpoints defined under `custom_unlock_probes` in `~/.mihosh/config.yaml`.
+
+## Usage
+
+```bash
+mihosh unlock [flags]
+```
+
+## Options
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--service` | | | Filter checks by service name (case-insensitive match) |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+## Examples
+
+```bash
+mihosh unlock
+mihosh unlock -o table
+mihosh unlock --service Netflix -o json
+```

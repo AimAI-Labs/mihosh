@@ -1,0 +1,34 @@
+---
+title: "mihosh run"
+description: 在单次命令进程中注入 Mihomo 代理环境变量，并支持临时切换节点后自动恢复。
+---
+
+## 说明
+
+`mihosh run` 会在不污染当前 Shell 会话的前提下启动子进程，并自动注入 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`（同时包含小写 `http_proxy`、`https_proxy`、`all_proxy`）以及 `NO_PROXY` / `no_proxy`（遵循 `proxy_bypass` 配置或内置默认值）。
+
+执行期间会将系统信号（Unix 下含 `SIGINT`、`SIGTERM`、`SIGHUP`）透传给子进程，并原样返回子进程的退出码。
+
+当同时指定 `--group` 与 `--node` 时，`mihosh run` 会在执行命令前临时将指定策略组切换到目标节点，并在命令结束后自动恢复原来的节点选择。
+
+## 用法
+
+```bash
+mihosh run [flags] -- <command> [args...]
+```
+
+## 选项
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--proxy` | | *(根据核心 mixed-port 自动推导)* | 手动覆盖注入的代理地址 |
+| `--group` | | | 需要临时切换节点的策略组名称 |
+| `--node` | | | 临时切换的目标节点名称（需与 `--group` 成对使用） |
+
+## 示例
+
+```bash
+mihosh run -- curl -I https://api.github.com
+mihosh run --proxy http://127.0.0.1:7890 -- git fetch
+mihosh run --group Proxy --node JP-01 -- curl -s https://ipinfo.io
+```

@@ -20,7 +20,7 @@ description: Manage remote proxy subscriptions
 
 Refresh downloads the source and validates the generated configuration when a local Mihomo binary is available. An invalid update keeps the last usable source and running configuration. If validation is unavailable, the new download stays in a separate candidate and shows **Awaiting validation**. Press `Enter` on the subscription to apply it. A candidate replaces the source after Mihomo accepts it, and previous sources remain available in the subscription history.
 
-The Subscriptions page stays available while the core is disconnected. Cards show the latest attempt, last successful download and apply status. Open the batch notice for per-subscription failures.
+The Subscriptions page stays available while the core is disconnected. Cards show the latest attempt, last successful download, apply status, and **subscription health alerts** (highlighting `expiring_soon`, `expired`, `quota_low`, or `quota_exhausted` states from subscription headers). Completed updates report a **diff summary** with added, removed, and total proxy and rule counts. Open the batch notice for per-subscription failures.
 
 ## Local files and previews
 
@@ -32,7 +32,16 @@ In a diff, press `o` or click **Diff options** in the footer to ignore indentati
 
 ## Mihomo overrides
 
-Press `m` to edit `merge.yaml` with the same native Mihomo fields used by a subscription. A list such as `rules`, `proxies` or `proxy-groups` replaces its source list. Remove the field to use the subscription's list again.
+Press `m` to edit global `merge.yaml` with the same native Mihomo fields used by a subscription. A list such as `rules`, `proxies` or `proxy-groups` replaces its source list. Remove the field to use the subscription's list again.
+
+Mihosh applies overrides in **3 layered stages**:
+
+1. Raw subscription snapshot (`profiles/<uid>.yaml`)
+2. Global `merge.yaml`
+3. Per-subscription `profiles/<uid>.merge.yaml` (manageable via `mihosh sub merge`)
+4. Saved Rules page changes (`rule-edits.yaml`)
+
+Override controls also support extended Mihomo core settings (`unified-delay`, `tcp-concurrent`, `ipv6`, `find-process-mode`, `tun.enable`, and `dns.enable`) alongside `mixed-port`, `allow-lan`, `log-level`, and `mode`.
 
 When Mihosh saves a legacy override file, it moves rule prepend, append and edit directives into `rule-edits.yaml` and retains the original as `merge.yaml.legacy-*.bak`. Legacy proxy and proxy-group list directives are converted using the active subscription or local configuration.
 

@@ -1,9 +1,9 @@
 ---
 title: "mihosh sync"
-description: Export/import local backup archives and synchronize configurations via PostgreSQL.
+description: Export/import local backup archives and synchronize configurations via PostgreSQL or WebDAV.
 ---
 
-The `mihosh sync` command backs up and restores subscription metadata, override configuration (`merge.yaml`), custom rule edits, proxy chains, and application preferences using either local archives (`.tar.gz` / `.zip`) or a PostgreSQL database. Export and push redact credentials in subscription URLs and overlays by default. Controller settings and the PostgreSQL connection DSN stay on the device.
+The `mihosh sync` command backs up and restores subscription metadata, override configuration (`merge.yaml` and per-subscription `profiles/<uid>.merge.yaml`), custom rule edits, proxy chains, and application preferences using local archives (`.tar.gz` / `.zip`), a **PostgreSQL** database, or a **WebDAV** server. Export and push redact credentials in subscription URLs and overlays by default. Controller settings and the sync DSN stay on the device.
 
 ## Subcommands
 
@@ -28,39 +28,47 @@ The restore report lists each subscription and any required action, such as rest
 
 ### `push`
 
-Push the local configuration snapshot to PostgreSQL.
+Push the local configuration snapshot to PostgreSQL or WebDAV.
 
 | Option | Shorthand | Default | Description |
 | --- | --- | --- | --- |
-| `--dsn` | | *(from env / config)* | PostgreSQL connection DSN |
+| `--dsn` | | *(from env / config)* | PostgreSQL DSN or WebDAV URL (`webdav://` / `webdavs://` / `http(s)://`) |
 | `--key` | | *(from env / config)* | Remote profile key (defaults to `default`) |
 | `--no-redact` | | `false` | Keep sensitive credentials unredacted when pushing |
 | `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
 ### `pull`
 
-Pull and restore a configuration snapshot from PostgreSQL. `--revision N` restores a retained revision locally. The latest revision remains the reference for the next push. Pull shows the same subscription report as import.
+Pull and restore a configuration snapshot from PostgreSQL or WebDAV. `--revision N` restores a retained revision locally. The latest revision remains the reference for the next push. Pull shows the same subscription report as import.
 
 | Option | Shorthand | Default | Description |
 | --- | --- | --- | --- |
-| `--dsn` | | *(from env / config)* | PostgreSQL connection DSN |
+| `--dsn` | | *(from env / config)* | PostgreSQL DSN or WebDAV URL (`webdav://` / `webdavs://` / `http(s)://`) |
 | `--key` | | *(from env / config)* | Remote profile key |
 | `--revision` | | `0` | Restore a retained revision by number. Zero selects the latest revision. |
 | `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
 ### `status`
 
-Compare the local snapshot SHA-256 against the remote PostgreSQL record.
+Compare the local snapshot SHA-256 against the remote PostgreSQL or WebDAV record.
 
 | Option | Shorthand | Default | Description |
 | --- | --- | --- | --- |
-| `--dsn` | | *(from env / config)* | PostgreSQL connection DSN |
+| `--dsn` | | *(from env / config)* | PostgreSQL DSN or WebDAV URL (`webdav://` / `webdavs://` / `http(s)://`) |
 | `--key` | | *(from env / config)* | Remote profile key |
 | `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
+## WebDAV Backend
+
+When `--dsn` or `MIHOSH_SYNC_PG_DSN` uses `webdav://`, `webdavs://`, `http://`, or `https://` (`webdav://` maps to HTTP and `webdavs://` maps to HTTPS), Mihosh selects the WebDAV backend automatically:
+
+- **Layout**: `<base>/<key>/latest.json`, `<base>/<key>/latest.tar.gz`, and historical snapshots under `history/rev-<N>.json` and `history/rev-<N>.tar.gz`.
+- **Conflict Protection**: Uses `ETag` (`If-Match`) and revision numbers to detect concurrent remote updates, matching PostgreSQL's optimistic concurrency semantics.
+- **Credential Redaction**: Embedded Basic Auth passwords in WebDAV DSNs are automatically masked in CLI/TUI output and error messages.
+
 ## Environment Variables
 
-- `MIHOSH_SYNC_PG_DSN`: Default PostgreSQL DSN when `--dsn` is not passed.
+- `MIHOSH_SYNC_PG_DSN`: Default PostgreSQL DSN or WebDAV URL when `--dsn` is not passed.
 - `MIHOSH_SYNC_KEY`: Default profile key when `--key` is not passed.
 
 ## Examples
@@ -76,4 +84,9 @@ mihosh sync push --dsn "postgres://user:pass@host/db" --key laptop
 mihosh sync status --key laptop --output json
 mihosh sync pull --dsn "postgres://user:pass@host/db" --key laptop
 mihosh sync pull --key laptop --revision 2 --output json
+
+# WebDAV cloud sync
+mihosh sync push --dsn "webdavs://alice:app-password@dav.example.com/mihosh-sync" --key laptop
+mihosh sync status --dsn "webdavs://alice:app-password@dav.example.com/mihosh-sync" --key laptop -o json
+mihosh sync pull --dsn "webdavs://alice:app-password@dav.example.com/mihosh-sync" --key laptop --revision 2
 ```

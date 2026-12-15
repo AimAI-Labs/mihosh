@@ -40,6 +40,13 @@ mihosh config edit
 | `auto_refresh_interval` | `auto_refresh_interval` / `auto-refresh-interval` | int | 自动刷新间隔（秒，`0` 为关闭） | `5` |
 | `theme` | `theme` | string | 界面主题名称 | `tokyo-night` |
 | `border_style` | `border_style` / `border-style` | string | 边框风格（`rounded`、`square`） | `square` |
+| `device_aliases` | `device_alias` / `device-alias` | map&lt;string, string&gt; | 局域网源 IP 与设备别名的映射表 | `{}` |
+| `auto_disconnect_on_switch` | `auto_disconnect_on_switch` / `auto-disconnect-on-switch` | string | 切换节点或模式后自动断开连接范围（`none`、`group`、`all`） | `none` |
+| `proxy_bypass` | `proxy_bypass` / `proxy-bypass` | []string | 自定义 `NO_PROXY` 绕过规则（用于终端代理与 `mihosh run`） | `["localhost", "127.0.0.1", "::1"]` |
+| `pinned_groups` / `hidden_groups` | *（TUI 持久化）* | []string | 策略组置顶与隐藏偏好 | `[]` |
+| `group_test_urls` | *（TUI 持久化）* | map&lt;string, string&gt; | 按策略组独立配置的测速 URL | `{}` |
+| `site_tests` | *（TUI 持久化）* | []object | 自定义网站延迟测速列表（`name`、`url`、`icon`） | *（内置默认）* |
+| `custom_unlock_probes` | *（配置文件定义）* | []object | 自定义解锁探测端点（`name`、`url`、`expect_status`、`match_text`） | `[]` |
 
 ## 命令行配置管理
 
@@ -49,6 +56,9 @@ mihosh config edit
 mihosh config set theme catppuccin
 mihosh config set language zh-CN
 mihosh config set border-style square
+mihosh config set device_alias 192.168.1.25=MacBook-Pro
+mihosh config set auto_disconnect_on_switch group
+mihosh config set proxy_bypass "localhost,127.0.0.1,10.0.0.0/8"
 mihosh config show -o table
 ```
 
@@ -57,7 +67,7 @@ mihosh config show -o table
 | 变量名 | 说明 |
 | --- | --- |
 | `MIHOSH_CONFIG_DIR` | 指定绝对路径以覆盖默认的 `~/.mihosh` 配置与数据根目录 |
-| `MIHOSH_SYNC_PG_DSN` | `mihosh sync push/pull/status` 默认使用的 PostgreSQL DSN |
+| `MIHOSH_SYNC_PG_DSN` | `mihosh sync push/pull/status` 默认使用的 PostgreSQL DSN 或 WebDAV URL |
 | `MIHOSH_SYNC_KEY` | `mihosh sync push/pull/status` 默认使用的云端配置键名 |
 
 ## 完整配置示例
@@ -65,8 +75,28 @@ mihosh config show -o table
 ```yaml title="~/.mihosh/config.yaml"
 active_sub: c37c7c25
 auto_refresh_interval: 5
+auto_disconnect_on_switch: group
 border_style: square
 language: auto
+device_aliases:
+  192.168.1.25: MacBook-Pro
+proxy_bypass:
+  - localhost
+  - 127.0.0.1
+  - 10.0.0.0/8
+pinned_groups:
+  - Proxy
+group_test_urls:
+  Streaming: http://www.gstatic.com/generate_204
+site_tests:
+  - name: GitHub
+    url: https://github.com
+    icon: "GH"
+custom_unlock_probes:
+  - name: InternalAI
+    url: https://ai.example.com/health
+    expect_status: 200
+    match_text: ok
 subs:
   - uid: c37c7c25
     name: fn

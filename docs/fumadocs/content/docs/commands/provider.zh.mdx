@@ -1,0 +1,58 @@
+---
+title: "mihosh provider"
+description: 查看、刷新并健康检查 Mihomo 的代理集合（proxy provider）与规则集合（rule provider）。
+---
+
+## 说明
+
+`mihosh provider` 用于在命令行管理 Mihomo 的代理集合与规则集合，支持状态查看、手动刷新与代理节点集合健康检查。
+
+## 子命令
+
+### `list`
+
+列出已配置的代理集合和/或规则集合，展示类型、来源载体（如 `HTTP`、`File`）、节点或规则数量以及最后更新时间。
+
+```bash
+mihosh provider list [flags]
+```
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--type` | | `all` | 过滤集合类型：`all`、`proxy` 或 `rule` |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+### `refresh <name>`
+
+按名称触发指定代理集合或规则集合的刷新。
+
+```bash
+mihosh provider refresh <name> [flags]
+```
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--type` | | `proxy` | 指定要刷新的集合类型：`proxy` 或 `rule` |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+### `check <name>`
+
+对指定的代理集合执行一次节点健康检查。
+
+```bash
+mihosh provider check <name> [flags]
+```
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+## 示例
+
+```bash
+mihosh provider list -o table
+mihosh provider list --type rule -o json
+mihosh provider refresh Airport --type proxy
+mihosh provider refresh RejectList --type rule
+mihosh provider check Airport
+```

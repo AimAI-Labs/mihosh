@@ -1,0 +1,31 @@
+---
+title: "mihosh unlock"
+description: 通过 Mihomo 代理检测流媒体与 AI 服务解锁状态。
+---
+
+## 说明
+
+`mihosh unlock` 通过当前 Mihomo 代理端口探测流媒体与 AI 服务的区域解锁情况和响应延迟。
+
+除内置探测项外，如果在 `~/.mihosh/config.yaml` 中配置了 `custom_unlock_probes`，自定义探测端点也会一并执行并汇总显示。
+
+## 用法
+
+```bash
+mihosh unlock [flags]
+```
+
+## 选项
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--service` | | | 按服务名称过滤检测项（不区分大小写） |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+## 示例
+
+```bash
+mihosh unlock
+mihosh unlock -o table
+mihosh unlock --service Netflix -o json
+```

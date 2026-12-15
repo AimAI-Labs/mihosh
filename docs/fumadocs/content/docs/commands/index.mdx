@@ -14,18 +14,36 @@ Mihosh provides a comprehensive command-line interface, allowing you to manage t
 | `mihosh select` | Switch active node in a proxy group |
 | `mihosh test` | Test current exit node or latency of a node / group |
 | `mihosh connections` | View active connections |
+| `mihosh rules` | List rules, locally simulate rule matches, or toggle runtime rule disable |
+| `mihosh provider` | List, refresh, and health-check proxy and rule providers |
+| `mihosh logs` | Stream real-time Mihomo logs |
+| `mihosh unlock` | Probe streaming and AI service unlock status |
 | `mihosh mode` | Query or switch proxy mode (`rule` / `global` / `direct`) |
-| `mihosh status` | View Mihomo core status |
+| `mihosh status` | View Mihomo core status and statusline widgets (`tmux` / `starship` / `waybar`) |
 | `mihosh dns` | Query DNS records via Mihomo `/dns/query` |
+| `mihosh sub` | Manage subscriptions, update diffs, health status, and per-subscription merge files |
 | `mihosh core` / `mihosh setup` | Managed core installation, lifecycle, background service, system proxy, and TUN |
 | `mihosh config` | Show, set, or edit Mihosh / Mihomo configuration |
-| `mihosh sync` | Local archive backup/restore and PostgreSQL cloud sync |
+| `mihosh sync` | Local archive backup/restore and PostgreSQL or WebDAV cloud sync |
 | `mihosh service` | Manage systemd service and view logs (Linux) |
 | `mihosh doctor` | Configuration and connectivity health check |
-| `mihosh activate` / `mihosh proxy` | Shell proxy activation, `on`/`off` toggle, and exit IP probe (plus legacy `on`/`off`/`env`) |
+| `mihosh activate` / `mihosh proxy` | Shell proxy activation (`bash` / `zsh` / `fish`), `on`/`off` toggle, and exit IP probe (plus legacy `on`/`off`/`env`) |
+| `mihosh run` | Run a single command with injected proxy env vars and optional temporary node switch |
 | `mihosh completion` | Generate shell completion scripts (`bash`, `zsh`, `fish`, `powershell`) |
 | `mihosh version` | Show Mihosh version, commit, and build date |
 | `mihosh uninstall` | One-click uninstall with optional configuration preservation |
+
+## Global Flags
+
+| Flag | Shorthand | Description |
+| --- | --- | --- |
+| `--controller <name-or-url>` | `-c` | Target a saved controller by name or an explicit address (`http(s)://`, `host:port`, `unix:///path/to.sock`, or `ssh://[user@]host[:port]/127.0.0.1:9090`) for this invocation |
+
+```bash
+mihosh status -c prod-server -o json
+mihosh rules list -c ssh://ops@gateway/127.0.0.1:9090 -o table
+mihosh list -c unix:///run/mihomo/api.sock
+```
 
 ## Output Formats & Environment
 

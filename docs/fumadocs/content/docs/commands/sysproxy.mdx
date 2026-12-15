@@ -1,27 +1,31 @@
 ---
 title: "mihosh activate and proxy"
-description: Manage the Mihomo proxy from Bash or Zsh
+description: Manage the Mihomo proxy from Bash, Zsh, or Fish
 ---
 
-Initialize Bash with the saved proxy preference, then use `mihosh proxy` in that shell. For Zsh, pass `zsh` to `activate`.
+Initialize Bash, Zsh, or Fish with the saved proxy preference, then use `mihosh proxy` in that shell.
 
 ```bash
+# Bash / Zsh (replace bash with zsh for Zsh)
 eval "$(mihosh activate bash)"
 mihosh proxy on
 mihosh proxy test --output table
 mihosh proxy off
+
+# Fish
+mihosh activate fish | source
 ```
 
-`on` and `off` change the current shell's proxy variables. The address follows Mihomo's mixed port. Both uppercase and lowercase proxy variables are supported.
+`on` and `off` change the current shell's proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, and their lowercase counterparts). The proxy address follows Mihomo's mixed port, and `NO_PROXY` / `no_proxy` honors the `proxy_bypass` configuration (defaulting to `localhost,127.0.0.1,::1`). Pass `--shell bash|zsh|fish` when generating or evaluating commands for a non-default shell.
 
-This is a no-privilege fallback when managed system proxy or TUN is unavailable. It affects only programs launched from the shell after the variables are set; it does not change desktop proxy settings or capture all system traffic.
+This is a no-privilege fallback when managed system proxy or TUN is unavailable. It affects only programs launched from the shell after the variables are set; it does not change desktop proxy settings or capture all system traffic. For single-command execution without changing the current shell, see [mihosh run](/docs/commands/run).
 
 `proxy test` uses the configured Mihomo proxy to query two IP sources. It reports the exit IP, latency and any error per source, along with country, city, ASN and organization when available. IP.SB provides the extra fields. The organization falls back to the ASN holder when needed. ipify returns the IP address. Use `--output json` for machine-readable results with a numeric `asn` and omitted fields when data is unavailable. [IP.SB API](https://ip.sb/api/) · [ipify API](https://www.ipify.org/)
 
-In the TUI, toggle **Shell proxy** under **Core > Runtime & proxy** with `w`. Mihosh installs the initialization call in Bash's `~/.bashrc` or Zsh's `${ZDOTDIR:-$HOME}/.zshrc`. Reopen or reload the shell to apply it. Saving again updates the existing Mihosh block and keeps the rest of the startup file. After moving the executable, save again to update its path.
+In the TUI, toggle **Shell proxy** under **Core > Runtime & proxy** with `w`. Mihosh installs the initialization call in Bash's `~/.bashrc`, Zsh's `${ZDOTDIR:-$HOME}/.zshrc`, or Fish's `~/.config/fish/config.fish` (respecting `$XDG_CONFIG_HOME`). Reopen or reload the shell to apply it. Saving again updates the existing Mihosh block and keeps the rest of the startup file. After moving the executable, save again to update its path.
 
 The legacy `mihosh env`, `mihosh on` and `mihosh off` commands continue to work for existing scripts.
 
 ## Options
 
-`mihosh activate <bash|zsh>` and all `mihosh proxy <on|off|test>` subcommands support `--output` / `-o` with `plain`, `table`, or `json` (default: `plain`).
+`mihosh activate <bash|zsh|fish>` and all `mihosh proxy <on|off|test>` subcommands support `--output` / `-o` with `plain`, `table`, or `json` (default: `plain`), and `mihosh proxy` also accepts `--shell bash|zsh|fish`.

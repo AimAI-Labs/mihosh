@@ -1,9 +1,9 @@
 ---
 title: mihosh sync
-description: 本地压缩包导入导出与 PostgreSQL 云端同步备份。
+description: 本地压缩包导入导出与 PostgreSQL / WebDAV 云端同步备份。
 ---
 
-`mihosh sync` 用于通过本地压缩包（`.tar.gz` / `.zip`）或 PostgreSQL 数据库一键备份与跨设备恢复订阅元数据、覆写配置（`merge.yaml`）、自定义规则变更、链式代理与应用偏好。导出与推送默认自动脱敏敏感凭据，导入与拉取时自动保留本机已有凭据。
+`mihosh sync` 用于通过本地压缩包（`.tar.gz` / `.zip`）、**PostgreSQL** 数据库或 **WebDAV** 服务器一键备份与跨设备恢复订阅元数据、覆写配置（`merge.yaml` 与单订阅 `profiles/<uid>.merge.yaml`）、自定义规则变更、链式代理与应用偏好。导出与推送默认自动脱敏敏感凭据，导入与拉取时自动保留本机已有凭据；控制器列表与同步 DSN 均仅保留在本地设备。
 
 ## 子命令
 
@@ -28,39 +28,47 @@ description: 本地压缩包导入导出与 PostgreSQL 云端同步备份。
 
 ### `push`
 
-将本地配置快照推送到 PostgreSQL 数据库。
+将本地配置快照推送到 PostgreSQL 或 WebDAV 远端。
 
 | 选项 | 简写 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `--dsn` | | *（读取环境变量或配置）* | PostgreSQL 连接 DSN |
+| `--dsn` | | *（读取环境变量或配置）* | PostgreSQL 连接 DSN 或 WebDAV URL（`webdav://` / `webdavs://` / `http(s)://`） |
 | `--key` | | *（读取环境变量或配置）* | 云端配置键名（默认 `default`） |
 | `--no-redact` | | `false` | 禁用自动脱敏，保留原始敏感凭据 |
 | `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
 ### `pull`
 
-从 PostgreSQL 数据库拉取并恢复配置快照。`--revision N` 在本地恢复仍保留的历史修订。下一次推送仍以远端最新修订为提交基准。拉取会显示与导入相同的订阅报告。
+从 PostgreSQL 或 WebDAV 拉取并恢复配置快照。`--revision N` 在本地恢复仍保留的历史修订。下一次推送仍以远端最新修订为提交基准。拉取会显示与导入相同的订阅报告。
 
 | 选项 | 简写 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `--dsn` | | *（读取环境变量或配置）* | PostgreSQL 连接 DSN |
+| `--dsn` | | *（读取环境变量或配置）* | PostgreSQL 连接 DSN 或 WebDAV URL（`webdav://` / `webdavs://` / `http(s)://`） |
 | `--key` | | *（读取环境变量或配置）* | 云端配置键名 |
 | `--revision` | | `0` | 指定仍保留的修订号。`0` 表示最新修订。 |
 | `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
 ### `status`
 
-对比本地配置快照与 PostgreSQL 远端记录的 SHA-256 同步状态。
+对比本地配置快照与 PostgreSQL 或 WebDAV 远端记录的 SHA-256 同步状态。
 
 | 选项 | 简写 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `--dsn` | | *（读取环境变量或配置）* | PostgreSQL 连接 DSN |
+| `--dsn` | | *（读取环境变量或配置）* | PostgreSQL 连接 DSN 或 WebDAV URL（`webdav://` / `webdavs://` / `http(s)://`） |
 | `--key` | | *（读取环境变量或配置）* | 云端配置键名 |
 | `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
+## WebDAV 同步后端
+
+当 `--dsn` 或 `MIHOSH_SYNC_PG_DSN` 使用 `webdav://`、`webdavs://`、`http://` 或 `https://` 协议头时（`webdav://` 对应 HTTP，`webdavs://` 对应 HTTPS），Mihosh 会自动选用 WebDAV 同步后端：
+
+- **远端目录布局**：`<base>/<key>/latest.json`、`<base>/<key>/latest.tar.gz`，历史版本保存在 `history/rev-<N>.json` 与 `history/rev-<N>.tar.gz`。
+- **并发冲突保护**：结合 HTTP `ETag`（`If-Match`）与修订号校验远端版本，与 PostgreSQL 后端保持一致的乐观并发语义。
+- **凭据脱敏**：WebDAV URL 中内嵌的 Basic Auth 密码在 CLI/TUI 输出与错误信息中会自动脱敏。
+
 ## 环境变量
 
-- `MIHOSH_SYNC_PG_DSN`：未传入 `--dsn` 时使用的默认 PostgreSQL DSN。
+- `MIHOSH_SYNC_PG_DSN`：未传入 `--dsn` 时使用的默认 PostgreSQL DSN 或 WebDAV URL。
 - `MIHOSH_SYNC_KEY`：未传入 `--key` 时使用的默认配置键名。
 
 ## 示例
@@ -76,4 +84,9 @@ mihosh sync push --dsn "postgres://user:pass@host/db" --key laptop
 mihosh sync status --key laptop --output json
 mihosh sync pull --dsn "postgres://user:pass@host/db" --key laptop
 mihosh sync pull --key laptop --revision 2 --output json
+
+# WebDAV 云端同步
+mihosh sync push --dsn "webdavs://alice:app-password@dav.example.com/mihosh-sync" --key laptop
+mihosh sync status --dsn "webdavs://alice:app-password@dav.example.com/mihosh-sync" --key laptop -o json
+mihosh sync pull --dsn "webdavs://alice:app-password@dav.example.com/mihosh-sync" --key laptop --revision 2
 ```

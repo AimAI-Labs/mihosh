@@ -7,6 +7,8 @@ description: 查看 Mihomo 核心运行状态。
 
 `mihosh status` 命令用于查看当前 Mihomo 核心的运行状态快照，包括代理模式、活跃连接数、实时上传/下载速率、内存占用以及 `GLOBAL` / `Proxy` 策略组当前选中节点。
 
+同时支持输出适配 **tmux**、**Starship** 与 **Waybar** 的轻量状态栏微件格式，并可通过 `--cache-ttl` 开启短时本地快照缓存以降低高频轮询开销。
+
 ## 用法
 
 ```bash
@@ -18,6 +20,33 @@ mihosh status [flags]
 | 选项 | 简写 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+| `--format` | | | 状态栏微件格式，支持 `tmux`、`starship` 或 `waybar` |
+| `--compact` | | `false` | 紧凑模式，省略微件中的实时上传/下载速率 |
+| `--cache-ttl` | | `0s` | 在 `status-cache.json` 中缓存状态快照的有效期（如 `2s`） |
+
+## 状态栏集成示例
+
+```toml
+# Starship (~/.config/starship.toml)
+[custom.mihosh]
+command = "mihosh status --format starship --compact --cache-ttl 2s"
+when = "true"
+format = "[$output]($style) "
+```
+
+```ini
+# tmux (~/.tmux.conf)
+set -g status-right "#(mihosh status --format tmux --cache-ttl 2s)"
+```
+
+```json
+// Waybar (~/.config/waybar/config) — 输出 {"text", "tooltip", "class", "alt"}
+"custom/mihosh": {
+  "exec": "mihosh status --format waybar --cache-ttl 2s",
+  "return-type": "json",
+  "interval": 2
+}
+```
 
 ## 示例
 
@@ -25,4 +54,6 @@ mihosh status [flags]
 mihosh status
 mihosh status -o table
 mihosh status -o json
+mihosh status --format tmux --cache-ttl 2s
+mihosh status --format waybar --compact
 ```

@@ -7,6 +7,8 @@ description: View Mihomo core status.
 
 The `mihosh status` command displays a snapshot of the running Mihomo core, including current proxy mode, active connection count, real-time upload/download speeds, memory usage, and active nodes for `GLOBAL` / `Proxy` groups.
 
+It can also render compact statusline widgets for **tmux**, **Starship**, and **Waybar** with optional short-lived response caching (`--cache-ttl`).
+
 ## Usage
 
 ```bash
@@ -18,6 +20,33 @@ mihosh status [flags]
 | Option | Shorthand | Default | Description |
 | --- | --- | --- | --- |
 | `--output` | `-o` | `plain` | Output format, supports `plain`, `table`, `json` |
+| `--format` | | | Render statusline widget format: `tmux`, `starship`, or `waybar` |
+| `--compact` | | `false` | Omit traffic speed rates in statusline widget output |
+| `--cache-ttl` | | `0s` | Cache status snapshots locally under `status-cache.json` for the given duration (e.g. `2s`) |
+
+## Statusline Widgets
+
+```toml
+# Starship (~/.config/starship.toml)
+[custom.mihosh]
+command = "mihosh status --format starship --compact --cache-ttl 2s"
+when = "true"
+format = "[$output]($style) "
+```
+
+```ini
+# tmux (~/.tmux.conf)
+set -g status-right "#(mihosh status --format tmux --cache-ttl 2s)"
+```
+
+```json
+// Waybar (~/.config/waybar/config) — emits {"text", "tooltip", "class", "alt"}
+"custom/mihosh": {
+  "exec": "mihosh status --format waybar --cache-ttl 2s",
+  "return-type": "json",
+  "interval": 2
+}
+```
 
 ## Examples
 
@@ -25,4 +54,6 @@ mihosh status [flags]
 mihosh status
 mihosh status -o table
 mihosh status -o json
+mihosh status --format tmux --cache-ttl 2s
+mihosh status --format waybar --compact
 ```

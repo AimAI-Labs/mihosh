@@ -55,6 +55,12 @@ You can switch between different pages using:
 | --- | --- |
 | `Tab` | Switch to the next page |
 | `Shift+Tab` | Switch to the previous page |
+| `Ctrl+K` / `:` | Open the global fuzzy **Command Palette** |
+| `Alt+C` | Open the controller / instance switcher |
+
+## Global Command Palette
+
+Press `Ctrl+K` or `:` from any page (outside text input fields) to open the fuzzy command palette. Type to search across TUI pages, proxy modes (`rule` / `global` / `direct`), policy groups and nodes, latency tests, and quick settings actions such as cycling `auto_disconnect_on_switch`. Use `↑` / `↓` and `Enter` to execute an entry, or `Esc` to dismiss.
 
 ## Connection diagnostics
 
@@ -62,9 +68,12 @@ Press `d` on the Core runtime page or on a disconnected page. The diagnostics ch
 
 ## Saved controllers and instance switching
 
-Press `Alt+C` or click the instance label on the left of the bottom status bar to open the controller switcher and switch between **Local** and saved **remote controllers** (`n` add, `e` edit, `d` delete, `Enter` switch). Saved entries are stored in `controllers.json` (`0600`) inside the Mihosh config directory with secrets masked in the UI.
+Press `Alt+C` or click the instance label on the left of the bottom status bar to open the controller switcher and switch between **Local** and saved **remote controllers** (`n` add, `e` edit, `d` delete, `Enter` switch). Saved entries are stored in `controllers.json` (`0600`) inside the Mihosh config directory with secrets masked in the UI. Controller addresses accept `http(s)://`, `host:port`, `unix:///path/to.sock`, and `ssh://[user@]host[:port]/127.0.0.1:9090`.
 
-Mihosh verifies reachability and authentication before switching to a remote controller; if authentication fails or the controller is unreachable, the active instance remains unchanged. Switching only changes what Mihosh views: remote controllers provide read-only viewing for status, nodes, rules, connections, and logs, with mutating actions disabled.
+Mihosh verifies reachability and authentication before switching to a remote controller; if authentication fails or the controller is unreachable, the active instance remains unchanged. Each saved controller configures an `"access"` level (`read-only` by default, or `runtime-control` toggled in the edit modal):
+
+- **`read-only`**: View status, nodes, rules, connections, and logs with mutating actions disabled.
+- **`runtime-control`**: Enables safe remote runtime actions (switching nodes/modes, running latency tests, closing connections, disabling rules at runtime, and refreshing providers) while keeping local managed-core, service, and config-file mutations disabled.
 
 ## Auto-refresh
 

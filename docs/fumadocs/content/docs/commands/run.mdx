@@ -1,0 +1,34 @@
+---
+title: "mihosh run"
+description: Execute a single command with Mihomo proxy environment variables and optional temporary node switching.
+---
+
+## Description
+
+`mihosh run` launches a single child process with `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` (and their lowercase variants `http_proxy`, `https_proxy`, `all_proxy`) as well as `NO_PROXY` / `no_proxy` (from `proxy_bypass` or built-in defaults) injected into its environment, without mutating your current shell session.
+
+Signals (`SIGINT`, `SIGTERM`, and `SIGHUP` on Unix) are forwarded to the child process, and `mihosh run` exits with the child command's exit code.
+
+When `--group` and `--node` are both provided, `mihosh run` temporarily switches the target policy group to the specified node for the duration of the command and automatically restores the previous node selection when the command exits.
+
+## Usage
+
+```bash
+mihosh run [flags] -- <command> [args...]
+```
+
+## Options
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--proxy` | | *(derived from core mixed port)* | Override proxy URL injected into environment variables |
+| `--group` | | | Policy group name to temporarily switch before running the command |
+| `--node` | | | Target node name for temporary switching (must be paired with `--group`) |
+
+## Examples
+
+```bash
+mihosh run -- curl -I https://api.github.com
+mihosh run --proxy http://127.0.0.1:7890 -- git fetch
+mihosh run --group Proxy --node JP-01 -- curl -s https://ipinfo.io
+```

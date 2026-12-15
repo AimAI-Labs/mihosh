@@ -17,6 +17,10 @@ description: Proxy nodes and policy group management
 - **Special Nodes**:
   - `REJECT`: Displayed in red.
   - `DIRECT`: Displayed in gray.
+- **Policy Group Pinning & Hiding**: Pin important groups to the top (`P`) or hide unused groups (`H`). Both preferences persist in `config.yaml` (`pinned_groups` and `hidden_groups`). Press `Ctrl+H` to temporarily reveal hidden groups.
+- **Node Detail Inspector**: Press `i` on any node to inspect protocol metadata (`type`, UDP, TFO, XUDP, MPTCP, dialer-proxy, interface) alongside a latency history sparkline.
+- **Per-Group Custom Test URLs**: Press `U` on a policy group to set or clear a dedicated latency test URL (`group_test_urls`), overriding the global `test_url` for that group.
+- **Auto-Disconnect on Switch**: Configure `auto_disconnect_on_switch` (`none`, `group`, or `all`) via `mihosh config set` or the Command Palette (`Ctrl+K`) to automatically close existing connections when switching nodes or proxy modes.
 
 ## Shortcuts
 
@@ -29,6 +33,11 @@ In the node management page, you can use the following shortcuts for efficient o
 | `Enter` | Switch the current proxy group's exit to the selected node |
 | `t` | Test latency of the currently selected node |
 | `a` | Batch test latency for all nodes in the currently selected proxy group |
+| `b` | Select the fastest tested node in the current policy group |
+| `i` | Open the Node Detail Inspector (protocol metadata & latency history) |
+| `P` | Pin or unpin the selected policy group |
+| `H` | Hide or unhide the selected policy group (`Ctrl+H` toggles showing hidden groups) |
+| `U` | Configure or clear a custom latency test URL for the selected group |
 | `m` | Quickly switch proxy mode (Rule / Global / Direct) |
 | `/` | Search or filter nodes in the current list |
 

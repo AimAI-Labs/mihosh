@@ -20,7 +20,7 @@ description: 管理远程代理订阅
 
 刷新会拉取订阅，并在有本地 Mihomo 内核可用时校验生成的配置。无效的更新会保留上次可用的订阅原件和运行配置。缺少校验条件时，新下载的内容独立暂存，并显示「待验证」。选中订阅按 `Enter` 应用，Mihomo 接受候选配置后再替换订阅原件。可在订阅历史中恢复旧版本。
 
-内核断开时仍可使用订阅页。卡片显示最近一次尝试、上次成功拉取时间和应用状态。点击批量更新提示可查看单项失败结果。
+内核断开时仍可使用订阅页。卡片显示最近一次尝试、上次成功拉取时间、应用状态以及**订阅健康告警**（根据订阅响应头标识即将过期、已过期、余量偏低或已耗尽）。每次更新完成后都会给出**变更摘要**，包含代理节点与规则的新增、移除及总数统计。点击批量更新提示可查看单项失败结果。
 
 ## 本地文件与预览
 
@@ -32,7 +32,16 @@ description: 管理远程代理订阅
 
 ## Mihomo 覆写
 
-按 `m` 编辑 `merge.yaml`，使用与订阅相同的 Mihomo 原生字段。`rules`、`proxies` 和 `proxy-groups` 等列表会整体替换订阅里的对应列表。删除相应字段即可恢复使用订阅列表。
+按 `m` 编辑全局 `merge.yaml`，使用与订阅相同的 Mihomo 原生字段。`rules`、`proxies` 和 `proxy-groups` 等列表会整体替换订阅里的对应列表。删除相应字段即可恢复使用订阅列表。
+
+Mihosh 按**三层优先级顺序**合并并生成最终配置：
+
+1. 原始订阅快照（`profiles/<uid>.yaml`）
+2. 全局覆写文件 `merge.yaml`
+3. 单订阅专属覆写 `profiles/<uid>.merge.yaml`（可通过 `mihosh sub merge` 管理）
+4. 规则页保存的增删改（`rule-edits.yaml`）
+
+除了 `mixed-port`、`allow-lan`、`log-level` 与 `mode` 外，核心覆写还直接支持扩展字段：`unified-delay`、`tcp-concurrent`、`ipv6`、`find-process-mode`、`tun.enable` 与 `dns.enable`。
 
 Mihosh 保存旧版覆写时，会把规则前置、追加和编辑指令迁入 `rule-edits.yaml`，并保留原始文件 `merge.yaml.legacy-*.bak`。旧版节点和代理组指令根据激活订阅或本地配置转换为原生列表。
 

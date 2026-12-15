@@ -14,6 +14,23 @@ mihosh sub list --output table
 
 本地配置可用 `mihosh sub add Work /path/to/profile.yaml` 添加。需要指定订阅时可使用名称或 UID。旧配置包含同名订阅时，请指定 UID。
 
-`mihosh sub update --all` 更新所有远程订阅，任何一项失败都会返回非零退出码。JSON 输出包含各订阅的 UID 和更新阶段。`pending` 表示待验证，可显式应用。列表中的上次成功时间和最近尝试时间均使用 Unix 秒。托管内核停止时，`activate` 返回的 `waiting` 表示配置已保存，等待内核启动。
+`mihosh sub update --all` 更新所有远程订阅，任何一项失败都会返回非零退出码。JSON 输出包含各订阅的 UID、更新阶段、**变更摘要**（节点与规则的新增、移除及总数）与**健康状态**。当订阅响应头包含流量或过期信息时，`mihosh sub list` 与 `update` 还会展示健康状态标识（`ok`、`expiring_soon`、`expired`、`quota_low`、`quota_exhausted`）。`pending` 表示待验证，可显式应用。列表中的上次成功时间和最近尝试时间均使用 Unix 秒。托管内核停止时，`activate` 返回的 `waiting` 表示配置已保存，等待内核启动。
 
 可以通过 `--stdin` 传入远程订阅 URL，避免将其写进命令参数。命令结果使用名称和 UID 标识订阅。
+
+## 单订阅分层覆写（Per-Subscription Merge）
+
+使用 `mihosh sub merge <name-or-id>` 管理单订阅专属覆写文件（`profiles/<uid>.merge.yaml`），其优先级位于全局 `merge.yaml` 之后、`rule-edits.yaml` 之前：
+
+```bash
+mihosh sub merge Work --file ./work-merge.yaml
+mihosh sub merge Work --show
+mihosh sub merge Work --clear -o json
+```
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--file <path>` | | 校验并将指定 YAML 保存为该订阅的专属覆写文件 |
+| `--show` | `false` | 仅输出原始内容，未配置时不打印空提示 |
+| `--clear` | `false` | 移除该订阅的专属覆写文件 |
+| `--output` / `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |

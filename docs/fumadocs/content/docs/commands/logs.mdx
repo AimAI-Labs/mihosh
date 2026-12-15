@@ -1,0 +1,32 @@
+---
+title: "mihosh logs"
+description: Stream real-time Mihomo logs from the terminal.
+---
+
+## Description
+
+The `mihosh logs` command connects to the Mihomo core WebSocket log stream and outputs log entries in real time.
+
+When `--lines` is `0`, streaming continues indefinitely until interrupted (`Ctrl+C`). When `--lines` is greater than `0`, Mihosh prints that many entries and exits cleanly. Passing `-o json` emits one JSON object per log entry (NDJSON), making it suitable for piping into `jq` or log collectors.
+
+## Usage
+
+```bash
+mihosh logs [flags]
+```
+
+## Options
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--level` | | `info` | Log level filter: `debug`, `info`, `warning`, or `error` |
+| `--lines` | | `0` | Number of log entries to print before exiting (`0` streams continuously) |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+## Examples
+
+```bash
+mihosh logs
+mihosh logs --level debug --lines 20
+mihosh logs -o json --lines 50 | jq '.payload'
+```

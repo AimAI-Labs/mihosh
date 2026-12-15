@@ -9,11 +9,12 @@ description: Modify configurations directly in the TUI
 | --- | --- |
 | `↑` / `↓` | Move focus up and down between different setting items |
 | `Enter` | Expand dropdown boxes, toggle switches, or enter sub-settings |
-| `b` | Open the Backup & Cloud Sync modal (local archive & PostgreSQL sync) |
+| `b` | Open the Backup & Cloud Sync modal (local archive, PostgreSQL, & WebDAV sync) |
 | `u` | Open the One-Click Uninstall modal (with option to keep configuration) |
 
 ## Configurable Items
 
 - **Theme Switching**: Press `Enter` or click the Theme row to open an interactive theme picker with live color preview across 18 built-in themes (dark, light, colorblind-friendly, and native `terminal` palettes).
 - **Language Switching**: Dynamically switch the interface language (Supports `auto`, `en-US`, `zh-CN`).
+- **Switch & Proxy Preferences**: Related preferences such as `auto_disconnect_on_switch` (`none` / `group` / `all`), `proxy_bypass` (`NO_PROXY` list), and `device_aliases` can be updated via `mihosh config set` (and `auto_disconnect_on_switch` can also be cycled directly via the `Ctrl+K` Command Palette).
 - **System Status Overview**: The bottom of the page usually displays the tool's current version, build information, and a core runtime status overview.

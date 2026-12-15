@@ -7,17 +7,20 @@ import { Tabs, Tab } from 'fumadocs-ui/components/tabs';
 
 <Tabs items={['Traffic', 'Active', 'History']}>
   <Tab value="Traffic">
-    Contains a Sparkline displaying real-time upload and download speeds. It also provides a memory usage chart to help you visualize Mihomo core's resource consumption.
+    Contains a Sparkline displaying real-time upload and download speeds, memory usage, and Top-N traffic aggregation.
 
-    Click **S Test All** in the bottom-right menu or press uppercase `S` to measure latency for every site. Each site card shows its own result. Lowercase `s` tests the selected site.
+    - **Multi-Dimensional Top-N Aggregation**: Press `g` to cycle grouping dimensions (**Domain**, **Source IP**, **Process**, **Proxy Node**, **Rule**). Inside the Top-N detail modal, use `Tab` / `Shift+Tab` or `h` / `l` to switch dimensions.
+    - **LAN Device Aliases**: Source IPs mapped via `device_aliases` (`mihosh config set device_alias <ip>=<name>`) are resolved to human-readable device names across connection lists, details, and Top-N charts.
+    - **Site Latency Tests & Editor**: Click **S Test All** in the bottom-right menu or press uppercase `S` to measure latency for every site; lowercase `s` tests the selected site. Press `e` to open the custom site editor (`n` add, `d` delete, `K`/`J` reorder, `R` reset defaults, `Enter`/`Ctrl+S` save).
+    - **Unlock Checks**: Press `U` to open the unlock probe dialog, running built-in streaming/AI probes alongside any custom endpoints defined in `custom_unlock_probes`.
 
     The **IP** bar under the tab switcher shows the current exit IP. See the Exit IP section below for its data sources and refresh behavior.
   </Tab>
   <Tab value="Active">
-    A list displaying details of all currently active connections, including: Source IP, Target Address, Upload/Download amount, and the specific node used. You can select a specific connection and forcefully close it.
+    A list displaying details of all currently active connections, including: Source IP (or configured LAN alias), Target Address, Upload/Download amount, and the specific node used. You can select a specific connection to forcefully close it (`x`), create a custom rule (`a`), or inspect details (`Enter` / inline `i`).
   </Tab>
   <Tab value="History">
-    Records historical logs of closed connections, facilitating subsequent connection review and debugging.
+    Records historical logs of closed connections, facilitating subsequent connection review, one-click rule creation (`a`), and route inspection.
   </Tab>
 </Tabs>
 
@@ -43,13 +46,26 @@ In the connection monitor page, you can use the following shortcuts to manage ac
 
 | Shortcut | Description |
 | --- | --- |
-| `↑` / `↓`  | Scroll up/down the active connection or history list |
+| `↑` / `↓` | Scroll up/down the active connection or history list |
+| `h` | Switch between Traffic, Active, and History tabs |
+| `p` / `Space` | Pause or resume live connection updates |
+| `i` | Toggle inline connection detail preview (in Active / History) |
+| `a` | One-click create a custom routing rule from the selected connection (or inside Details) |
 | `x` | Forcefully close the currently selected active connection |
-| `X` | Forcefully close ALL active connections |
-| `s` | Toggle list sorting methods (e.g., sort by traffic, sort by download speed) |
-| `/` | Search or filter connections (e.g., filter by target domain) |
+| `X` | Forcefully close all matched active connections |
+| `s` / `S` | Cycle sort field (`s`) or toggle sort direction (`S`) in Active / History |
+| `f` | Cycle filter field (Target / Source / Process / Node) |
+| `/` | Search or filter connections |
+| `g` | Cycle Top-N aggregation dimension (Traffic tab) |
+| `e` | Open custom site latency editor (Traffic tab) |
+| `U` | Open streaming & AI unlock probe modal |
+| `D` | Open DNS query modal |
 
 > **Tip**: All connection data is updated in real-time via WebSocket, no manual page refresh is required.
+
+## One-Click Custom Rule Creation
+
+Select any active or historical connection (or open its Connection Details dialog) and press `a` to open the quick-rule builder. Choose a rule type derived from the connection (`DOMAIN`, `DOMAIN-SUFFIX`, `PROCESS-NAME`, or `IP-CIDR`), pick the target policy group, and optionally close matching active connections immediately upon saving to `rule-edits.yaml`.
 
 ## Locate the rule or policy group
 

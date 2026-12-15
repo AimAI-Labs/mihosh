@@ -43,6 +43,9 @@ mihosh config show
   - `auto_refresh_interval` / `auto-refresh-interval`：自动刷新间隔（秒，`>= 0`）
   - `theme`：界面主题名称（如 `tokyo-night`、`catppuccin`、`gruvbox`、`nord`、`dracula` 等）
   - `border_style` / `border-style`：边框风格，`rounded`（圆角）或 `square`（直角）
+  - `device_alias` / `device-alias`：`<ip>=<name>` 为局域网源 IP 设置可读设备别名；传入 `<ip>=` 可删除别名
+  - `auto_disconnect_on_switch` / `auto-disconnect-on-switch`：切换节点或代理模式后自动断开已有连接的范围，支持 `none`、`group` 或 `all`
+  - `proxy_bypass` / `proxy-bypass`：逗号分隔的 `NO_PROXY` 绕过规则列表，传入 `default` 可重置为默认值（`localhost,127.0.0.1,::1`）
 
 ### `edit`
 
@@ -61,6 +64,9 @@ mihosh config show -o table
 mihosh config show -o json
 mihosh config set theme gruvbox
 mihosh config set border-style square
+mihosh config set device_alias 192.168.1.25=MacBook-Pro
+mihosh config set auto_disconnect_on_switch group
+mihosh config set proxy_bypass "localhost,127.0.0.1,10.0.0.0/8,.corp.local"
 mihosh config edit --editor vim
 ```
 

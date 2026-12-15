@@ -6,6 +6,10 @@
     "select",
     "test",
     "connections",
+    "rules",
+    "provider",
+    "logs",
+    "unlock",
     "mode",
     "status",
     "dns",
@@ -16,6 +20,7 @@
     "service",
     "doctor",
     "sysproxy",
+    "run",
     "completion",
     "version",
     "uninstall"

@@ -43,6 +43,9 @@ Set a single Mihosh application preference.
   - `auto_refresh_interval` / `auto-refresh-interval`: Auto refresh interval in seconds (`>= 0`)
   - `theme`: UI theme name (e.g., `tokyo-night`, `catppuccin`, `gruvbox`, `nord`, `dracula`, etc.)
   - `border_style` / `border-style`: `rounded` or `square`
+  - `device_alias` / `device-alias`: `<ip>=<name>` to map a LAN source IP to a readable alias, or `<ip>=` to remove the mapping
+  - `auto_disconnect_on_switch` / `auto-disconnect-on-switch`: Automatically close existing connections after switching a node or mode (`none`, `group`, or `all`)
+  - `proxy_bypass` / `proxy-bypass`: Comma-separated `NO_PROXY` bypass entries, or `default` to reset to built-in defaults (`localhost,127.0.0.1,::1`)
 
 ### `edit`
 
@@ -61,6 +64,9 @@ mihosh config show -o table
 mihosh config show -o json
 mihosh config set theme gruvbox
 mihosh config set border-style square
+mihosh config set device_alias 192.168.1.25=MacBook-Pro
+mihosh config set auto_disconnect_on_switch group
+mihosh config set proxy_bypass "localhost,127.0.0.1,10.0.0.0/8,.corp.local"
 mihosh config edit --editor vim
 ```
 

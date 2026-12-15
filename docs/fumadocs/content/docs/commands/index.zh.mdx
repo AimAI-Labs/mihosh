@@ -14,18 +14,36 @@ Mihosh 提供了丰富的命令行接口，让你无需打开 TUI 界面即可�
 | `mihosh select` | 切换代理组中的活跃节点 |
 | `mihosh test` | 测试当前生效节点出口信息，或测速指定节点 / 策略组 |
 | `mihosh connections` | 查看活跃连接 |
+| `mihosh rules` | 查看路由规则、本地模拟匹配或运行时切换禁用状态 |
+| `mihosh provider` | 查看、刷新并健康检查代理集合与规则集合 |
+| `mihosh logs` | 实时监听并输出 Mihomo 日志流 |
+| `mihosh unlock` | 检测流媒体与 AI 服务解锁状态 |
 | `mihosh mode` | 查询或切换代理模式（`rule` / `global` / `direct`） |
-| `mihosh status` | 查看 Mihomo 核心状态 |
+| `mihosh status` | 查看 Mihomo 核心状态及状态栏微件（`tmux` / `starship` / `waybar`） |
 | `mihosh dns` | 基于 Mihomo `/dns/query` 查询 DNS 记录与 Fake-IP 映射 |
+| `mihosh sub` | 管理订阅、查看更新变更与健康度，以及配置单订阅覆写文件 |
 | `mihosh core` / `mihosh setup` | 托管内核安装、生命周期、后台服务、系统代理与 TUN |
 | `mihosh config` | 查看、修改或编辑 Mihosh / Mihomo 配置 |
-| `mihosh sync` | 本地压缩包导入导出与 PostgreSQL 云端同步 |
+| `mihosh sync` | 本地压缩包导入导出与 PostgreSQL / WebDAV 云端同步 |
 | `mihosh service` | 管理 systemd 服务与查看日志（Linux） |
 | `mihosh doctor` | 配置与连通性健康检查 |
-| `mihosh activate` / `mihosh proxy` | 终端代理初始化、`on`/`off` 开关与出口 IP 检测（兼容旧命令 `on`/`off`/`env`） |
+| `mihosh activate` / `mihosh proxy` | 终端代理初始化（`bash` / `zsh` / `fish`）、`on`/`off` 开关与出口 IP 检测（兼容旧命令 `on`/`off`/`env`） |
+| `mihosh run` | 在单次子命令中注入代理环境变量并支持临时切节点后自动恢复 |
 | `mihosh completion` | 生成 shell 自动补全脚本（`bash`、`zsh`、`fish`、`powershell`） |
 | `mihosh version` | 显示版本号、Commit 与构建日期 |
 | `mihosh uninstall` | 一键卸载 Mihosh（支持保留配置） |
+
+## 全局选项
+
+| 选项 | 简写 | 说明 |
+| --- | --- | --- |
+| `--controller <name-or-url>` | `-c` | 临时指定本次命令目标控制器（支持已保存名称或 `http(s)://`、`host:port`、`unix:///path/to.sock`、`ssh://[user@]host[:port]/127.0.0.1:9090`） |
+
+```bash
+mihosh status -c prod-server -o json
+mihosh rules list -c ssh://ops@gateway/127.0.0.1:9090 -o table
+mihosh list -c unix:///run/mihomo/api.sock
+```
 
 ## 输出格式与环境变量
 

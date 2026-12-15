@@ -16,8 +16,11 @@ As a Mihomo client, Mihosh relies on its RESTful API for interaction. Below are 
 | `/proxies/:group` | PUT | Select a proxy node |
 | `/proxies/:group/delay` | GET | Test node latency |
 | `/group/:group/delay` | GET | Test all nodes in a group |
+| `/providers/proxies` | GET | List proxy providers |
+| `/providers/proxies/:name` | PUT | Refresh a proxy provider |
+| `/providers/proxies/:name/healthcheck` | GET | Run health check for a proxy provider |
 
-## Connections & Configs
+## Connections, Configs & DNS
 
 | Path | Method | Description |
 | --- | --- | --- |
@@ -26,6 +29,7 @@ As a Mihomo client, Mihosh relies on its RESTful API for interaction. Below are 
 | `/connections/:id` | DELETE | Close a specific connection |
 | `/configs` | GET | Get current configuration |
 | `/configs` | PATCH | Update configuration (e.g., mode switch) |
+| `/dns/query` | GET | Query DNS records via Mihomo DNS resolver |
 | `/version` | GET | Get Mihomo version |
 
 ## Rules
@@ -33,6 +37,7 @@ As a Mihomo client, Mihosh relies on its RESTful API for interaction. Below are 
 | Path | Method | Description |
 | --- | --- | --- |
 | `/rules` | GET | Get rules list |
+| `/rules/disable` | PATCH | Enable or disable rules at runtime |
 | `/providers/rules` | GET | Get rule providers list |
 | `/providers/rules/:name` | PUT | Update a specific rule provider |
 
@@ -44,3 +49,11 @@ As a Mihomo client, Mihosh relies on its RESTful API for interaction. Below are 
 | `/logs` | WS | Real-time log stream |
 | `/connections` | WS | Real-time connection changes |
 | `/memory` | WS | Real-time memory usage |
+
+## Controller Transports
+
+Both HTTP REST requests and WebSocket streams support the following controller address schemes in saved controllers and `--controller` (`-c`):
+
+- **HTTP / HTTPS**: `http://127.0.0.1:9090`, `https://api.example.com`, or `host:port`
+- **Unix Domain Socket**: `unix:///path/to/mihomo.sock` (dials the local socket directly)
+- **SSH Stdio Tunnel**: `ssh://[user@]host[:port]/127.0.0.1:9090` (spawns the system `ssh -W` stdio forwarder, respecting `~/.ssh/config`, SSH keys, and `ProxyJump`)
