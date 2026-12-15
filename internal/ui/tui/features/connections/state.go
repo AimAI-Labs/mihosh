@@ -101,13 +101,18 @@ type State struct {
 	queryCache    *connQueryCache
 
 	client         *service.Client
+	coreSvc        *service.CoreService
+	configSvc      *service.ConfigService
 	readOnly       bool
+	remote         bool
 	timeout        int
 	chartData      *model.ChartData
 	chartStyle     components.TrafficChartStyle
 	chartTimeRange components.TrafficTimeRange
 	chartHideUp    bool
 	chartHideDown  bool
+	policyGroups   []string
+	quickRule      quickRuleModal
 
 	siteBatch        service.TestBatch
 	siteTestIndices  []int
@@ -168,6 +173,23 @@ func (s *State) ensureClosedRing() {
 	if len(s.closedTimes) != common.ClosedConnCap {
 		s.closedTimes = make([]time.Time, common.ClosedConnCap)
 	}
+}
+
+// SetServices attaches ConfigService and CoreService references used by quick-rule edits.
+func (s State) SetServices(configSvc *service.ConfigService, coreSvc *service.CoreService) State {
+	s.configSvc = configSvc
+	s.coreSvc = coreSvc
+	return s
+}
+
+// SetPolicyGroups caches available proxy policy group names for quick-rule suggestions.
+func (s State) SetPolicyGroups(groups []string) State {
+	if len(groups) == 0 {
+		s.policyGroups = nil
+		return s
+	}
+	s.policyGroups = append([]string(nil), groups...)
+	return s
 }
 
 // ClosedConnections 返回历史连接（最新在前）
@@ -362,6 +384,7 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		CurrentIPModalOpen:   s.currentIP.modalOpen,
 		CurrentIPModalScroll: s.currentIP.modalScroll,
 		ReadOnly:             s.readOnly,
+		QuickRule:            s.quickRule,
 	}
 }
 
@@ -374,6 +397,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			next := NewState(msg.ProxyURL, model.DefaultSiteTests(), s.client, s.timeout, s.chartData)
 			next.targetCtx, next.cancelTarget = s.targetCtx, s.cancelTarget
 			next.readOnly = msg.ReadOnly
+			next.remote = msg.Remote
+			next.coreSvc = s.coreSvc
+			next.configSvc = s.configSvc
+			next.policyGroups = s.policyGroups
 			next.pageHidden = s.pageHidden
 			next.connIPRequestID = s.connIPRequestID
 			next.unlock.width, next.unlock.height = s.unlock.width, s.unlock.height
@@ -389,6 +416,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			return next, nil
 		}
 		s.readOnly = msg.ReadOnly
+		s.remote = msg.Remote
+		if msg.ReadOnly || msg.Remote {
+			s.quickRule.close()
+		}
 		if msg.ReadOnly {
 			s.closeUnlock()
 			s.closeDNSQuery()
@@ -433,7 +464,21 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		return s.HandleMouseLeft(msg.X, msg.Y, msg.Width, msg.Height)
 	case messages.PageMouseDragMsg:
 		return s.dragDetailText(msg)
+	case quickRuleSubmittedMsg:
+		s.quickRule.close()
+		emitResult := func() tea.Msg { return msg.result }
+		if msg.result.Err == nil && msg.result.Applied && msg.closeConnID != "" {
+			s.removeFrozenConnection(msg.closeConnID)
+			return s, tea.Batch(
+				emitResult,
+				tea.Sequence(CloseConnection(s.client, msg.closeConnID), FetchConnections(s.client)),
+			)
+		}
+		return s, emitResult
 	case tea.KeyMsg:
+		if s.quickRule.open {
+			return s.handleQuickRuleKey(msg)
+		}
 		if s.dns.open {
 			return s.handleDNSKey(msg)
 		}
@@ -621,6 +666,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		case key.Matches(msg, common.Keys.Enter):
 			return s.openSelectedConnectionDetail()
 
+		case msg.String() == "a":
+			return s.openQuickRule(s.selectedConnection(), s.connViewMode == ConnViewActive)
+
 		case msg.String() == "x":
 			if !s.readOnly && s.connViewMode == ConnViewActive {
 				conn := s.selectedConnection()
@@ -760,8 +808,8 @@ func (s State) findConnectionByName(name string) *model.Connection {
 // InputCapture declares which input belongs to the current page mode.
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
-		Active:    s.FilterMode() || s.connDetailMode || s.topNModalMode || s.unlock.open || s.dns.open || s.currentIP.modalOpen,
-		Help:      s.dns.open || s.FilterMode(),
-		Interrupt: s.FilterMode() || s.dns.open,
+		Active:    s.FilterMode() || s.connDetailMode || s.topNModalMode || s.unlock.open || s.dns.open || s.currentIP.modalOpen || s.quickRule.open,
+		Help:      s.dns.open || s.FilterMode() || s.quickRule.open,
+		Interrupt: s.FilterMode() || s.dns.open || s.quickRule.open,
 	}
 }

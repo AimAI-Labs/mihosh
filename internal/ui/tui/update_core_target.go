@@ -132,6 +132,7 @@ func (m *Model) updateCoreTarget(target service.MihomoTarget, update coreTargetA
 	changed := messages.CoreTargetChangedMsg{Reset: reset, Invalidate: invalidate, ReadOnly: readOnly, Remote: remote, ConfigPath: target.ConfigPath, ProxyURL: proxyURL}
 	m.coreState, _ = m.coreState.Update(changed)
 	m.rulesState, _ = m.rulesState.Update(changed)
+	m.connsState = m.connsState.SetServices(m.configSvc, m.coreSvc)
 	m.connsState, _ = m.connsState.Update(changed)
 	m.nodesState, _ = m.nodesState.Update(changed)
 	m.logsState, _ = m.logsState.Update(changed)

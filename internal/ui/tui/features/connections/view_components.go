@@ -674,6 +674,19 @@ func connectionsByViewMode(state PageState) []model.Connection {
 // 共享自 components/common。
 
 func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
+	if s.quickRule.open {
+		hints := []common.InlineHelpHint{
+			{Key: "↑↓", Desc: i18n.T("help.conns.hint_select")},
+			{Key: "←→/Tab", Desc: i18n.T("conns.quick_rule.hint_policy")},
+		}
+		if s.quickRule.canClose {
+			hints = append(hints, common.InlineHelpHint{Key: "Space", Desc: i18n.T("conns.quick_rule.hint_close_conn")})
+		}
+		return append(hints,
+			common.InlineHelpHint{Key: "↵", Desc: i18n.T("conns.quick_rule.hint_apply"), Tone: common.InlineHelpToneSuccess},
+			common.InlineHelpHint{Key: "Esc", Desc: i18n.T("help.conns_search.cancel")},
+		)
+	}
 	if s.dns.open {
 		return []common.InlineHelpHint{
 			{Key: "↑↓", Desc: i18n.T("conns.dns.hint_scroll")},
@@ -709,14 +722,17 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 		if width < components.ConnectionDetailWideWidth {
 			panelKey = "Tab"
 		}
-		return []common.InlineHelpHint{
+		hints := []common.InlineHelpHint{
 			{Key: "↑/↓", Desc: i18n.T("help.conns_detail.scroll")},
 			{Key: panelKey, Desc: i18n.T("help.conns_detail.switch_panel")},
 			{Key: i18n.T("help.conns_detail.mouse"), Desc: i18n.T("help.conns_detail.drag_copy")},
 			{Key: "r", Desc: i18n.T("connections.route.rule")},
 			{Key: "g", Desc: i18n.T("connections.route.group")},
-			{Key: "Esc/q", Desc: i18n.T("help.conns_detail.close")},
 		}
+		if !s.readOnly && !s.remote {
+			hints = append(hints, common.InlineHelpHint{Key: "a", Desc: i18n.T("help.conns.hint_add_rule"), Tone: common.InlineHelpToneSuccess})
+		}
+		return append(hints, common.InlineHelpHint{Key: "Esc/q", Desc: i18n.T("help.conns_detail.close")})
 	}
 
 	// TopN 弹窗：滚动 + 关闭
@@ -785,6 +801,9 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 			{Key: "f", Desc: i18n.T("help.conns.hint_field"), Tone: common.InlineHelpToneInfo},
 			{Key: "i", Desc: i18n.T("help.conns.hint_inline")},
 		}
+		if !s.readOnly && !s.remote {
+			hints = append(hints, common.InlineHelpHint{Key: "a", Desc: i18n.T("help.conns.hint_add_rule"), Tone: common.InlineHelpToneSuccess})
+		}
 		if !s.readOnly {
 			closeHint := common.InlineHelpHint{Key: "x/X", Desc: i18n.T("help.conns.hint_close")}
 			if s.currentQuery().HasEffectiveFilter() {
@@ -822,6 +841,9 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 			{Key: "i", Desc: i18n.T("help.conns.hint_inline")},
 			{Key: "/", Desc: i18n.T("help.conns.hint_search")},
 			{Key: "h", Desc: i18n.T("help.conns.hint_switch")},
+		}
+		if !s.readOnly && !s.remote {
+			hints = append(hints, common.InlineHelpHint{Key: "a", Desc: i18n.T("help.conns.hint_add_rule"), Tone: common.InlineHelpToneSuccess})
 		}
 		if s.inlineDetailFocused {
 			hints[0] = common.InlineHelpHint{Key: "↑↓", Desc: i18n.T("help.conns_detail.scroll")}

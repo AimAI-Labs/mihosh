@@ -65,6 +65,8 @@ func (s *State) closeConnectionDetail() {
 
 func (s State) handleDetailKey(msg tea.KeyMsg) (State, tea.Cmd) {
 	switch {
+	case msg.String() == "a":
+		return s.openQuickRule(s.connDetailSnapshot, s.connViewMode == ConnViewActive)
 	case msg.String() == "r":
 		return s.locateRoute(false)
 	case msg.String() == "g":

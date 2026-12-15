@@ -109,6 +109,7 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 
 	case messages.ProxiesMsg:
 		m.nodesState = m.nodesState.ApplyProxies(msg)
+		m.connsState = m.connsState.SetPolicyGroups(m.nodesState.GroupNames)
 
 	case messages.ConfigModeMsg:
 		m.modeSequence = messages.NextNodeSequence()
@@ -134,6 +135,7 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		previousMode := m.nodesState.Mode
 		if msg.HasProxies {
 			m.nodesState = m.nodesState.ApplySnapshot(msg.Result)
+			m.connsState = m.connsState.SetPolicyGroups(m.nodesState.GroupNames)
 		}
 		if msg.HasMode {
 			m.nodesState = m.nodesState.ApplyConfigMode(msg.Result.Mode)
@@ -427,7 +429,7 @@ func (m *Model) applyStoredConfig(cfg *service.Config) {
 	m.settingsState.SetConfig(cfg)
 	m.subState = m.subState.WithDiffOptions(cfg.FileDiffOptions)
 	m.nodesState = m.nodesState.UpdateTestConfig(cfg.TestURL, cfg.Timeout)
-	m.connsState = m.connsState.UpdateTimeout(cfg.Timeout).SetDeviceAliases(cfg.DeviceAliases)
+	m.connsState = m.connsState.UpdateTimeout(cfg.Timeout).SetDeviceAliases(cfg.DeviceAliases).SetServices(m.configSvc, m.coreSvc)
 	if cfg.Language != previousLanguage {
 		i18n.SetLanguageOverride(cfg.Language)
 	}

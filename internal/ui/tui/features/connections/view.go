@@ -61,29 +61,32 @@ type PageState struct {
 	CurrentIPModalOpen   bool
 	CurrentIPModalScroll int
 	ReadOnly             bool
+	QuickRule            quickRuleModal
 }
 
 // RenderConnectionsPage 渲染连接监控页面
 func RenderConnectionsPage(state PageState) string {
-	// 详情模式优先级最高：渲染沉浸式连接详情（位于模式切换栏下方）
-	if state.DetailMode && state.SelectedConnection != nil {
-		return layoutConnectionDetail(state).content
-	}
-
-	if state.TopNModalMode {
-		return components.RenderTopNModalForDim(state.TopNModalItems, state.TopNDim, state.Width, state.Height, state.TopNModalScroll)
-	}
-
 	var page string
-	if state.ViewMode == ConnViewTraffic {
+	switch {
+	case state.DetailMode && state.SelectedConnection != nil:
+		page = layoutConnectionDetail(state).content
+	case state.TopNModalMode:
+		page = components.RenderTopNModalForDim(state.TopNModalItems, state.TopNDim, state.Width, state.Height, state.TopNModalScroll)
+	case state.ViewMode == ConnViewTraffic:
 		modeSwitch := renderConnModeSwitch(state)
 		content := []string{modeSwitch}
 		if !state.ReadOnly {
 			content = append(content, components.RenderCurrentIPBar(state.CurrentIP, state.Width))
 		}
 		page = renderTrafficTab(state, content)
-	} else {
+	default:
 		page = renderConnectionListTab(state)
+	}
+	if state.QuickRule.open {
+		return renderQuickRuleDialog(state.QuickRule, state.Width, state.Height).Overlay(page, true)
+	}
+	if state.DetailMode && state.SelectedConnection != nil || state.TopNModalMode {
+		return page
 	}
 	if state.DNS.open {
 		popup, _ := state.DNS.popup(state.Width, state.Height)
