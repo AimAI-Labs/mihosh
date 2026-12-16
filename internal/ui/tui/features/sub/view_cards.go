@@ -26,14 +26,19 @@ func renderList(state PageState, grid common.CardGrid) string {
 	if len(state.FilteredIdx) == 0 {
 		return common.MutedStyle().Render(i18n.T("sub.empty"))
 	}
+	var badges []string
+	var titleWidth int
+	if state.ListMode {
+		badges, titleWidth = state.listTitles(grid.Window)
+	}
 	list := grid.Render(func(i, width, height int) string {
+		selected := i == grid.Window.Selected
+		if state.ListMode {
+			return state.renderSubRow(i, selected, width, badges[i-grid.Window.Start], titleWidth)
+		}
 		p := state.Subs[state.FilteredIdx[i]]
 		active := p.UID == state.ActiveUID
 		updating := state.IsUpdating(p)
-		selected := i == grid.Window.Selected
-		if state.ListMode {
-			return renderSubRowFrame(p, i+1, active, updating, selected, width, state.UpdateAnimFrame)
-		}
 		return renderSubCardFrame(p, active, updating, selected, width, height, state.UpdateAnimFrame)
 	})
 	list = lipgloss.PlaceHorizontal(state.Width-subScrollWidth, lipgloss.Left, list)

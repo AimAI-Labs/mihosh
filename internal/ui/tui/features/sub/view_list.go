@@ -56,11 +56,27 @@ func subLayoutHit(x, y, width int) (listMode, hit bool) {
 	return x > separator, x != separator
 }
 
-func renderSubRow(p service.Profile, position int, active, updating, selected bool, width int) string {
-	return renderSubRowFrame(p, position, active, updating, selected, width, 0)
+// 可见行共用名称列宽，避免状态标签挤偏后面的列。
+func (s PageState) listTitles(window common.ListWindow) ([]string, int) {
+	badges := make([]string, window.End-window.Start)
+	titleWidth := 0
+	for i, idx := range s.FilteredIdx[window.Start:window.End] {
+		p := s.Subs[idx]
+		if s.IsUpdating(p) {
+			badges[i] = subscriptionUpdatingBadge(s.UpdateAnimFrame)
+		} else {
+			badges[i] = subscriptionStatusBadges(p, p.UID == s.ActiveUID)
+		}
+		if badges[i] != "" {
+			name := strings.Join(strings.Fields(ansi.Strip(p.Name)), " ")
+			titleWidth = max(titleWidth, min(common.DisplayWidth(name), 22)+1+common.DisplayWidth(badges[i]))
+		}
+	}
+	return badges, titleWidth
 }
 
-func renderSubRowFrame(p service.Profile, position int, active, updating, selected bool, width, animFrame int) string {
+func (s PageState) renderSubRow(i int, selected bool, width int, badges string, titleWidth int) string {
+	p := s.Subs[s.FilteredIdx[i]]
 	palette := theme.Current()
 	cell := func(text string, span int, color lipgloss.Color) string {
 		text = strings.Join(strings.Fields(ansi.Strip(text)), " ")
@@ -70,16 +86,14 @@ func renderSubRowFrame(p service.Profile, position int, active, updating, select
 	if selected {
 		cursor = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary)).Render(common.SymbolSelectActive)
 	}
-	if active {
+	if p.UID == s.ActiveUID {
 		mark = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Success)).Render("● ")
 	}
-	prefix := cursor + mark + " " + cell(fmt.Sprintf("%d.", position), 5, palette.Success) + " "
+	prefix := cursor + mark + " " + cell(fmt.Sprintf("%d.", i+1), 5, palette.Success) + " "
 	updated, updateColor := relativeTime(p.UpdatedAt), palette.Muted
-	badges := subscriptionStatusBadges(p, active)
-	if updating {
-		updated = subUpdateSpinner(animFrame) + " " + i18n.T("sub.updating")
+	if s.IsUpdating(p) {
+		updated = subUpdateSpinner(s.UpdateAnimFrame) + " " + i18n.T("sub.updating")
 		updateColor = palette.Info
-		badges = subscriptionUpdatingBadge(animFrame)
 	}
 
 	const uidWidth, kindWidth, timeWidth = 8, 6, 14
@@ -87,13 +101,7 @@ func renderSubRowFrame(p service.Profile, position int, active, updating, select
 	flex := available - uidWidth - kindWidth - timeWidth - 4
 	var row string
 	if flex >= 16 {
-		nameWidth := max(8, flex/8)
-		if badgeW := common.DisplayWidth(badges); badgeW > 0 {
-			cleanName := strings.Join(strings.Fields(ansi.Strip(p.Name)), " ")
-			desired := min(common.DisplayWidth(cleanName), 22) + 1 + badgeW
-			maxNameSlot := max(8, flex-10)
-			nameWidth = min(maxNameSlot, max(nameWidth, desired))
-		}
+		nameWidth := max(8, flex/8, min(titleWidth, flex-10))
 		nameCell := common.PadString(formatSubscriptionTitle(p.Name, palette.Bright, badges, nameWidth), nameWidth)
 		kindColor := palette.Primary
 		if p.Source.Kind == service.SourceLocal {

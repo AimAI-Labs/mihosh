@@ -179,10 +179,22 @@ func TestSubscriptionCardKeepsDownloadAndApplyStatesDistinct(t *testing.T) {
 	assert.Less(t, strings.Index(titleLine, "Work"), strings.Index(titleLine, i18n.T("sub.update.pending")))
 	assert.Contains(t, card, relativeTime(p.UpdatedAt))
 
-	row := ansi.Strip(renderSubRow(p, 1, true, false, true, 100))
+	row := ansi.Strip(renderSingleSubRow(p, true, false, 100, 0))
 	assert.Contains(t, row, i18n.T("sub.update.pending"))
 	assert.Contains(t, row, i18n.T("sub.apply.failed"))
 	assert.Less(t, strings.Index(row, "Work"), strings.Index(row, i18n.T("sub.update.pending")))
+}
+
+func renderSingleSubRow(p service.Profile, active, updating bool, width, frame int) string {
+	state := PageState{
+		Subs: []service.Profile{p}, FilteredIdx: []int{0}, ListMode: true,
+		Width: width + subScrollWidth, Height: 24, UpdateAnimFrame: frame,
+		UpdatingUIDs: map[string]bool{p.UID: updating},
+	}
+	if active {
+		state.ActiveUID = p.UID
+	}
+	return renderList(state, layoutSubList(state))
 }
 
 func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
@@ -229,7 +241,7 @@ func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
 				assert.Less(t, strings.Index(cardLines[1], p.Name), strings.Index(cardLines[1], "["+label+"]"))
 				assert.Contains(t, cardLines[1], "[↻] [⇄]")
 
-				row := ansi.Strip(renderSubRow(p, 1, tc.active, false, false, 110))
+				row := ansi.Strip(renderSingleSubRow(p, tc.active, false, 110, 0))
 				nameIdx := strings.Index(row, p.Name)
 				badgeIdx := strings.Index(row, "["+label+"]")
 				uidIdx := strings.Index(row, p.UID)
@@ -258,6 +270,49 @@ func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
 	tiny := strings.Split(ansi.Strip(renderSubCard(longProfile, false, false, false, 12, subCardHeight)), "\n")[1]
 	assert.Equal(t, 12, lipgloss.Width(tiny))
 	assert.NotContains(t, tiny, "[↻] [⇄]")
+}
+
+func TestSubscriptionListAlignsColumnsWithStatusBadges(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	source := profile.SubSource{Kind: profile.SourceRemote, URL: "https://example.com/sub"}
+	subs := []profile.Profile{
+		{UID: "offscreen", Name: "Hidden", Source: source},
+		{UID: "uid1", Name: "Work", Source: source},
+		{UID: "uid2", Name: "订阅B", Source: source, Update: profile.UpdateState{Fetch: profile.FetchReady, Apply: profile.ApplyWaiting}},
+		{UID: "uid3", Name: "常用订阅", Source: source, Update: profile.UpdateState{Fetch: profile.FetchReady, Apply: profile.ApplyApplied}},
+	}
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
+		for _, width := range []int{110, 80, 48, 24} {
+			t.Run(fmt.Sprintf("%s/%d", lang, width), func(t *testing.T) {
+				state := State{}.ApplySubs(subs, "uid3").ToPageState(width, subFixedLines+4)
+				state.ListMode = true
+				state.ScrollTop, state.Selected = 1, 2
+				rows := strings.Split(ansi.Strip(renderList(state, layoutSubList(state))), "\n")
+				require.Len(t, rows, 3)
+				if width == 110 {
+					assert.Contains(t, rows[1], "订阅B ["+i18n.T("sub.apply.waiting")+"]")
+				}
+				columns := []string{}
+				if width >= 80 {
+					columns = append(columns, "uid", "remote", "https://")
+				}
+				if width >= 48 {
+					columns = append(columns, i18n.T("sub.never_updated"))
+				}
+				for _, row := range rows {
+					assert.LessOrEqual(t, lipgloss.Width(row), width)
+					for _, col := range columns {
+						before, _, found := strings.Cut(row, col)
+						require.True(t, found, "%q missing from %q", col, row)
+						first, _, _ := strings.Cut(rows[0], col)
+						assert.Equal(t, lipgloss.Width(first), lipgloss.Width(before), "%q in %q", col, row)
+					}
+				}
+			})
+		}
+	}
 }
 
 func TestSubscriptionUpdatingCardAndListAnimateClockwise(t *testing.T) {
@@ -306,7 +361,7 @@ func TestSubscriptionUpdatingCardAndListAnimateClockwise(t *testing.T) {
 			assert.Contains(t, lines1[1], spin1)
 			assert.Contains(t, lines1[3], spin1+" "+i18n.T("sub.updating"))
 
-			row1 := ansi.Strip(renderSubRowFrame(remote, 1, true, true, false, 100, 1))
+			row1 := ansi.Strip(renderSingleSubRow(remote, true, true, 100, 1))
 			assert.Contains(t, row1, "RemoteSub "+badge1)
 			assert.Contains(t, row1, spin1+" "+i18n.T("sub.updating"))
 		})
