@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
@@ -13,6 +14,8 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type siteEditorState struct {
@@ -191,13 +194,17 @@ type siteEditorLayout struct {
 }
 
 func layoutSiteEditorDialog(ed siteEditorState, width, height int) siteEditorLayout {
-	panelW := dialog.PanelWidth(width, 66)
+	panelW := dialog.PanelWidth(width, 76)
 	innerW := max(24, panelW-4)
 
 	title := i18n.T("conns.site_editor.title")
 	labelStyle := common.TokyoCyanStyle()
+	headerStyle := common.TokyoHeaderStyle()
 	normalStyle := common.TokyoTextStyle()
-	selectedStyle := common.TokyoGreenStyle()
+	selectedStyle := lipgloss.NewStyle().
+		Background(theme.Resolve(common.TokyoSelected())).
+		Foreground(theme.Resolve(common.TokyoCyan())).
+		Bold(true)
 	mutedStyle := common.TokyoMutedStyle()
 	errStyle := common.TokyoRedStyle()
 
@@ -220,10 +227,32 @@ func layoutSiteEditorDialog(ed siteEditorState, width, height int) siteEditorLay
 			{Key: "Esc", Desc: i18n.T("settings.sync.back"), Tone: common.InlineHelpToneWarning},
 		}
 	} else {
-		lay.listStart = len(lines)
 		if len(ed.items) == 0 {
+			lay.listStart = len(lines)
 			lines = append(lines, mutedStyle.Render(i18n.T("conns.site_editor.empty")))
 		} else {
+			prefixW := common.DisplayWidth(common.SymbolSelectActive)
+			blankPrefix := strings.Repeat(" ", prefixW)
+			idxW := max(1, len(fmt.Sprintf("%d", len(ed.items))))
+			nameLabel := i18n.T("conns.site_editor.name_label")
+			urlLabel := i18n.T("conns.site_editor.url_label")
+
+			nameW := common.DisplayWidth(nameLabel)
+			for _, item := range ed.items {
+				nameW = max(nameW, common.DisplayWidth(item.Name))
+			}
+			maxNameW := max(8, min(20, (innerW-prefixW-idxW-4)/3))
+			nameW = min(nameW, maxNameW)
+			urlW := max(1, innerW-prefixW-idxW-2-nameW-2)
+
+			headerRow := blankPrefix +
+				fmt.Sprintf("%*s", idxW, "#") + "  " +
+				common.PadString(ansi.Truncate(nameLabel, nameW, "…"), nameW) + "  " +
+				ansi.Truncate(urlLabel, urlW, "…")
+			lines = append(lines, headerStyle.Render(headerRow))
+			lines = append(lines, dialog.Divider(innerW))
+			lay.listStart = len(lines)
+
 			maxRows := min(10, len(ed.items))
 			start := max(0, min(ed.cursor-maxRows/2, len(ed.items)-maxRows))
 			end := min(len(ed.items), start+maxRows)
@@ -231,14 +260,15 @@ func layoutSiteEditorDialog(ed siteEditorState, width, height int) siteEditorLay
 			lay.listVisible = end - start
 			for i := start; i < end; i++ {
 				item := ed.items[i]
-				prefix := "  "
-				style := normalStyle
+				idxCell := fmt.Sprintf("%*d", idxW, i+1)
+				nameCell := common.PadString(ansi.Truncate(item.Name, nameW, "…"), nameW)
+				urlCell := ansi.Truncate(item.URL, urlW, "…")
 				if i == ed.cursor {
-					prefix = common.SymbolSelectActive
-					style = selectedStyle
+					rowText := common.SymbolSelectActive + idxCell + "  " + nameCell + "  " + urlCell
+					lines = append(lines, selectedStyle.Render(common.PadString(rowText, innerW)))
+					continue
 				}
-				line := fmt.Sprintf("%s%s  %s", prefix, item.Name, item.URL)
-				lines = append(lines, style.Render(common.TruncateDisplay(line, innerW)))
+				lines = append(lines, blankPrefix+mutedStyle.Render(idxCell)+"  "+normalStyle.Render(nameCell)+"  "+mutedStyle.Render(urlCell))
 			}
 		}
 		if ed.errText != "" {
@@ -257,7 +287,7 @@ func layoutSiteEditorDialog(ed siteEditorState, width, height int) siteEditorLay
 		Body:          lines,
 		ShowButtons:   true,
 		FooterHints:   hints,
-		MaxWidth:      66,
+		MaxWidth:      76,
 		Width:         width,
 		Height:        height,
 		ReserveBottom: 1,

@@ -1,10 +1,15 @@
 package connections
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -97,4 +102,51 @@ func TestSiteEditorMouseInteractionAndNoLeak(t *testing.T) {
 	s, cmd := s.HandleMouseLeft(0, 0, 100, 30)
 	assert.False(t, s.siteEditor.open)
 	assert.Nil(t, cmd)
+}
+
+func TestSiteEditorTableColumnAlignmentAndNarrowWidth(t *testing.T) {
+	i18n.Init()
+
+	s := NewState("", nil, nil, 5000, nil).SetCustomProbes([]model.SiteTestConfig{
+		{Name: "GH", URL: "https://github.com"},
+		{Name: "OpenAI API", URL: "https://api.openai.com"},
+		{Name: "谷歌测速", URL: "https://www.google.com/generate_204"},
+	}, nil)
+	s.openSiteEditor()
+	require.True(t, s.siteEditor.open)
+
+	lay := layoutSiteEditorDialog(s.siteEditor, 100, 30)
+	require.Equal(t, 2, lay.listStart)
+
+	rendered := ansi.Strip(lay.modal.Dialog.View())
+	viewLines := strings.Split(rendered, "\n")
+	for _, line := range viewLines {
+		require.LessOrEqual(t, lipgloss.Width(line), 100)
+	}
+
+	left, top, _, _ := lay.modal.Dialog.Bounds()
+	headerLine := viewLines[top+1]
+	urlLabel := i18n.T("conns.site_editor.url_label")
+	require.Contains(t, headerLine, i18n.T("conns.site_editor.name_label"))
+	require.Contains(t, headerLine, urlLabel)
+
+	urlCol := common.DisplayWidth(headerLine[:strings.Index(headerLine, urlLabel)])
+	for idx, expectedURL := range []string{"https://github.com", "https://api.openai.com", "https://www.google.com"} {
+		rowLine := viewLines[top+1+lay.listStart+idx]
+		pos := strings.Index(rowLine, expectedURL)
+		require.Greater(t, pos, 0, "expected URL %q on row %d: %q", expectedURL, idx, rowLine)
+		require.Equal(t, urlCol, common.DisplayWidth(rowLine[:pos]), "URL column misaligned on row %d: %q", idx, rowLine)
+	}
+
+	// Clicking the table header does not change cursor; clicking row 2 selects row 2.
+	s, _ = s.HandleMouseLeft(left+4, top+1, 100, 30)
+	assert.Equal(t, 0, s.siteEditor.cursor)
+	s, _ = s.HandleMouseLeft(left+4, top+1+lay.listStart+2, 100, 30)
+	assert.Equal(t, 2, s.siteEditor.cursor)
+
+	// Narrow viewport clips cleanly without wrapping any row past viewport width.
+	narrowLay := layoutSiteEditorDialog(s.siteEditor, 44, 24)
+	for _, line := range strings.Split(ansi.Strip(narrowLay.modal.Dialog.View()), "\n") {
+		require.LessOrEqual(t, lipgloss.Width(line), 44)
+	}
 }
