@@ -270,3 +270,12 @@ func TestUninstallKeepsUnrecognizedStateAndBackups(t *testing.T) {
 		require.FileExists(t, filepath.Join(root, name))
 	}
 }
+
+func TestUninstallRemovesOwnedStatusCacheJSON(t *testing.T) {
+	svc, root, _, _ := setupUninstallFixture(t, &stubUninstallServices{}, false)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "status-cache.json"), []byte(`{"entries":{"endpoint:http://127.0.0.1:9090":{"updated_at":1}}}`), 0600))
+	res, err := svc.Uninstall(t.Context(), UninstallOptions{})
+	require.NoError(t, err)
+	require.Empty(t, res.Warnings)
+	require.NoDirExists(t, root)
+}

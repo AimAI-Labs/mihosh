@@ -458,7 +458,8 @@ func ownedStateFile(root fs.FS, entry fs.DirEntry) bool {
 	defer f.Close()
 	decoder := json.NewDecoder(io.LimitReader(f, 4<<20))
 	decoder.DisallowUnknownFields()
-	if entry.Name() == "controllers.json" {
+	switch entry.Name() {
+	case "controllers.json":
 		var saved []SavedController
 		if decoder.Decode(&saved) != nil || saved == nil {
 			return false
@@ -468,7 +469,14 @@ func ownedStateFile(root fs.FS, entry fs.DirEntry) bool {
 				return false
 			}
 		}
-	} else {
+	case "status-cache.json":
+		var cache struct {
+			Entries map[string]json.RawMessage `json:"entries"`
+		}
+		if decoder.Decode(&cache) != nil || cache.Entries == nil {
+			return false
+		}
+	default:
 		var cache struct {
 			Scope   string                     `json:"scope"`
 			Results map[string]json.RawMessage `json:"results"`
@@ -504,7 +512,7 @@ func uninstallConfigEntries(root fs.FS) (owned []string, allOwned bool, err erro
 					allOwned = false
 				}
 			}
-		case "controllers.json", "unlock-results.json":
+		case "controllers.json", "unlock-results.json", "status-cache.json":
 			if ownedStateFile(root, entry) {
 				owned = append(owned, entry.Name())
 			} else {
