@@ -54,7 +54,7 @@ func checkUpdateRedirect(req *http.Request, via []*http.Request) error {
 func (c updateHTTPClient) Do(req *http.Request) (*http.Response, error) {
 	resp, err := c.primary.Do(req)
 	if c.fallback == nil || req.Context().Err() != nil || errors.Is(err, errUpdateRedirect) ||
-		(err == nil && resp.StatusCode == http.StatusOK) {
+		(err == nil && (resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNotModified)) {
 		return resp, err
 	}
 	if err == nil {

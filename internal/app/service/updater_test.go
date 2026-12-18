@@ -487,3 +487,35 @@ func TestUpdateRequestFallsBackToConfiguredProxyAndHonorsCancellation(t *testing
 		t.Fatalf("canceled request reached the fallback: calls=%d, err=%v", proxyCalls.Load(), err)
 	}
 }
+
+func TestUpdateHTTPClientPreserves304WithoutFallback(t *testing.T) {
+	var directCalls, proxyCalls atomic.Int32
+	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		directCalls.Add(1)
+		w.WriteHeader(http.StatusNotModified)
+	}))
+	defer direct.Close()
+
+	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxyCalls.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer fallback.Close()
+
+	client := updateHTTPClient{
+		primary:  direct.Client(),
+		fallback: fallback.Client(),
+	}
+	req, err := http.NewRequest(http.MethodGet, direct.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotModified || directCalls.Load() != 1 || proxyCalls.Load() != 0 {
+		t.Fatalf("expected direct 304 without fallback, got status=%d direct=%d proxy=%d", resp.StatusCode, directCalls.Load(), proxyCalls.Load())
+	}
+}
