@@ -173,6 +173,11 @@ func buildWSURL(baseURL, secret, endpoint string) string {
 
 // Start 启动WebSocket连接。取消中的上一次启动退出后才能再次启动。
 func (c *WSClient) Start(ctx context.Context) error {
+	return c.StartStreams(ctx, WSMemory, WSTraffic, WSConnections, WSLogs)
+}
+
+// StartStreams 启动指定的 WebSocket 流。未指定时启动全部流。
+func (c *WSClient) StartStreams(ctx context.Context, selected ...WSStream) error {
 	c.mu.Lock()
 	for c.run != nil {
 		run := c.run
@@ -202,31 +207,47 @@ func (c *WSClient) Start(ctx context.Context) error {
 		level = "debug"
 	}
 
+	if len(selected) == 0 {
+		selected = []WSStream{WSMemory, WSTraffic, WSConnections, WSLogs}
+	}
+	seen := make(map[WSStream]struct{}, len(selected))
 	var streams sync.WaitGroup
-	streams.Go(func() {
-		connectStream(c, run, WSMemory, "memory", func(d MemoryData, generation uint64) {
-			d.Generation = generation
-			deliverWS(c, &c.memoryHandler, d)
-		})
-	})
-	streams.Go(func() {
-		connectStream(c, run, WSTraffic, "traffic", func(d TrafficData, generation uint64) {
-			d.Generation = generation
-			deliverWS(c, &c.trafficHandler, d)
-		})
-	})
-	streams.Go(func() {
-		connectStream(c, run, WSConnections, "connections", func(d ConnectionsData, generation uint64) {
-			d.Generation = generation
-			deliverWS(c, &c.connectionsHandler, d)
-		})
-	})
-	streams.Go(func() {
-		connectStream(c, run, WSLogs, "logs?level="+url.QueryEscape(level), func(d LogData, generation uint64) {
-			d.Generation = generation
-			deliverWS(c, &c.logsHandler, d)
-		})
-	})
+	for _, stream := range selected {
+		if _, dup := seen[stream]; dup {
+			continue
+		}
+		seen[stream] = struct{}{}
+		switch stream {
+		case WSMemory:
+			streams.Go(func() {
+				connectStream(c, run, WSMemory, "memory", func(d MemoryData, generation uint64) {
+					d.Generation = generation
+					deliverWS(c, &c.memoryHandler, d)
+				})
+			})
+		case WSTraffic:
+			streams.Go(func() {
+				connectStream(c, run, WSTraffic, "traffic", func(d TrafficData, generation uint64) {
+					d.Generation = generation
+					deliverWS(c, &c.trafficHandler, d)
+				})
+			})
+		case WSConnections:
+			streams.Go(func() {
+				connectStream(c, run, WSConnections, "connections", func(d ConnectionsData, generation uint64) {
+					d.Generation = generation
+					deliverWS(c, &c.connectionsHandler, d)
+				})
+			})
+		case WSLogs:
+			streams.Go(func() {
+				connectStream(c, run, WSLogs, "logs?level="+url.QueryEscape(level), func(d LogData, generation uint64) {
+					d.Generation = generation
+					deliverWS(c, &c.logsHandler, d)
+				})
+			})
+		}
+	}
 	go func() {
 		streams.Wait()
 		run.cancel()

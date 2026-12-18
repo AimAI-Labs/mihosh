@@ -8,11 +8,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 )
@@ -209,23 +211,33 @@ func sshArgs(spec ControllerAddress) []string {
 }
 
 func dialSSHController(ctx context.Context, spec ControllerAddress) (net.Conn, error) {
-	cmd := sshCommandBuilder(ctx, sshArgs(spec))
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// Bind the SSH tunnel process lifetime to the connection (closed via Close/AfterFunc)
+	// rather than the dial/handshake context, which websocket.Dialer cancels on return.
+	procCtx, procCancel := context.WithCancel(context.Background())
+	cmd := sshCommandBuilder(procCtx, sshArgs(spec))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		procCancel()
 		return nil, err
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		procCancel()
 		_ = stdin.Close()
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
+		procCancel()
 		_ = stdin.Close()
 		_ = stdout.Close()
 		return nil, fmt.Errorf("start ssh tunnel: %w", err)
 	}
 	return &sshStdioConn{
 		cmd:    cmd,
+		cancel: procCancel,
 		stdin:  stdin,
 		stdout: stdout,
 		local:  dummyAddr("ssh-local"),
@@ -239,29 +251,99 @@ func (a dummyAddr) Network() string { return "ssh" }
 func (a dummyAddr) String() string  { return string(a) }
 
 type sshStdioConn struct {
-	cmd       *exec.Cmd
-	stdin     io.WriteCloser
-	stdout    io.ReadCloser
-	local     net.Addr
-	remote    net.Addr
-	closeOnce sync.Once
+	cmd          *exec.Cmd
+	cancel       context.CancelFunc
+	stdin        io.WriteCloser
+	stdout       io.ReadCloser
+	local        net.Addr
+	remote       net.Addr
+	closeOnce    sync.Once
+	mu           sync.Mutex
+	readTimer    *time.Timer
+	readTimedOut atomic.Bool
 }
 
-func (c *sshStdioConn) Read(b []byte) (int, error)  { return c.stdout.Read(b) }
+func (c *sshStdioConn) Read(b []byte) (int, error) {
+	n, err := c.stdout.Read(b)
+	if err != nil && c.readTimedOut.Load() {
+		return n, os.ErrDeadlineExceeded
+	}
+	return n, err
+}
+
 func (c *sshStdioConn) Write(b []byte) (int, error) { return c.stdin.Write(b) }
 func (c *sshStdioConn) LocalAddr() net.Addr         { return c.local }
 func (c *sshStdioConn) RemoteAddr() net.Addr        { return c.remote }
-func (c *sshStdioConn) SetDeadline(time.Time) error { return nil }
+
+func (c *sshStdioConn) SetDeadline(t time.Time) error {
+	return errors.Join(c.SetReadDeadline(t), c.SetWriteDeadline(t))
+}
+
 func (c *sshStdioConn) SetReadDeadline(t time.Time) error {
+	if f, ok := c.stdout.(interface{ SetReadDeadline(time.Time) error }); ok {
+		if err := f.SetReadDeadline(t); err == nil || !errors.Is(err, os.ErrNoDeadline) {
+			return err
+		}
+	}
+	c.mu.Lock()
+	if c.readTimer != nil {
+		c.readTimer.Stop()
+		c.readTimer = nil
+	}
+	if t.IsZero() {
+		c.readTimedOut.Store(false)
+		c.mu.Unlock()
+		return nil
+	}
+	d := time.Until(t)
+	if d <= 0 {
+		c.readTimedOut.Store(true)
+		c.mu.Unlock()
+		_ = c.Close()
+		return nil
+	}
+	c.readTimedOut.Store(false)
+	var timer *time.Timer
+	timer = time.AfterFunc(d, func() {
+		c.mu.Lock()
+		active := c.readTimer == timer
+		if active {
+			c.readTimer = nil
+		}
+		c.mu.Unlock()
+		if !active {
+			return
+		}
+		c.readTimedOut.Store(true)
+		_ = c.Close()
+	})
+	c.readTimer = timer
+	c.mu.Unlock()
 	return nil
 }
+
 func (c *sshStdioConn) SetWriteDeadline(t time.Time) error {
+	if f, ok := c.stdin.(interface{ SetWriteDeadline(time.Time) error }); ok {
+		if err := f.SetWriteDeadline(t); err != nil && !errors.Is(err, os.ErrNoDeadline) {
+			return err
+		}
+	}
 	return nil
 }
 
 func (c *sshStdioConn) Close() error {
+	c.mu.Lock()
+	if c.readTimer != nil {
+		c.readTimer.Stop()
+		c.readTimer = nil
+	}
+	c.mu.Unlock()
+
 	var err error
 	c.closeOnce.Do(func() {
+		if c.cancel != nil {
+			c.cancel()
+		}
 		err = errors.Join(c.stdin.Close(), c.stdout.Close())
 		if c.cmd != nil {
 			if c.cmd.Process != nil {

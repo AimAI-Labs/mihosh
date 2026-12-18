@@ -324,3 +324,43 @@ func awaitWS[T any](t *testing.T, events <-chan T) T {
 		return zero
 	}
 }
+
+func TestWSClientStartStreamsOnlyConnectsSelected(t *testing.T) {
+	paths := make(chan string, 8)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		paths <- r.URL.Path
+		if r.URL.Path == "/logs" {
+			_ = conn.WriteJSON(LogData{Type: "info", Payload: "only-logs"})
+		}
+		_, _, _ = conn.ReadMessage()
+	}))
+	defer server.Close()
+
+	client := NewWSClient(server.URL, "")
+	logs := make(chan LogData, 1)
+	client.SetLogsHandler(func(d LogData) { logs <- d })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	if err := client.StartStreams(ctx, WSLogs); err != nil {
+		t.Fatal(err)
+	}
+	defer client.Stop()
+
+	got := awaitWS(t, logs)
+	if got.Payload != "only-logs" {
+		t.Fatalf("unexpected log payload: %+v", got)
+	}
+	if p := awaitWS(t, paths); p != "/logs" {
+		t.Fatalf("expected /logs, got %s", p)
+	}
+	select {
+	case extra := <-paths:
+		t.Fatalf("unexpected extra stream connected: %s", extra)
+	case <-time.After(150 * time.Millisecond):
+	}
+}

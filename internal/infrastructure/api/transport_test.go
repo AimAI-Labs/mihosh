@@ -3,11 +3,15 @@ package api
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -121,4 +125,98 @@ func TestSSHTunnelTransportWithMockRelay(t *testing.T) {
 	assert.Equal(t, "ssh-ok", ver.Version)
 	assert.Contains(t, capturedArgs, "127.0.0.1:9090")
 	assert.Contains(t, capturedArgs, "ops@bastion.lan")
+}
+
+func TestSSHRelayHelperProcess(t *testing.T) {
+	target := os.Getenv("MIHOSH_TEST_SSH_RELAY_TARGET")
+	if target == "" {
+		return
+	}
+	conn, err := net.Dial("tcp", target)
+	if err != nil {
+		os.Exit(2)
+	}
+	defer func() { _ = conn.Close() }()
+	done := make(chan struct{}, 2)
+	go func() {
+		_, _ = io.Copy(conn, os.Stdin)
+		if tc, ok := conn.(*net.TCPConn); ok {
+			_ = tc.CloseWrite()
+		}
+		done <- struct{}{}
+	}()
+	go func() {
+		_, _ = io.Copy(os.Stdout, conn)
+		done <- struct{}{}
+	}()
+	<-done
+	os.Exit(0)
+}
+
+func TestSSHTunnelWebSocketStaysAliveAndDetectsStall(t *testing.T) {
+	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
+	var trafficCount atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		if r.URL.Path == "/traffic" {
+			if trafficCount.Add(1) == 1 {
+				_ = conn.WriteJSON(TrafficData{Up: 321, Down: 654})
+			}
+		}
+		_, _, _ = conn.ReadMessage()
+	}))
+	defer srv.Close()
+
+	target := strings.TrimPrefix(srv.URL, "http://")
+	origBuilder := sshCommandBuilder
+	defer func() { sshCommandBuilder = origBuilder }()
+	sshCommandBuilder = func(ctx context.Context, _ []string) *exec.Cmd {
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSSHRelayHelperProcess$")
+		cmd.Env = append(os.Environ(), "MIHOSH_TEST_SSH_RELAY_TARGET="+target)
+		return cmd
+	}
+
+	ws := NewWSClient("ssh://ops@bastion.lan:2222/"+target, "")
+	ws.periodicIdle = 200 * time.Millisecond
+
+	received := make(chan TrafficData, 2)
+	statuses := make(chan WSStatus, 8)
+	ws.SetTrafficHandler(func(d TrafficData) {
+		select {
+		case received <- d:
+		default:
+		}
+	})
+	ws.SetStatusHandler(func(st WSStatus) {
+		statuses <- st
+	})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	require.NoError(t, ws.StartStreams(ctx, WSTraffic))
+	defer ws.Stop()
+
+	select {
+	case msg := <-received:
+		assert.Equal(t, int64(321), msg.Up)
+		assert.Equal(t, int64(654), msg.Down)
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for traffic message over SSH tunnel")
+	}
+
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case st := <-statuses:
+			if st.Err == ErrStreamStalled {
+				return
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for ErrStreamStalled over SSH tunnel")
+		}
+	}
 }
