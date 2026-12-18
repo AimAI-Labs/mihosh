@@ -3,6 +3,7 @@ package sync
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,14 +23,15 @@ type webdavEntry struct {
 }
 
 type fakeWebDAVServer struct {
-	mu       gosync.Mutex
-	user     string
-	pass     string
-	files    map[string]webdavEntry
-	dirs     map[string]bool
-	seq      int
-	tamper   map[string][]byte
-	force412 bool
+	mu          gosync.Mutex
+	user        string
+	pass        string
+	files       map[string]webdavEntry
+	dirs        map[string]bool
+	seq         int
+	tamper      map[string][]byte
+	force412    bool
+	deleteCalls int
 }
 
 func newFakeWebDAVServer(user, pass string) *fakeWebDAVServer {
@@ -116,6 +118,7 @@ func (f *fakeWebDAVServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", etag)
 		w.WriteHeader(http.StatusCreated)
 	case http.MethodDelete:
+		f.deleteCalls++
 		delete(f.files, p)
 		w.WriteHeader(http.StatusNoContent)
 	default:
@@ -193,7 +196,7 @@ func TestWebDAVStoreRoundTripHistoryAndConflicts(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, payload2, hist2.Payload)
 
-	// HTTP 412 If-Match failure maps to ErrRevisionConflict.
+	// HTTP 412 If-Match failure maps to ErrRevisionConflict and does NOT corrupt active remote state.
 	fake.mu.Lock()
 	fake.force412 = true
 	fake.mu.Unlock()
@@ -203,12 +206,91 @@ func TestWebDAVStoreRoundTripHistoryAndConflicts(t *testing.T) {
 	fake.force412 = false
 	fake.mu.Unlock()
 
-	// Corrupted payload triggers ErrIntegrityMismatch.
+	afterConflict, err := store.Pull(ctx, "laptop")
+	require.NoError(t, err)
+	require.Equal(t, int64(2), afterConflict.Meta.Revision)
+	require.Equal(t, payload2, afterConflict.Payload)
+
+	// Corrupted active archive payload triggers ErrIntegrityMismatch.
 	fake.mu.Lock()
-	fake.tamper["/mihosh-sync/laptop/latest.tar.gz"] = []byte("corrupted")
+	var activeMeta webdavSnapshotMeta
+	require.NoError(t, json.Unmarshal(fake.files["/mihosh-sync/laptop/latest.json"].data, &activeMeta))
+	require.NotEmpty(t, activeMeta.ArchiveFile)
+	fake.tamper["/mihosh-sync/laptop/"+activeMeta.ArchiveFile] = []byte("corrupted")
 	fake.mu.Unlock()
 	_, err = store.Pull(ctx, "laptop")
 	require.ErrorIs(t, err, ErrIntegrityMismatch)
+}
+
+func TestWebDAVStoreKeysEscapingLegacyAndO1Pruning(t *testing.T) {
+	fake := newFakeWebDAVServer("alice", "s3cr3t")
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+
+	authURL := strings.Replace(srv.URL, "http://", "webdav://alice:s3cr3t@", 1) + "/mihosh-sync"
+	store, err := OpenStore(context.Background(), authURL)
+	require.NoError(t, err)
+	defer func() { _ = store.Close() }()
+
+	ctx := context.Background()
+
+	// Path traversal / invalid profile keys must be rejected.
+	for _, badKey := range []string{"..", ".", "a/b", `a\b`} {
+		_, err := store.Status(ctx, badKey)
+		require.Error(t, err)
+		err = store.Push(ctx, Snapshot{Meta: SnapshotMeta{ProfileKey: badKey}, Payload: []byte("p")}, Revision{})
+		require.Error(t, err)
+	}
+
+	// Non-ASCII and spaces must be single-encoded (no %2520 double encoding).
+	unicodeKey := "家里 my key"
+	payload := []byte("unicode-payload")
+	require.NoError(t, store.Push(ctx, Snapshot{
+		Meta:    SnapshotMeta{ProfileKey: unicodeKey, SHA256: PayloadSHA256(payload)},
+		Payload: payload,
+	}, Revision{}))
+	fake.mu.Lock()
+	_, existsUnescaped := fake.files["/mihosh-sync/"+unicodeKey+"/latest.json"]
+	fake.mu.Unlock()
+	require.True(t, existsUnescaped)
+	pulled, err := store.Pull(ctx, unicodeKey)
+	require.NoError(t, err)
+	require.Equal(t, payload, pulled.Payload)
+
+	// Legacy remote snapshot without archive_file falls back to latest.tar.gz.
+	legacyPayload := []byte("legacy-tar-gz")
+	legacyMetaBytes, err := json.Marshal(SnapshotMeta{
+		ProfileKey: "legacy",
+		Revision:   1,
+		SHA256:     PayloadSHA256(legacyPayload),
+	})
+	require.NoError(t, err)
+	fake.mu.Lock()
+	fake.files["/mihosh-sync/legacy/latest.json"] = webdavEntry{data: legacyMetaBytes, etag: `"legacy-1"`}
+	fake.files["/mihosh-sync/legacy/latest.tar.gz"] = webdavEntry{data: legacyPayload}
+	fake.mu.Unlock()
+	gotLegacy, err := store.Pull(ctx, "legacy")
+	require.NoError(t, err)
+	require.Equal(t, legacyPayload, gotLegacy.Payload)
+
+	// O(1) pruning: pushing 15 revisions issues bounded DELETEs per push rather than O(N).
+	revSHA := ""
+	for i := int64(0); i < 15; i++ {
+		p := fmt.Appendf(nil, "payload-%d", i)
+		sha := PayloadSHA256(p)
+		fake.mu.Lock()
+		fake.deleteCalls = 0
+		fake.mu.Unlock()
+		require.NoError(t, store.Push(ctx, Snapshot{
+			Meta:    SnapshotMeta{ProfileKey: "prune-test", SHA256: sha},
+			Payload: p,
+		}, Revision{Number: i, SHA256: revSHA}))
+		fake.mu.Lock()
+		deletes := fake.deleteCalls
+		fake.mu.Unlock()
+		require.LessOrEqual(t, deletes, 3)
+		revSHA = sha
+	}
 }
 
 func TestWebDAVStoreAuthAndSizeLimits(t *testing.T) {

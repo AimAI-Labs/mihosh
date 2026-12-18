@@ -3,6 +3,7 @@ package sync
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -22,6 +24,33 @@ const (
 	webdavMetaLimitBytes    = 1 << 20
 	webdavDefaultTimeout    = 30 * time.Second
 )
+
+type webdavSnapshotMeta struct {
+	SnapshotMeta
+	ArchiveFile string `json:"archive_file,omitempty"`
+}
+
+func validateWebDAVProfileKey(key string) error {
+	if key == "" || key == "." || key == ".." || strings.ContainsAny(key, "/\\") || strings.ContainsFunc(key, unicode.IsControl) {
+		return fmt.Errorf("invalid sync profile key %q", key)
+	}
+	return nil
+}
+
+func resolveWebDAVArchiveRel(meta webdavSnapshotMeta, fallback string) (string, error) {
+	rel := strings.TrimSpace(meta.ArchiveFile)
+	if rel == "" {
+		return fallback, nil
+	}
+	if strings.HasPrefix(rel, "/") || strings.Contains(rel, "\\") {
+		return "", fmt.Errorf("invalid archive path %q: %w", rel, ErrInvalidArchive)
+	}
+	cleaned := path.Clean(rel)
+	if cleaned != webdavLatestArchiveFile && !strings.HasPrefix(cleaned, webdavHistoryDir+"/") {
+		return "", fmt.Errorf("invalid archive path %q: %w", rel, ErrInvalidArchive)
+	}
+	return cleaned, nil
+}
 
 // IsWebDAVDSN reports whether dsn uses an HTTP/WebDAV URL scheme.
 func IsWebDAVDSN(dsn string) bool {
@@ -131,6 +160,9 @@ func (s *WebDAVStore) Push(ctx context.Context, snap Snapshot, expected Revision
 		ctx = context.Background()
 	}
 	key := NormalizeProfileKey(snap.Meta.ProfileKey)
+	if err := validateWebDAVProfileKey(key); err != nil {
+		return err
+	}
 	if len(snap.Payload) == 0 {
 		return errors.New("sync payload is empty")
 	}
@@ -148,7 +180,7 @@ func (s *WebDAVStore) Push(ctx context.Context, snap Snapshot, expected Revision
 	}
 	snap.Meta.ProfileKey = key
 
-	if err := s.ensureDir(ctx, key, ""); err != nil {
+	if err := s.ensureDir(ctx, key, webdavHistoryDir); err != nil {
 		return err
 	}
 
@@ -165,18 +197,22 @@ func (s *WebDAVStore) Push(ctx context.Context, snap Snapshot, expected Revision
 		if current.Revision != expected.Number || (expected.SHA256 != "" && current.SHA256 != expected.SHA256) {
 			return ErrRevisionConflict
 		}
-		if archiveErr := s.archivePreviousRevision(ctx, key, current); archiveErr != nil {
-			return archiveErr
-		}
 		snap.Meta.Revision = current.Revision + 1
 	}
 
-	if err := s.putBytes(ctx, key, webdavLatestArchiveFile, "application/gzip", snap.Payload, ""); err != nil {
+	// Upload each push's archive to a unique revision-scoped path before CAS-committing latest.json
+	// so failed or concurrent pushes never overwrite the active snapshot's payload.
+	archiveRel := path.Join(webdavHistoryDir, fmt.Sprintf("rev-%d-%s.tar.gz", snap.Meta.Revision, strings.ToLower(rand.Text()[:8])))
+	if err := s.putBytes(ctx, key, archiveRel, "application/gzip", snap.Payload, ""); err != nil {
 		return fmt.Errorf("upload webdav snapshot payload: %w", err)
 	}
 
-	metaBytes, err := json.MarshalIndent(snap.Meta, "", "  ")
+	metaBytes, err := json.MarshalIndent(webdavSnapshotMeta{
+		SnapshotMeta: snap.Meta,
+		ArchiveFile:  archiveRel,
+	}, "", "  ")
 	if err != nil {
+		_ = s.deletePath(ctx, key, archiveRel)
 		return fmt.Errorf("marshal webdav snapshot metadata: %w", err)
 	}
 	ifMatch := ""
@@ -184,10 +220,14 @@ func (s *WebDAVStore) Push(ctx context.Context, snap Snapshot, expected Revision
 		ifMatch = etag
 	}
 	if err := s.putBytes(ctx, key, webdavLatestMetaFile, "application/json", metaBytes, ifMatch); err != nil {
+		_ = s.deletePath(ctx, key, archiveRel)
 		if errors.Is(err, ErrRevisionConflict) {
 			return ErrRevisionConflict
 		}
 		return fmt.Errorf("upload webdav snapshot metadata: %w", err)
+	}
+	if found && current.Revision > 0 {
+		_ = s.archivePreviousRevision(ctx, key, current)
 	}
 	return nil
 }
@@ -206,6 +246,9 @@ func (s *WebDAVStore) PullRevision(ctx context.Context, profileKey string, revis
 		ctx = context.Background()
 	}
 	key := NormalizeProfileKey(profileKey)
+	if err := validateWebDAVProfileKey(key); err != nil {
+		return Snapshot{}, err
+	}
 	if revision <= 0 {
 		meta, _, found, err := s.getMeta(ctx, key, webdavLatestMetaFile)
 		if err != nil {
@@ -214,14 +257,18 @@ func (s *WebDAVStore) PullRevision(ctx context.Context, profileKey string, revis
 		if !found {
 			return Snapshot{}, ErrSnapshotNotFound
 		}
-		payload, foundPayload, err := s.getBytes(ctx, key, webdavLatestArchiveFile, MaxArchiveBytes)
+		archiveRel, err := resolveWebDAVArchiveRel(meta, webdavLatestArchiveFile)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		payload, foundPayload, err := s.getBytes(ctx, key, archiveRel, MaxArchiveBytes)
 		if err != nil {
 			return Snapshot{}, err
 		}
 		if !foundPayload {
 			return Snapshot{}, ErrSnapshotNotFound
 		}
-		return verifySnapshot(meta, payload)
+		return verifySnapshot(meta.SnapshotMeta, payload)
 	}
 
 	histMeta := path.Join(webdavHistoryDir, fmt.Sprintf("rev-%d.json", revision))
@@ -231,14 +278,18 @@ func (s *WebDAVStore) PullRevision(ctx context.Context, profileKey string, revis
 		return Snapshot{}, err
 	}
 	if found {
-		payload, foundPayload, err := s.getBytes(ctx, key, histArchive, MaxArchiveBytes)
+		archiveRel, err := resolveWebDAVArchiveRel(meta, histArchive)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		payload, foundPayload, err := s.getBytes(ctx, key, archiveRel, MaxArchiveBytes)
 		if err != nil {
 			return Snapshot{}, err
 		}
 		if !foundPayload {
 			return Snapshot{}, ErrSnapshotNotFound
 		}
-		return verifySnapshot(meta, payload)
+		return verifySnapshot(meta.SnapshotMeta, payload)
 	}
 
 	latest, _, foundLatest, err := s.getMeta(ctx, key, webdavLatestMetaFile)
@@ -246,14 +297,18 @@ func (s *WebDAVStore) PullRevision(ctx context.Context, profileKey string, revis
 		return Snapshot{}, err
 	}
 	if foundLatest && latest.Revision == revision {
-		payload, foundPayload, err := s.getBytes(ctx, key, webdavLatestArchiveFile, MaxArchiveBytes)
+		archiveRel, err := resolveWebDAVArchiveRel(latest, webdavLatestArchiveFile)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		payload, foundPayload, err := s.getBytes(ctx, key, archiveRel, MaxArchiveBytes)
 		if err != nil {
 			return Snapshot{}, err
 		}
 		if !foundPayload {
 			return Snapshot{}, ErrSnapshotNotFound
 		}
-		return verifySnapshot(latest, payload)
+		return verifySnapshot(latest.SnapshotMeta, payload)
 	}
 	return Snapshot{}, ErrSnapshotNotFound
 }
@@ -267,6 +322,9 @@ func (s *WebDAVStore) Status(ctx context.Context, profileKey string) (SnapshotMe
 		ctx = context.Background()
 	}
 	key := NormalizeProfileKey(profileKey)
+	if err := validateWebDAVProfileKey(key); err != nil {
+		return SnapshotMeta{}, err
+	}
 	meta, _, found, err := s.getMeta(ctx, key, webdavLatestMetaFile)
 	if err != nil {
 		return SnapshotMeta{}, err
@@ -274,7 +332,7 @@ func (s *WebDAVStore) Status(ctx context.Context, profileKey string) (SnapshotMe
 	if !found {
 		return SnapshotMeta{}, ErrSnapshotNotFound
 	}
-	return meta, nil
+	return meta.SnapshotMeta, nil
 }
 
 // Close releases idle HTTP connections held by the WebDAV client.
@@ -293,20 +351,24 @@ func verifySnapshot(meta SnapshotMeta, payload []byte) (Snapshot, error) {
 	return Snapshot{Meta: meta, Payload: payload}, nil
 }
 
-func (s *WebDAVStore) archivePreviousRevision(ctx context.Context, key string, current SnapshotMeta) error {
+func (s *WebDAVStore) archivePreviousRevision(ctx context.Context, key string, current webdavSnapshotMeta) error {
 	if current.Revision <= 0 {
 		return nil
-	}
-	oldPayload, found, err := s.getBytes(ctx, key, webdavLatestArchiveFile, MaxArchiveBytes)
-	if err != nil || !found {
-		return err
 	}
 	if err := s.ensureDir(ctx, key, webdavHistoryDir); err != nil {
 		return err
 	}
 	revName := "rev-" + strconv.FormatInt(current.Revision, 10)
-	if err := s.putBytes(ctx, key, path.Join(webdavHistoryDir, revName+".tar.gz"), "application/gzip", oldPayload, ""); err != nil {
-		return fmt.Errorf("archive previous webdav snapshot payload: %w", err)
+	if current.ArchiveFile == "" {
+		// Legacy remote snapshot without archive_file: preserve its payload from latest.tar.gz.
+		oldPayload, found, err := s.getBytes(ctx, key, webdavLatestArchiveFile, MaxArchiveBytes)
+		if err != nil || !found {
+			return err
+		}
+		histArchive := path.Join(webdavHistoryDir, revName+".tar.gz")
+		if err := s.putBytes(ctx, key, histArchive, "application/gzip", oldPayload, ""); err != nil {
+			return fmt.Errorf("archive previous webdav snapshot payload: %w", err)
+		}
 	}
 	metaBytes, err := json.MarshalIndent(current, "", "  ")
 	if err != nil {
@@ -315,17 +377,23 @@ func (s *WebDAVStore) archivePreviousRevision(ctx context.Context, key string, c
 	if err := s.putBytes(ctx, key, path.Join(webdavHistoryDir, revName+".json"), "application/json", metaBytes, ""); err != nil {
 		return fmt.Errorf("archive previous webdav snapshot metadata: %w", err)
 	}
-	// Best-effort pruning of revisions older than syncHistoryRetention.
-	for pruneRev := current.Revision - syncHistoryRetention; pruneRev >= 1; pruneRev-- {
+	// Best-effort O(1) pruning of the single revision leaving the retention window.
+	if pruneRev := current.Revision - syncHistoryRetention; pruneRev >= 1 {
 		prefix := "rev-" + strconv.FormatInt(pruneRev, 10)
-		_ = s.deletePath(ctx, key, path.Join(webdavHistoryDir, prefix+".json"))
+		metaRel := path.Join(webdavHistoryDir, prefix+".json")
+		if oldMeta, _, ok, err := s.getMeta(ctx, key, metaRel); err == nil && ok {
+			if oldArchive, err := resolveWebDAVArchiveRel(oldMeta, ""); err == nil && oldArchive != "" && oldArchive != webdavLatestArchiveFile {
+				_ = s.deletePath(ctx, key, oldArchive)
+			}
+		}
+		_ = s.deletePath(ctx, key, metaRel)
 		_ = s.deletePath(ctx, key, path.Join(webdavHistoryDir, prefix+".tar.gz"))
 	}
 	return nil
 }
 
 func (s *WebDAVStore) ensureDir(ctx context.Context, key, subDir string) error {
-	parts := []string{url.PathEscape(key)}
+	parts := []string{key}
 	if subDir != "" {
 		for _, seg := range strings.Split(strings.Trim(subDir, "/"), "/") {
 			if seg != "" {
@@ -345,10 +413,10 @@ func (s *WebDAVStore) ensureDir(ctx context.Context, key, subDir string) error {
 			}
 		}
 	}
-	rel := ""
+	acc := make([]string, 0, len(parts))
 	for _, seg := range parts {
-		rel = path.Join(rel, seg)
-		if err := s.mkcol(ctx, s.endpointURL(rel+"/")); err != nil {
+		acc = append(acc, seg)
+		if err := s.mkcol(ctx, s.joinURL(true, acc...)); err != nil {
 			return err
 		}
 	}
@@ -379,33 +447,33 @@ func (s *WebDAVStore) mkcol(ctx context.Context, targetURL string) error {
 	}
 }
 
-func (s *WebDAVStore) getMeta(ctx context.Context, key, rel string) (SnapshotMeta, string, bool, error) {
+func (s *WebDAVStore) getMeta(ctx context.Context, key, rel string) (webdavSnapshotMeta, string, bool, error) {
 	req, err := s.newRequest(ctx, http.MethodGet, s.profileURL(key, rel), nil)
 	if err != nil {
-		return SnapshotMeta{}, "", false, err
+		return webdavSnapshotMeta{}, "", false, err
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return SnapshotMeta{}, "", false, fmt.Errorf("fetch webdav metadata: %w", err)
+		return webdavSnapshotMeta{}, "", false, fmt.Errorf("fetch webdav metadata: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return SnapshotMeta{}, "", false, nil
+		return webdavSnapshotMeta{}, "", false, nil
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return SnapshotMeta{}, "", false, fmt.Errorf("webdav authentication failed: HTTP %d", resp.StatusCode)
+		return webdavSnapshotMeta{}, "", false, fmt.Errorf("webdav authentication failed: HTTP %d", resp.StatusCode)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return SnapshotMeta{}, "", false, fmt.Errorf("fetch webdav metadata failed: HTTP %d", resp.StatusCode)
+		return webdavSnapshotMeta{}, "", false, fmt.Errorf("fetch webdav metadata failed: HTTP %d", resp.StatusCode)
 	}
 	data, err := readLimitedWebDAVBody(resp.Body, webdavMetaLimitBytes)
 	if err != nil {
-		return SnapshotMeta{}, "", false, fmt.Errorf("read webdav metadata: %w", err)
+		return webdavSnapshotMeta{}, "", false, fmt.Errorf("read webdav metadata: %w", err)
 	}
-	var meta SnapshotMeta
+	var meta webdavSnapshotMeta
 	if err := json.Unmarshal(data, &meta); err != nil {
-		return SnapshotMeta{}, "", false, fmt.Errorf("decode webdav metadata: %w", err)
+		return webdavSnapshotMeta{}, "", false, fmt.Errorf("decode webdav metadata: %w", err)
 	}
 	return meta, strings.TrimSpace(resp.Header.Get("ETag")), true, nil
 }
@@ -498,22 +566,33 @@ func (s *WebDAVStore) rootURL(fullPath string) string {
 }
 
 func (s *WebDAVStore) endpointURL(rel string) string {
-	u := *s.baseURL
-	trimmed := strings.TrimRight(u.Path, "/")
-	if rel == "" {
-		u.Path = trimmed
-		if u.Path == "" {
-			u.Path = "/"
-		}
-	} else {
-		u.Path = trimmed + "/" + strings.TrimLeft(rel, "/")
+	trimmed := strings.Trim(rel, "/")
+	if trimmed == "" {
+		return s.joinURL(s.baseURL.Path == "")
 	}
-	u.RawPath = ""
-	return u.String()
+	return s.joinURL(strings.HasSuffix(rel, "/"), strings.Split(trimmed, "/")...)
 }
 
 func (s *WebDAVStore) profileURL(key, rel string) string {
-	return s.endpointURL(path.Join(url.PathEscape(key), strings.TrimLeft(rel, "/")))
+	trimmed := strings.Trim(rel, "/")
+	if trimmed == "" {
+		return s.joinURL(strings.HasSuffix(rel, "/"), key)
+	}
+	elems := append([]string{key}, strings.Split(trimmed, "/")...)
+	return s.joinURL(strings.HasSuffix(rel, "/"), elems...)
+}
+
+func (s *WebDAVStore) joinURL(trailingSlash bool, elems ...string) string {
+	u := *s.baseURL
+	if u.Path == "" {
+		u.Path = "/"
+	}
+	joined := u.JoinPath(elems...)
+	out := joined.String()
+	if trailingSlash && !strings.HasSuffix(out, "/") {
+		out += "/"
+	}
+	return out
 }
 
 func readLimitedWebDAVBody(body io.Reader, limit int64) ([]byte, error) {
