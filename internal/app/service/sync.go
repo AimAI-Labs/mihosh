@@ -312,6 +312,8 @@ func (s *SyncService) restoreBundle(bundle syncinfra.Bundle, source, profileKey,
 		}
 		if len(prefs.DeviceAliases) > 0 {
 			cfg.DeviceAliases = maps.Clone(prefs.DeviceAliases)
+		} else {
+			cfg.DeviceAliases = nil
 		}
 		cfg.PinnedGroups = append([]string(nil), prefs.PinnedGroups...)
 		cfg.HiddenGroups = append([]string(nil), prefs.HiddenGroups...)

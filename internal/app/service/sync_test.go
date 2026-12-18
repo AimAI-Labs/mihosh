@@ -478,6 +478,7 @@ func TestRestoreBundleClearsPortableStateAndKeepsLocalShellProxy(t *testing.T) {
 	options := profile.DiffIgnoreWhitespace
 	require.NoError(t, config.Update(func(cfg *config.Config) error {
 		cfg.FileDiffOptions = &options
+		cfg.DeviceAliases = map[string]string{"192.168.1.2": "Laptop"}
 		cfg.ShellProxy = true
 		return nil
 	}))
@@ -493,6 +494,7 @@ func TestRestoreBundleClearsPortableStateAndKeepsLocalShellProxy(t *testing.T) {
 	exportedShellProxy := incoming.Config.Preferences.ShellProxy
 	incoming.Config.ActiveSub = ""
 	incoming.Config.Preferences.FileDiffOptions = nil
+	incoming.Config.Preferences.DeviceAliases = nil
 	incoming.Config.Preferences.ShellProxy = false
 	incoming.MergeYAML = []byte("log-level: warning\n")
 	incoming.RuleEdits = nil
@@ -503,6 +505,7 @@ func TestRestoreBundleClearsPortableStateAndKeepsLocalShellProxy(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, cfg.ActiveSub)
 	require.Nil(t, cfg.FileDiffOptions)
+	require.Empty(t, cfg.DeviceAliases)
 	require.True(t, cfg.ShellProxy)
 	require.False(t, exportedShellProxy)
 	require.False(t, result.RestoredRules)
