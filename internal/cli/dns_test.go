@@ -3,12 +3,15 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/mattn/go-runewidth"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRenderDNSQueryResultFormats(t *testing.T) {
@@ -74,4 +77,17 @@ func TestDNSTableAlignsLocalizedColumns(t *testing.T) {
 			t.Fatalf("DNS result is not aligned with its heading: %q", lines)
 		}
 	}
+}
+
+func TestCLIDNSQueryMalformedConfigReturnsConfigExitCode(t *testing.T) {
+	i18n.Init()
+	dir := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", dir)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("language: [\n"), 0600))
+
+	cmd := newDNSCommand()
+	cmd.SetArgs([]string{"query", "example.com"})
+	err := cmd.Execute()
+	require.Error(t, err)
+	require.Equal(t, exitCodeConfig, exitCodeForError(err))
 }

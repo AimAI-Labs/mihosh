@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
-	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/mattn/go-runewidth"
 	"github.com/spf13/cobra"
@@ -56,10 +55,9 @@ func newDNSCommand() *cobra.Command {
 				qtype = "A"
 			}
 
-			cfg, err := config.Load()
+			cfg, err := loadConfigOrDefault()
 			if err != nil {
-				c := config.DefaultConfig
-				cfg = &c
+				return wrapConfigError(err)
 			}
 			client, err := loadClientWithError(cfg)
 			if err != nil {

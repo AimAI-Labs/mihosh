@@ -9,7 +9,6 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	domainrules "github.com/AimAI-Labs/mihosh/internal/domain/rules"
-	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/spf13/cobra"
 )
@@ -40,10 +39,9 @@ func newRulesCommand() *cobra.Command {
 			if err != nil {
 				return wrapParameterError(err)
 			}
-			cfg, err := config.Load()
+			cfg, err := loadConfigOrDefault()
 			if err != nil {
-				c := config.DefaultConfig
-				cfg = &c
+				return wrapConfigError(err)
 			}
 			client, err := loadClientWithError(cfg)
 			if err != nil {
@@ -77,10 +75,9 @@ func newRulesCommand() *cobra.Command {
 			if target == "" {
 				return wrapParameterError(fmt.Errorf("target cannot be empty"))
 			}
-			cfg, err := config.Load()
+			cfg, err := loadConfigOrDefault()
 			if err != nil {
-				c := config.DefaultConfig
-				cfg = &c
+				return wrapConfigError(err)
 			}
 			client, err := loadClientWithError(cfg)
 			if err != nil {
@@ -123,10 +120,9 @@ func newRulesCommand() *cobra.Command {
 			if err != nil || idx < 0 {
 				return wrapParameterError(fmt.Errorf("rule index must be a non-negative integer: %q", args[0]))
 			}
-			cfg, err := config.Load()
+			cfg, err := loadConfigOrDefault()
 			if err != nil {
-				c := config.DefaultConfig
-				cfg = &c
+				return wrapConfigError(err)
 			}
 			client, err := loadClientWithError(cfg)
 			if err != nil {
@@ -161,6 +157,9 @@ func newRulesCommand() *cobra.Command {
 func renderRulesList(w io.Writer, ruleList []model.Rule, format outputFormat) error {
 	switch format {
 	case outputFormatJSON:
+		if ruleList == nil {
+			ruleList = []model.Rule{}
+		}
 		return writeJSON(w, ruleListOutput{Rules: ruleList})
 	case outputFormatTable:
 		_, _ = fmt.Fprintf(w, "%-6s %-16s %-32s %-16s %s\n", "#", "TYPE", "PAYLOAD", "POLICY", "STATE")

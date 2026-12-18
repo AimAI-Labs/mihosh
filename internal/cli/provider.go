@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
-	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/spf13/cobra"
 )
@@ -39,16 +38,15 @@ func newProviderCommand() *cobra.Command {
 			if kindFilter != "" && kindFilter != "all" && kindFilter != "proxy" && kindFilter != "rule" {
 				return wrapParameterError(fmt.Errorf("provider --type must be proxy, rule, or all"))
 			}
-			cfg, err := config.Load()
+			cfg, err := loadConfigOrDefault()
 			if err != nil {
-				c := config.DefaultConfig
-				cfg = &c
+				return wrapConfigError(err)
 			}
 			client, err := loadClientWithError(cfg)
 			if err != nil {
 				return wrapParameterError(err)
 			}
-			var items []providerOutputItem
+			items := make([]providerOutputItem, 0)
 			if kindFilter == "" || kindFilter == "all" || kindFilter == "proxy" {
 				proxies, err := client.GetProviders(model.ProxyProvider)
 				if err != nil {
@@ -103,10 +101,9 @@ func newProviderCommand() *cobra.Command {
 			if err != nil {
 				return wrapParameterError(err)
 			}
-			cfg, err := config.Load()
+			cfg, err := loadConfigOrDefault()
 			if err != nil {
-				c := config.DefaultConfig
-				cfg = &c
+				return wrapConfigError(err)
 			}
 			client, err := loadClientWithError(cfg)
 			if err != nil {
@@ -138,10 +135,9 @@ func newProviderCommand() *cobra.Command {
 			if err != nil {
 				return wrapParameterError(err)
 			}
-			cfg, err := config.Load()
+			cfg, err := loadConfigOrDefault()
 			if err != nil {
-				c := config.DefaultConfig
-				cfg = &c
+				return wrapConfigError(err)
 			}
 			client, err := loadClientWithError(cfg)
 			if err != nil {

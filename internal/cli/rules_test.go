@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -75,4 +77,43 @@ func TestCLIRulesListMatchAndDisable(t *testing.T) {
 	var listOut ruleListOutput
 	require.NoError(t, json.Unmarshal(out.Bytes(), &listOut))
 	assert.Len(t, listOut.Rules, 2)
+}
+
+func TestCLIRulesEmptyJSONAndMalformedConfig(t *testing.T) {
+	i18n.Init()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/rules" {
+			_, _ = w.Write([]byte(`{"rules":null}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", dir)
+	_, err := service.SaveControllerEntry("", service.SavedController{
+		Name:    "rules-empty",
+		Address: srv.URL,
+	})
+	require.NoError(t, err)
+	controllerFlag = "rules-empty"
+	t.Cleanup(func() {
+		controllerFlag = ""
+		rootCmd.SetArgs(nil)
+	})
+
+	var out bytes.Buffer
+	cmd := newRulesCommand()
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"list", "--output", "json"})
+	require.NoError(t, cmd.Execute())
+	require.Contains(t, out.String(), `"rules": []`)
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("language: [\n"), 0600))
+	cmd = newRulesCommand()
+	cmd.SetArgs([]string{"list"})
+	err = cmd.Execute()
+	require.Error(t, err)
+	require.Equal(t, exitCodeConfig, exitCodeForError(err))
 }

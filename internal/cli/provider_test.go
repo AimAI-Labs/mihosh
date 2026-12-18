@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -71,4 +73,44 @@ func TestCLIProviderCommands(t *testing.T) {
 	cmd.SetArgs([]string{"check", "Airport"})
 	require.NoError(t, cmd.Execute())
 	assert.True(t, checked)
+}
+
+func TestCLIProviderEmptyJSONAndMalformedConfig(t *testing.T) {
+	i18n.Init()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/providers/proxies", "/providers/rules":
+			_, _ = w.Write([]byte(`{"providers":{}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", dir)
+	_, err := service.SaveControllerEntry("", service.SavedController{
+		Name:    "prov-empty",
+		Address: srv.URL,
+	})
+	require.NoError(t, err)
+	controllerFlag = "prov-empty"
+	t.Cleanup(func() {
+		controllerFlag = ""
+		rootCmd.SetArgs(nil)
+	})
+
+	var out bytes.Buffer
+	cmd := newProviderCommand()
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"list", "--output", "json"})
+	require.NoError(t, cmd.Execute())
+	require.Contains(t, out.String(), `"providers": []`)
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("language: [\n"), 0600))
+	cmd = newProviderCommand()
+	cmd.SetArgs([]string{"list"})
+	err = cmd.Execute()
+	require.Error(t, err)
+	require.Equal(t, exitCodeConfig, exitCodeForError(err))
 }
