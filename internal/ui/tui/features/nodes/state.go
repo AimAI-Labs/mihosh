@@ -1039,7 +1039,7 @@ func (s State) selectFastestProxy() (State, tea.Cmd) {
 func (s State) ApplyProxies(Proxies map[string]model.Proxy) State {
 	s.Proxies = Proxies
 	if s.ProxySortOrder == SortOrderDelayAsc || s.ProxySortOrder == SortOrderAvailable {
-		return s.ApplyGroups(s.Groups, s.GroupNames)
+		return s.ApplyGroups(s.Groups, s.rawGroupNames)
 	}
 	return s
 }

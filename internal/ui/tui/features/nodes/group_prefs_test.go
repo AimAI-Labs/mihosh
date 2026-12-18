@@ -89,3 +89,27 @@ func TestNodesPinHideToggleAndFastestNodeSelect(t *testing.T) {
 	_, cmd = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
 	assert.Nil(t, cmd)
 }
+
+func TestApplyProxiesUnderDelaySortPreservesHiddenGroups(t *testing.T) {
+	groups := map[string]model.Group{
+		"Proxy":  {Name: "Proxy", Type: "Selector", Now: "A", All: []string{"A"}},
+		"Hidden": {Name: "Hidden", Type: "Selector", Now: "B", All: []string{"B"}},
+	}
+	proxies := map[string]model.Proxy{
+		"A": {Name: "A", History: []model.Delay{{Delay: 50}}},
+		"B": {Name: "B", History: []model.Delay{{Delay: 80}}},
+	}
+	s := NewState(nil, "", 1000).ApplyGroupPrefs(nil, []string{"Hidden"})
+	s.ProxySortOrder = SortOrderDelayAsc
+	s = s.ApplyGroups(groups, []string{"Proxy", "Hidden"})
+	assert.Equal(t, []string{"Proxy"}, s.GroupNames)
+	assert.Equal(t, 1, s.hiddenCount)
+
+	s = s.ApplyProxies(proxies)
+	assert.Equal(t, []string{"Proxy"}, s.GroupNames)
+	assert.Equal(t, 1, s.hiddenCount)
+
+	// Ctrl+H must still reveal the hidden group.
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
+	assert.Equal(t, []string{"Proxy", "Hidden"}, s.GroupNames)
+}
