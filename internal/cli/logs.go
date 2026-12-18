@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
@@ -46,7 +47,7 @@ func newLogsCommand() *cobra.Command {
 			if ctx == nil {
 				ctx = context.Background()
 			}
-			ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+			ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 			defer stop()
 
 			out := cmd.OutOrStdout()
@@ -58,6 +59,24 @@ func newLogsCommand() *cobra.Command {
 
 			var mu sync.Mutex
 			count := 0
+			connected := false
+			reachedLimit := false
+			var streamErr error
+			ws.SetStatusHandler(func(st api.WSStatus) {
+				if st.Stream != api.WSLogs {
+					return
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if st.Err == nil {
+					connected = true
+					return
+				}
+				if !connected && streamErr == nil {
+					streamErr = st.Err
+					stop()
+				}
+			})
 			ws.SetLogsHandler(func(entry api.LogData) {
 				if !logLevelAllowed(entry.Type, minLevel) {
 					return
@@ -77,14 +96,22 @@ func newLogsCommand() *cobra.Command {
 				}
 				count++
 				if lines > 0 && count >= lines {
+					reachedLimit = true
 					stop()
 				}
 			})
-			if err := ws.Start(ctx); err != nil {
+			if err := ws.StartStreams(ctx, api.WSLogs); err != nil {
 				return wrapNetworkError(err)
 			}
 			<-ctx.Done()
 			ws.Stop()
+			mu.Lock()
+			finalLimit := reachedLimit
+			finalErr := streamErr
+			mu.Unlock()
+			if !finalLimit && finalErr != nil {
+				return wrapNetworkError(finalErr)
+			}
 			return nil
 		},
 	}
