@@ -336,8 +336,15 @@ func isControllerRuntimeRequest(method, path string) bool {
 
 // NewHTTPClientWithProxy 创建一个带代理的 HTTP 客户端
 func (c *Client) NewHTTPClientWithProxy(proxyAddr string) (*http.Client, error) {
+	c.mu.RLock()
+	var timeout time.Duration
+	if c.httpClient != nil {
+		timeout = c.httpClient.Timeout
+	}
+	c.mu.RUnlock()
+
 	if proxyAddr == "" {
-		return &http.Client{Timeout: c.httpClient.Timeout}, nil
+		return &http.Client{Timeout: timeout}, nil
 	}
 
 	// 统一处理协议前缀
@@ -355,7 +362,7 @@ func (c *Client) NewHTTPClientWithProxy(proxyAddr string) (*http.Client, error) 
 	tr.Proxy = http.ProxyURL(proxyURL)
 
 	return &http.Client{
-		Timeout:   c.httpClient.Timeout,
+		Timeout:   timeout,
 		Transport: tr,
 	}, nil
 }
