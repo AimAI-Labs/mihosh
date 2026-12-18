@@ -27,7 +27,9 @@ func TestChartDataAddSpeedDataBoundsAndAlignsTimestamps(t *testing.T) {
 func TestChartDataAddSpeedDataNonPositiveMaxPointsDoesNotPanic(t *testing.T) {
 	c := &ChartData{MaxPoints: -1}
 	c.AddSpeedData(10, 20)
+	c.AddConnCountData(5)
 	require.Empty(t, c.SpeedUpHistory)
 	require.Empty(t, c.SpeedDownHistory)
 	require.Empty(t, c.SpeedTimestamps)
+	require.Empty(t, c.ConnCountHistory)
 }

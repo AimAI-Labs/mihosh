@@ -83,6 +83,9 @@ func appendTimeWithLimit(slice []time.Time, value time.Time, maxLen int) []time.
 // appendIntWithLimit 添加int数据并限制长度
 func appendIntWithLimit(slice []int, value int, maxLen int) []int {
 	slice = append(slice, value)
+	if maxLen <= 0 {
+		return slice[:0]
+	}
 	if len(slice) > maxLen {
 		slice = slice[len(slice)-maxLen:]
 	}
