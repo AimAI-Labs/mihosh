@@ -62,6 +62,19 @@ func TestModalButtonsHintsAndBodyHit(t *testing.T) {
 
 	confirmX := left + 2 + lay.Confirm.X
 	confirmY := top + 1 + lay.ButtonsTop + lay.Confirm.Y
+	require.Greater(t, lay.Confirm.X, lay.Cancel.X)
+	require.Equal(t, lay.InnerWidth, lay.Confirm.X+lay.Confirm.Width)
+	if lay.Cancel.X > 0 {
+		hitLeadConfirm, hitLeadCancel := lay.HitButton(left+2, confirmY)
+		require.False(t, hitLeadConfirm)
+		require.False(t, hitLeadCancel)
+	}
+
+	viewLines := strings.Split(ansi.Strip(lay.Dialog.View()), "\n")
+	buttonRow := viewLines[top+1+lay.ButtonsTop]
+	require.Equal(t, i18n.T("core.dialog.confirm"), strings.TrimSpace(ansi.Cut(buttonRow, left+2+lay.Confirm.X, left+2+lay.Confirm.X+lay.Confirm.Width)))
+	require.Equal(t, i18n.T("core.dialog.cancel"), strings.TrimSpace(ansi.Cut(buttonRow, left+2+lay.Cancel.X, left+2+lay.Cancel.X+lay.Cancel.Width)))
+
 	hitConfirm, hitCancel := lay.HitButton(confirmX, confirmY)
 	require.True(t, hitConfirm)
 	require.False(t, hitCancel)
@@ -73,17 +86,123 @@ func TestModalButtonsHintsAndBodyHit(t *testing.T) {
 	require.True(t, hitCancel)
 
 	hintY := top + 1 + lay.HintTop
-	keyMsg, hitHint := lay.HitHint(left+2, hintY)
+	hintStart := lay.InnerWidth - lipgloss.Width(common.FormatInlineHintRow(lay.Hints[0]))
+	require.Greater(t, hintStart, 0)
+	_, hitPadding := lay.HitHint(left+2, hintY)
+	require.False(t, hitPadding)
+
+	keyMsg, hitHint := lay.HitHint(left+2+hintStart, hintY)
 	require.True(t, hitHint)
 	require.Equal(t, tea.KeyEnter, keyMsg.Type)
 
-	escStart := 0
+	escOffset := 0
 	if len(lay.Hints) > 0 && len(lay.Hints[0]) > 1 {
-		escStart = lipgloss.Width(lay.Hints[0][0].Key+" "+lay.Hints[0][0].Desc) + 3
+		escOffset = lipgloss.Width(lay.Hints[0][0].Key+" "+lay.Hints[0][0].Desc) + 3
 	}
-	escKey, hitEsc := lay.HitHint(left+2+escStart, hintY)
+	escKey, hitEsc := lay.HitHint(left+2+hintStart+escOffset, hintY)
 	require.True(t, hitEsc)
 	require.Equal(t, tea.KeyEsc, escKey.Type)
+}
+
+func TestChoiceButtonsRightAlignedAndOrder(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+
+	style := lipgloss.NewStyle().Bold(true)
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
+		confirmText := i18n.T("core.dialog.confirm")
+		cancelText := i18n.T("core.dialog.cancel")
+
+		// Wide: padded labels on one line, right-aligned with Cancel left and Confirm right.
+		// Medium-narrow: trimmed labels on one line, still right-aligned.
+		trimmedW := lipgloss.Width(cancelText) + 2 + lipgloss.Width(confirmText)
+		for _, w := range []int{40, trimmedW} {
+			rows, confirm, cancel := dialog.ChoiceButtons(w, style)
+			require.Len(t, rows, 1)
+			require.Equal(t, 0, cancel.Y)
+			require.Equal(t, 0, confirm.Y)
+			require.Less(t, cancel.X, confirm.X)
+			require.Equal(t, w, confirm.X+confirm.Width)
+
+			plain := ansi.Strip(rows[0])
+			require.Equal(t, w, lipgloss.Width(plain))
+			require.Equal(t, cancelText, strings.TrimSpace(ansi.Cut(plain, cancel.X, cancel.X+cancel.Width)))
+			require.Equal(t, confirmText, strings.TrimSpace(ansi.Cut(plain, confirm.X, confirm.X+confirm.Width)))
+		}
+
+		// Ultra-narrow: stacked 2 lines, Cancel on row 0, Confirm on row 1, both right-aligned.
+		rows, confirm, cancel := dialog.ChoiceButtons(10, style)
+		require.Len(t, rows, 2)
+		require.Equal(t, 0, cancel.Y)
+		require.Equal(t, 1, confirm.Y)
+		require.Equal(t, 10, cancel.X+cancel.Width)
+		require.Equal(t, 10, confirm.X+confirm.Width)
+		require.Equal(t, ansi.Truncate(cancelText, 10, ""), ansi.Strip(ansi.Cut(ansi.Strip(rows[0]), cancel.X, cancel.X+cancel.Width)))
+		require.Equal(t, ansi.Truncate(confirmText, 10, ""), ansi.Strip(ansi.Cut(ansi.Strip(rows[1]), confirm.X, confirm.X+confirm.Width)))
+
+		// Zero width should not panic and should return empty hitboxes.
+		zeroRows, zeroConfirm, zeroCancel := dialog.ChoiceButtons(0, style)
+		require.Len(t, zeroRows, 2)
+		require.False(t, zeroConfirm.Contains(0, 1))
+		require.False(t, zeroCancel.Contains(0, 0))
+	}
+}
+
+func TestModalFooterTextAndWrappedHintsRightAligned(t *testing.T) {
+	i18n.Init()
+
+	const footerText = "Enter run · Esc close"
+	layText := dialog.Modal(dialog.ModalSpec{
+		Title:         "Footer Text",
+		Body:          []string{"body"},
+		FooterText:    footerText,
+		MaxWidth:      60,
+		Width:         80,
+		Height:        20,
+		ReserveBottom: 1,
+	})
+	left, top, right, bottom := layText.Dialog.Bounds()
+	textLines := strings.Split(ansi.Strip(layText.Dialog.View()), "\n")
+	footerInner := ansi.Cut(textLines[bottom-2], left+2, right-2)
+	require.Equal(t, layText.InnerWidth, lipgloss.Width(footerInner))
+	require.True(t, strings.HasPrefix(footerInner, " "))
+	require.True(t, strings.HasSuffix(footerInner, footerText))
+
+	hints := []common.InlineHelpHint{
+		{Key: "Tab", Desc: "Switch Field", Action: "tab"},
+		{Key: "Space", Desc: "Toggle Option", Action: "space"},
+		{Key: "Enter", Desc: "Confirm Action", Action: "enter"},
+		{Key: "Esc", Desc: "Cancel", Action: "esc"},
+	}
+	layHints := dialog.Modal(dialog.ModalSpec{
+		Title:         "Wrapped Hints",
+		Body:          []string{"body"},
+		FooterHints:   hints,
+		MaxWidth:      40,
+		Width:         80,
+		Height:        20,
+		ReserveBottom: 1,
+	})
+	require.GreaterOrEqual(t, len(layHints.Hints), 2)
+
+	left, top, right, _ = layHints.Dialog.Bounds()
+	hintLines := strings.Split(ansi.Strip(layHints.Dialog.View()), "\n")
+	for i, rowHints := range layHints.Hints {
+		rowStart := layHints.InnerWidth - lipgloss.Width(common.FormatInlineHintRow(rowHints))
+		rowInner := ansi.Cut(hintLines[top+1+layHints.HintTop+i], left+2, right-2)
+		require.Equal(t, layHints.InnerWidth, lipgloss.Width(rowInner))
+		if rowStart > 0 {
+			require.Equal(t, strings.Repeat(" ", rowStart), ansi.Cut(rowInner, 0, rowStart))
+			_, hitPad := layHints.HitHint(left+2, top+1+layHints.HintTop+i)
+			require.False(t, hitPad)
+		}
+		firstKey, ok := rowHints[0].KeyMsg()
+		require.True(t, ok)
+		gotKey, hit := layHints.HitHint(left+2+rowStart, top+1+layHints.HintTop+i)
+		require.True(t, hit)
+		require.Equal(t, firstKey.Type, gotKey.Type)
+	}
 }
 
 func TestFormatInputRowAdaptsToNarrowWidth(t *testing.T) {

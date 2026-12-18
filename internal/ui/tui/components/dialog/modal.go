@@ -16,6 +16,14 @@ func Divider(width int) string {
 	return common.DimStyle().Render(strings.Repeat("─", max(1, width)))
 }
 
+func rightAlign(s string, width int) string {
+	pad := max(0, width-lipgloss.Width(s))
+	if pad == 0 {
+		return s
+	}
+	return strings.Repeat(" ", pad) + s
+}
+
 // FormatInputRow renders a single labeled textinput line constrained to innerWidth.
 func FormatInputRow(label string, input textinput.Model, innerWidth int, focused bool) string {
 	labelStyle := common.TokyoMutedStyle()
@@ -121,13 +129,14 @@ func Modal(spec ModalSpec) ModalLayout {
 		}
 		hintTop = len(sections)
 		for _, row := range hints {
-			sections = append(sections, common.FormatInlineHintRow(row))
+			sections = append(sections, rightAlign(common.FormatInlineHintRow(row), innerW))
 		}
 	case spec.FooterText != "":
 		if viewportH >= len(sections)+4 {
 			sections = append(sections, Divider(innerW))
 		}
-		sections = append(sections, common.TokyoMutedStyle().Render(ansi.Truncate(spec.FooterText, innerW, "…")))
+		footer := common.TokyoMutedStyle().Render(ansi.Truncate(spec.FooterText, innerW, "…"))
+		sections = append(sections, rightAlign(footer, innerW))
 	}
 
 	for i := range sections {
@@ -194,7 +203,9 @@ func (l ModalLayout) HitHint(x, y int) (tea.KeyMsg, bool) {
 	if row < 0 || row >= len(l.Hints) {
 		return tea.KeyMsg{}, false
 	}
-	hint, ok := common.InlineHintAt(l.Hints[row], cx, l.InnerWidth)
+	rowHints := l.Hints[row]
+	startCol := max(0, l.InnerWidth-lipgloss.Width(common.FormatInlineHintRow(rowHints)))
+	hint, ok := common.InlineHintAt(rowHints, cx-startCol, l.InnerWidth-startCol)
 	if !ok {
 		return tea.KeyMsg{}, false
 	}
