@@ -10,7 +10,6 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
-	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/spf13/cobra"
 )
@@ -37,7 +36,11 @@ func newUnlockCommand() *cobra.Command {
 			if err != nil {
 				return wrapConfigError(err)
 			}
-			proxyAddr := service.EndpointProxyURL(config.ResolveMihomoEndpoint())
+			endpoint, err := resolveCommandEndpoint(cfg, nil)
+			if err != nil {
+				return err
+			}
+			proxyAddr := service.EndpointProxyURL(endpoint)
 			if proxyAddr == "" {
 				return wrapParameterError(fmt.Errorf("%s", i18n.T("cli.proxy.empty_address")))
 			}

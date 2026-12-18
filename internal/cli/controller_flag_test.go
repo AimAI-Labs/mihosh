@@ -85,10 +85,42 @@ func TestCLIControllerFlagTargetsSavedControllerAndEnforcesAccess(t *testing.T) 
 	require.NoError(t, err)
 	require.Equal(t, int32(1), modePatches.Load())
 
-	// 3. Unknown controller alias fails clearly.
+	// 3. Unknown controller alias fails clearly across commands.
 	rootCmd.SetArgs([]string{"-c", "does-not-exist", "status"})
 	err = rootCmd.Execute()
 	require.Error(t, err)
+	require.Equal(t, exitCodeParameter, exitCodeForError(err))
+
+	for _, args := range [][]string{
+		{"-c", "does-not-exist", "doctor"},
+		{"-c", "does-not-exist", "unlock"},
+		{"-c", "does-not-exist", "sub", "activate", "any"},
+	} {
+		rootCmd.SetArgs(args)
+		err = rootCmd.Execute()
+		require.Error(t, err, "args=%v", args)
+		require.Equal(t, exitCodeParameter, exitCodeForError(err), "args=%v", args)
+	}
+
+	// 4. resolveCommandEndpoint uses saved controller host and remote mixed-port.
+	srvWithPort := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/configs" {
+			_, _ = w.Write([]byte(`{"mode":"rule","mixed-port":18080}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srvWithPort.Close()
+	_, err = service.SaveControllerEntry("", service.SavedController{
+		Name:    "remote-port",
+		Address: srvWithPort.URL,
+	})
+	require.NoError(t, err)
+	controllerFlag = "remote-port"
+	ep, err := resolveCommandEndpoint(nil, nil)
+	require.NoError(t, err)
+	require.Equal(t, srvWithPort.URL, ep.ExternalController)
+	require.Equal(t, 18080, ep.MixedPort)
 }
 
 func captureOSStdout(t *testing.T, fn func() error) ([]byte, error) {

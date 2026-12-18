@@ -8,7 +8,6 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
-	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/mattn/go-runewidth"
 	"github.com/spf13/cobra"
@@ -62,7 +61,11 @@ var testCmd = &cobra.Command{
 			return wrapParameterError(err)
 		}
 
-		proxyURL := service.EndpointProxyURL(config.ResolveMihomoEndpoint())
+		ep, err := resolveCommandEndpoint(cfg, client)
+		if err != nil {
+			return err
+		}
+		proxyURL := service.EndpointProxyURL(ep)
 		if err := runTestAction(os.Stdout, proxySvc, proxyURL, action, target, format); err != nil {
 			return wrapNetworkError(err)
 		}
@@ -91,7 +94,11 @@ var testGroupCmd = &cobra.Command{
 		}
 		proxySvc := service.NewProxyService(client, cfg.TestURL, cfg.Timeout)
 
-		proxyURL := service.EndpointProxyURL(config.ResolveMihomoEndpoint())
+		ep, err := resolveCommandEndpoint(cfg, client)
+		if err != nil {
+			return err
+		}
+		proxyURL := service.EndpointProxyURL(ep)
 		if err := runTestAction(os.Stdout, proxySvc, proxyURL, actionGroup, args[0], format); err != nil {
 			return wrapNetworkError(err)
 		}

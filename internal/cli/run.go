@@ -5,7 +5,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
+	"runtime"
 	"strings"
+	"sync"
+	"syscall"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -35,10 +39,29 @@ func newRunCommand() *cobra.Command {
 			}
 
 			proxyAddr := strings.TrimSpace(proxyOverride)
-			if proxyAddr == "" {
-				proxyAddr, err = configuredProxyAddress()
+			var client *service.Client
+			if strings.TrimSpace(nodeFlag) != "" || (proxyAddr == "" && strings.TrimSpace(controllerFlag) != "") {
+				client, err = loadClientWithError(cfg)
 				if err != nil {
-					return err
+					return wrapParameterError(err)
+				}
+			}
+
+			if proxyAddr == "" {
+				if strings.TrimSpace(controllerFlag) != "" {
+					ep, err := resolveCommandEndpoint(cfg, client)
+					if err != nil {
+						return err
+					}
+					proxyAddr = service.EndpointProxyURL(ep)
+					if proxyAddr == "" {
+						return wrapParameterError(fmt.Errorf("%s", i18n.T("cli.proxy.empty_address")))
+					}
+				} else {
+					proxyAddr, err = configuredProxyAddress()
+					if err != nil {
+						return err
+					}
 				}
 			} else {
 				parsed, err := service.NormalizeProxyURL(proxyAddr)
@@ -49,10 +72,6 @@ func newRunCommand() *cobra.Command {
 			}
 
 			if strings.TrimSpace(nodeFlag) != "" {
-				client, err := loadClientWithError(cfg)
-				if err != nil {
-					return wrapParameterError(err)
-				}
 				targetGroup, prevNode, err := resolveRunSelectorGroup(client, groupFlag)
 				if err != nil {
 					return wrapNetworkError(err)
@@ -76,12 +95,40 @@ func newRunCommand() *cobra.Command {
 			}
 			child.Stdout = cmd.OutOrStdout()
 			child.Stderr = cmd.ErrOrStderr()
-			if err := child.Run(); err != nil {
-				var exitErr *exec.ExitError
-				if errors.As(err, &exitErr) {
-					return &runExitError{code: exitErr.ExitCode(), err: err}
-				}
+			sigCh := make(chan os.Signal, 4)
+			signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+			defer signal.Stop(sigCh)
+
+			if err := child.Start(); err != nil {
 				return err
+			}
+			done := make(chan struct{})
+			var sigWG sync.WaitGroup
+			sigWG.Add(1)
+			go func() {
+				defer sigWG.Done()
+				for {
+					select {
+					case <-done:
+						return
+					case sig := <-sigCh:
+						if child.Process != nil {
+							if err := child.Process.Signal(sig); err != nil && runtime.GOOS == "windows" && sig != os.Interrupt {
+								_ = child.Process.Kill()
+							}
+						}
+					}
+				}
+			}()
+			waitErr := child.Wait()
+			close(done)
+			sigWG.Wait()
+			if waitErr != nil {
+				var exitErr *exec.ExitError
+				if errors.As(waitErr, &exitErr) {
+					return &runExitError{code: exitErr.ExitCode(), err: waitErr}
+				}
+				return waitErr
 			}
 			return nil
 		},

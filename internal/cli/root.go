@@ -160,6 +160,33 @@ func loadClientWithError(cfg *config.Config) (*api.Client, error) {
 	return bootstrap.NewClient(cfg), nil
 }
 
+func resolveCommandEndpoint(cfg *config.Config, client *api.Client) (config.MihomoEndpoint, error) {
+	if strings.TrimSpace(controllerFlag) == "" {
+		return config.ResolveMihomoEndpoint(), nil
+	}
+	if client == nil {
+		var err error
+		client, err = loadClientWithError(cfg)
+		if err != nil {
+			return config.MihomoEndpoint{}, wrapParameterError(err)
+		}
+	}
+	ep := client.EndpointSnapshot()
+	if ep.MixedPort <= 0 {
+		if mc, err := client.GetConfigs(); err == nil && mc != nil {
+			if mc.MixedPort > 0 {
+				ep.MixedPort = mc.MixedPort
+			} else if mc.Port > 0 {
+				ep.MixedPort = mc.Port
+			}
+		}
+	}
+	if ep.MixedPort <= 0 {
+		ep.MixedPort = config.DefaultMihomoEndpoint.MixedPort
+	}
+	return ep, nil
+}
+
 func localizeCommands() {
 	if sub, _, err := rootCmd.Find([]string{"sub"}); err == nil {
 		sub.Short = i18n.T("cli.sub.short")

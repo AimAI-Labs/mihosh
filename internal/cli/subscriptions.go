@@ -162,7 +162,11 @@ func newSubscriptionCommand() *cobra.Command {
 			if err != nil {
 				return wrapConfigError(errors.New(i18n.T("cli.sub.err_load")))
 			}
-			svc := service.NewProfileService(loadClient(cfg))
+			client, err := loadClientWithError(cfg)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			svc := service.NewProfileService(client)
 			uid, err := lookupSubscription(svc, args[0])
 			if err != nil {
 				return err

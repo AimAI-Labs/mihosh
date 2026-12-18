@@ -39,8 +39,11 @@ var doctorCmd = &cobra.Command{
 			}
 		}
 
-		// 连接信息由 mihomo 配置文件自动发现
-		endpoint := config.ResolveMihomoEndpoint()
+		// 连接信息由 mihomo 配置文件或 -c 控制器解析
+		endpoint, err := resolveCommandEndpoint(cfg, nil)
+		if err != nil {
+			return err
+		}
 		report := service.RunDoctorChecks(cmd.Context(), cfg, endpoint)
 		if err := renderDoctorReport(os.Stdout, report, format); err != nil {
 			return fmt.Errorf("%s: %w", i18n.T("cli.doctor.err_render"), err)
