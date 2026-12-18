@@ -170,6 +170,45 @@ func TestSettingsThemeMouseClickClearsScreen(t *testing.T) {
 	}
 }
 
+func TestSettingsLanguageEditModeIgnoresClickOnOtherRowOrEmptyArea(t *testing.T) {
+	t.Cleanup(func() {
+		viper.Reset()
+		i18n.SetLanguageOverride("auto")
+	})
+	viper.Reset()
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+
+	cfg := config.DefaultConfig
+	cfg.Language = "zh-CN"
+	if err := config.Save(&cfg); err != nil {
+		t.Fatalf("Save() returned error: %v", err)
+	}
+	i18n.Init()
+	i18n.SetLanguageOverride("zh-CN")
+
+	st := settings.NewState(service.NewConfigService(), nil)
+	for range 2 {
+		st, _ = st.Update(keyMsg("down"))
+	}
+	st, _ = st.Update(keyMsg("enter")) // enter language edit mode
+	if !st.InputCapture().Active {
+		t.Fatal("expected edit mode active")
+	}
+
+	// Click at X overlapping "en-US" option, but on an empty branding row below settings (Y=25).
+	next, _ := st.HandleMouseLeft(48, 25, 120, 30)
+	if next.InputCapture().Active {
+		t.Fatal("expected click in empty branding area to exit edit mode")
+	}
+	loaded, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Language != "zh-CN" {
+		t.Fatalf("expected language unchanged (zh-CN), got %q", loaded.Language)
+	}
+}
+
 func keyMsg(s string) tea.KeyMsg {
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
 }

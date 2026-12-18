@@ -12,6 +12,8 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/nodes"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/settings"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/sub"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -212,6 +214,41 @@ func TestPageModeEscapeReleasesInput(t *testing.T) {
 			}
 			if ps := got.rulesState.ToPageState(120, 32); ps.TypeFilterCursor != 0 || ps.DeleteTarget.Payload != "" {
 				t.Fatal("rules retained a temporary selection")
+			}
+		})
+	}
+}
+
+func TestPreferencesModalsSetModalCaptureAndDismissOnNoticeRowClick(t *testing.T) {
+	i18n.Init()
+	for _, tc := range []struct {
+		name string
+		open func(settings.State) settings.State
+	}{
+		{"theme", func(s settings.State) settings.State { return s.OpenThemeModal() }},
+		{"sync", func(s settings.State) settings.State { return s.OpenSyncModal() }},
+		{"uninstall", func(s settings.State) settings.State { s2, _ := s.OpenUninstallModal(); return s2 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := Model{
+				width:         120,
+				height:        36,
+				currentPage:   layout.PageSettings,
+				settingsState: tc.open(settings.NewState(nil, nil)),
+			}
+			m.notice.Message = messages.NoticeMsg{Text: "some notice", Detail: "detail", Level: messages.NoticeInfo}
+			cap := m.pageInputCapture()
+			if !cap.Active || !cap.Modal {
+				t.Fatalf("expected Active && Modal for %s modal, got %+v", tc.name, cap)
+			}
+			page := m.mainPageLayout()
+			next, _ := m.Update(tea.MouseMsg{X: 1, Y: page.noticeRow(), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+			got := next.(Model)
+			if got.notice.DetailsOpen {
+				t.Fatalf("clicking notice row leaked to notice.OpenDetails while %s modal was open", tc.name)
+			}
+			if got.settingsState.InputCapture().Modal {
+				t.Fatalf("expected outside click on notice row to dismiss %s modal", tc.name)
 			}
 		})
 	}

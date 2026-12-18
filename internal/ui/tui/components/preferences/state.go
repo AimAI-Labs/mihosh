@@ -320,7 +320,7 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 	var feedback tea.Cmd
 
 	if s.editMode {
-		if s.activeTab == 0 && s.selectedSetting == LanguageSettingIndex() {
+		if s.activeTab == 0 && s.selectedSetting == LanguageSettingIndex() && settingIdx == s.selectedSetting {
 			if lang, ok := resolveLanguageMouseTarget(pageX + settingsLabelWidth - settingLabelWidth(pageWidth)); ok {
 				if s.configSvc != nil && s.configSvc.SetConfigValue(s.activeKeys()[s.selectedSetting], lang) == nil {
 					s.reloadConfig()
@@ -1089,6 +1089,7 @@ func (s State) InputCapture() common.InputCapture {
 	textInput := s.editMode || (s.syncModal.Open && syncInput)
 	return common.InputCapture{
 		Active:    s.editMode || s.syncModal.Open || s.themeModal.Open || s.uninstallModal.Open,
+		Modal:     s.syncModal.Open || s.themeModal.Open || s.uninstallModal.Open,
 		Help:      textInput || s.uninstallModal.Open,
 		Interrupt: (textInput && !s.syncModal.Busy) || s.uninstallModal.Busy,
 	}
