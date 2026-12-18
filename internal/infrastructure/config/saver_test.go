@@ -302,6 +302,39 @@ func TestSaveAndLoadAutoDisconnectAndGroupTestURLs(t *testing.T) {
 	require.Empty(t, loaded.GroupTestURLs)
 }
 
+func TestSavePreservesCaseDistinctUserMapKeys(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+
+	cfg := DefaultConfig
+	cfg.GroupTestURLs = map[string]string{
+		"US": "https://a.example",
+	}
+	cfg.DeviceAliases = map[string]string{
+		"HostA": "Desktop",
+	}
+	require.NoError(t, Save(&cfg))
+
+	cfg.GroupTestURLs = map[string]string{
+		"US": "https://a.example",
+		"us": "https://b.example",
+	}
+	cfg.DeviceAliases = map[string]string{
+		"hosta": "Laptop",
+	}
+	require.NoError(t, Save(&cfg))
+
+	loaded, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{
+		"US": "https://a.example",
+		"us": "https://b.example",
+	}, loaded.GroupTestURLs)
+	require.Equal(t, map[string]string{
+		"hosta": "Laptop",
+	}, loaded.DeviceAliases)
+}
+
 func TestSaveAndLoadProxyBypassRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("MIHOSH_CONFIG_DIR", root)

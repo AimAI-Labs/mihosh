@@ -167,6 +167,15 @@ func writeConfigFile(cfg *Config, configDir, destination string) error {
 	})
 }
 
+func isCaseSensitiveMapField(field string) bool {
+	switch field {
+	case "device_aliases", "group_test_urls", "sync_revisions":
+		return true
+	default:
+		return false
+	}
+}
+
 // preserveConfigNode keeps comments and mapping order while using the newly
 // serialized values. Subscription comments follow their UID when rows move.
 func preserveConfigNode(before, after *yaml.Node, field string) {
@@ -176,24 +185,39 @@ func preserveConfigNode(before, after *yaml.Node, field string) {
 	}
 	switch {
 	case before.Kind == yaml.MappingNode && after.Kind == yaml.MappingNode:
+		caseSensitive := isCaseSensitiveMapField(field)
+		normKey := func(s string) string {
+			if caseSensitive {
+				return s
+			}
+			return strings.ToLower(s)
+		}
 		values := make(map[string]int, len(after.Content)/2)
 		for i := 0; i < len(after.Content); i += 2 {
-			values[strings.ToLower(after.Content[i].Value)] = i
+			k := normKey(after.Content[i].Value)
+			if _, exists := values[k]; !exists {
+				values[k] = i
+			}
 		}
+		matched := make([]bool, len(after.Content))
 		ordered := make([]*yaml.Node, 0, len(after.Content))
 		for i := 0; i < len(before.Content); i += 2 {
 			key := before.Content[i]
-			name := strings.ToLower(key.Value)
+			name := normKey(key.Value)
 			j, ok := values[name]
 			if !ok {
 				continue
 			}
-			delete(values, name)
-			preserveConfigNode(before.Content[i+1], after.Content[j+1], name)
-			ordered = append(ordered, key, after.Content[j+1])
+			matched[j] = true
+			preserveConfigNode(before.Content[i+1], after.Content[j+1], strings.ToLower(key.Value))
+			outKey := key
+			if caseSensitive {
+				outKey = after.Content[j]
+			}
+			ordered = append(ordered, outKey, after.Content[j+1])
 		}
 		for i := 0; i < len(after.Content); i += 2 {
-			if _, ok := values[strings.ToLower(after.Content[i].Value)]; ok {
+			if !matched[i] {
 				ordered = append(ordered, after.Content[i], after.Content[i+1])
 			}
 		}
