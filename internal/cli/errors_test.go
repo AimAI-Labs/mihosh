@@ -37,6 +37,16 @@ func TestExitCodeForError(t *testing.T) {
 			want: exitCodeParameter,
 		},
 		{
+			name: "unknown shorthand flag inferred as parameter error",
+			err:  errors.New("unknown shorthand flag: 'z' in -z"),
+			want: exitCodeParameter,
+		},
+		{
+			name: "bad flag syntax inferred as parameter error",
+			err:  errors.New("bad flag syntax: ---foo"),
+			want: exitCodeParameter,
+		},
+		{
 			name: "default error uses exit code 1",
 			err:  errors.New("boom"),
 			want: exitCodeGeneral,

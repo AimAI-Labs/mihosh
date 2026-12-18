@@ -11,6 +11,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/spf13/pflag"
 )
 
 const (
@@ -126,10 +127,19 @@ func isLikelyParameterError(err error) bool {
 	if errors.As(err, &invalidFormat) {
 		return true
 	}
+	var notExistErr *pflag.NotExistError
+	var valueReqErr *pflag.ValueRequiredError
+	var invalidValErr *pflag.InvalidValueError
+	var invalidSynErr *pflag.InvalidSyntaxError
+	if errors.As(err, &notExistErr) || errors.As(err, &valueReqErr) || errors.As(err, &invalidValErr) || errors.As(err, &invalidSynErr) {
+		return true
+	}
 	msg := strings.ToLower(strings.TrimSpace(err.Error()))
 	needles := []string{
 		"unknown command",
 		"unknown flag",
+		"unknown shorthand flag",
+		"bad flag syntax",
 		"flag needs an argument",
 		"accepts ",
 		"requires at least",
