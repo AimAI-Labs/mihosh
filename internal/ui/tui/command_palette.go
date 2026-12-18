@@ -84,7 +84,7 @@ func (m Model) buildCommandPaletteItems() []palette.Command {
 	items := []palette.Command{
 		{ID: "page:core", Category: catPage, Title: i18n.T("title.core"), Keywords: "core overview status"},
 		{ID: "page:nodes", Category: catPage, Title: i18n.T("title.nodes"), Keywords: "nodes proxy group"},
-		{ID: "page:connections", Category: catPage, Title: i18n.T("title.conns"), Keywords: "connections traffic topn"},
+		{ID: "page:connections", Category: catPage, Title: i18n.T("title.connections"), Keywords: "connections traffic topn"},
 		{ID: "page:rules", Category: catPage, Title: i18n.T("title.rules"), Keywords: "rules match policy"},
 		{ID: "page:logs", Category: catPage, Title: i18n.T("title.logs"), Keywords: "logs debug"},
 		{ID: "page:sub", Category: catPage, Title: i18n.T("title.sub"), Keywords: "subscriptions profiles"},

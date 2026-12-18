@@ -5,6 +5,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -78,4 +79,17 @@ func TestCommandPaletteMouseClickAndWheel(t *testing.T) {
 	updated = next.(Model)
 	assert.Equal(t, statusMenuClosed, updated.statusMenu.kind)
 	assert.Equal(t, layout.PageConnections, updated.currentPage)
+}
+
+func TestCommandPaletteItemsHaveResolvedTitles(t *testing.T) {
+	i18n.Init()
+	m := newTestModel(nil, "", 1000)
+	for _, item := range m.buildCommandPaletteItems() {
+		if item.ID == "page:connections" {
+			assert.NotEqual(t, "title.conns", item.Title)
+			assert.NotEqual(t, "title.connections", item.Title)
+			return
+		}
+	}
+	t.Fatal("missing page:connections palette item")
 }
