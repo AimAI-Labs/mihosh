@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -77,4 +79,25 @@ func TestServiceStatusMouseDragRoutesThroughMainPage(t *testing.T) {
 	require.NotNil(t, cmd)
 	_, cmd = next.(Model).handleGlobalMouse(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionRelease})
 	require.Nil(t, cmd)
+}
+
+func TestClickingStreamWarningOnNodesPageDoesNotOpenTestDetailModal(t *testing.T) {
+	i18n.Init()
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	m := newTestModel(nil, "", 1000)
+	t.Cleanup(m.Close)
+	m.width, m.height, m.currentPage = 100, 30, layout.PageNodes
+	m.wsFailures[api.WSTraffic] = errors.New("stream disconnected")
+
+	noticeMsg := m.visibleNotice()
+	require.NotEmpty(t, noticeMsg.Text)
+	page := m.mainPageLayout()
+	next, _ := m.handleGlobalMouse(tea.MouseMsg{
+		X:      2,
+		Y:      page.noticeRow(),
+		Button: tea.MouseButtonLeft,
+		Action: tea.MouseActionPress,
+	})
+	updated := next.(Model)
+	require.False(t, updated.nodesState.ShowTestDetail)
 }

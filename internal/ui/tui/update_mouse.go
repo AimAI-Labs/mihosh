@@ -81,9 +81,10 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	if msg.Y == page.noticeRow() && !capture.Modal {
 		if isMouseLeftPress(msg) {
-			if m.notice.Message.Text == "" && m.currentPage == layout.PageNodes && !m.nodesState.Testing &&
-				!capture.Active && notice.HitText(m.visibleNotice().Text, msg.X, m.width) {
-				return m.dispatchToPage(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
+			if m.notice.Message.Text == "" && m.currentPage == layout.PageNodes && !m.nodesState.Testing && !capture.Active {
+				if testNotice := m.nodesState.TestResultsNotice(); testNotice.Text != "" && notice.HitText(testNotice.Text, msg.X, m.width) {
+					return m.dispatchToPage(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
+				}
 			}
 			m.notice.OpenDetails(msg.X, m.width)
 		}
