@@ -181,6 +181,15 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if s.runtimeDisabled == nil {
 			s.runtimeDisabled = make(map[int]bool)
 		}
+		if msg.index >= 0 && msg.index < len(s.rules) {
+			updated := append([]model.Rule(nil), s.rules...)
+			if msg.disabled {
+				updated[msg.index].Extra = &model.RuleExtra{Disabled: true}
+			} else {
+				updated[msg.index].Extra = nil
+			}
+			s.rules = updated
+		}
 		if msg.disabled {
 			s.runtimeDisabled[msg.index] = true
 			return s, func() tea.Msg {
@@ -332,16 +341,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 // ApplyRules 应用新规则列表并重建过滤缓存
 func (s State) ApplyRules(rules []model.Rule) State {
 	s.rules = rules
-	if s.runtimeDisabled == nil {
-		s.runtimeDisabled = make(map[int]bool)
-	}
+	s.runtimeDisabled = make(map[int]bool)
 	for i, r := range rules {
-		if r.Extra != nil {
-			if r.Extra.Disabled {
-				s.runtimeDisabled[i] = true
-			} else {
-				delete(s.runtimeDisabled, i)
-			}
+		if r.Extra != nil && r.Extra.Disabled {
+			s.runtimeDisabled[i] = true
 		}
 	}
 	s.extractAvailableTypes()

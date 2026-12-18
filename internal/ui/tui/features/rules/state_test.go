@@ -236,3 +236,31 @@ func TestRulesState_UpdateFilteredRules_IndexSearch(t *testing.T) {
 		}
 	}
 }
+
+func TestRulesReenableClearsExtraDisabledAndApplyRulesResetsRuntimeDisabled(t *testing.T) {
+	s := State{}
+	s = s.ApplyRules([]model.Rule{
+		{Type: "DOMAIN", Payload: "a.com", Proxy: "DIRECT", Extra: &model.RuleExtra{Disabled: true}},
+		{Type: "MATCH", Payload: "", Proxy: "REJECT"},
+	})
+	if !s.runtimeDisabled[0] || !s.rules[0].IsDisabled() {
+		t.Fatal("expected initial disabled rule state")
+	}
+
+	s, _ = s.Update(ruleDisableToggledMsg{index: 0, disabled: false})
+	if s.runtimeDisabled[0] || s.rules[0].IsDisabled() {
+		t.Fatalf("expected re-enabled rule to clear Extra.Disabled and runtimeDisabled: extra=%+v runtime=%v", s.rules[0].Extra, s.runtimeDisabled[0])
+	}
+
+	// Re-disable locally, then ApplyRules with Extra == nil must clear stale runtimeDisabled.
+	s, _ = s.Update(ruleDisableToggledMsg{index: 1, disabled: true})
+	if !s.runtimeDisabled[1] {
+		t.Fatal("expected rule 1 runtimeDisabled=true")
+	}
+	s = s.ApplyRules([]model.Rule{
+		{Type: "DOMAIN", Payload: "a.com", Proxy: "DIRECT"},
+	})
+	if len(s.runtimeDisabled) != 0 {
+		t.Fatalf("expected ApplyRules to clear stale runtimeDisabled, got %v", s.runtimeDisabled)
+	}
+}
