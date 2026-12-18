@@ -52,14 +52,16 @@ func (s *CoreService) readNetwork(root string) (networkRecovery, error) {
 		}
 	}
 	allowed := s.network.ProxyTarget(7890)
-	if len(record.Before) != len(record.Applied) {
-		return record, errors.New("invalid proxy recovery record")
-	}
 	for key := range record.Before {
 		if _, ok := allowed[key]; !ok {
 			return record, errors.New("invalid proxy recovery key")
 		}
-		if _, ok := record.Applied[key]; !ok {
+	}
+	for key := range record.Applied {
+		if _, ok := allowed[key]; !ok {
+			return record, errors.New("invalid proxy recovery key")
+		}
+		if _, ok := record.Before[key]; !ok {
 			return record, errors.New("invalid proxy recovery value")
 		}
 	}
@@ -324,21 +326,20 @@ func (s *CoreService) restoreProxyOnly(ctx context.Context, root string) error {
 	if err != nil {
 		return err
 	}
-	if len(record.Applied) == 0 {
-		return nil
-	}
-	current, err := s.network.ReadProxy(ctx)
-	if err != nil {
-		return err
-	}
-	restore := host.ProxySettings{}
-	for key, value := range record.Applied {
-		if reflect.DeepEqual(current[key], value) {
-			restore[key] = record.Before[key]
+	if len(record.Applied) > 0 {
+		current, err := s.network.ReadProxy(ctx)
+		if err != nil {
+			return err
 		}
-	}
-	if err = s.network.WriteProxy(ctx, restore); err != nil {
-		return err
+		restore := host.ProxySettings{}
+		for key, value := range record.Applied {
+			if reflect.DeepEqual(current[key], value) {
+				restore[key] = record.Before[key]
+			}
+		}
+		if err = s.network.WriteProxy(ctx, restore); err != nil {
+			return err
+		}
 	}
 	record.Before = nil
 	record.Applied = nil

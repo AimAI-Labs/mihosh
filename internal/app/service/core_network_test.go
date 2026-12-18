@@ -245,3 +245,48 @@ func TestSetTUNPrechecksBeforeStoppingRunningCore(t *testing.T) {
 	_, journalErr := os.Stat(filepath.Join(root, "runtime", "network-change.json"))
 	require.True(t, os.IsNotExist(journalErr))
 }
+
+func TestPartialAndEmptyAppliedProxyRecoveryRecords(t *testing.T) {
+	t.Run("partial applied settings", func(t *testing.T) {
+		s, n, root := networkService(t)
+		n.values = fakeSettings("old-host", "manual") // "mode" already matches ProxyTarget
+		require.NoError(t, s.prepareNetwork(context.Background(), root, &config.Config{
+			Core: config.CoreConfig{SystemProxy: true},
+		}, ""))
+		require.NoError(t, s.activateNetwork(context.Background(), root, &config.Config{
+			Core: config.CoreConfig{SystemProxy: true},
+		}))
+		record, err := s.readNetwork(root)
+		require.NoError(t, err)
+		require.Len(t, record.Before, 2)
+		require.Len(t, record.Applied, 1)
+
+		require.NoError(t, s.RecoverNetwork(context.Background()))
+		current, _ := n.ReadProxy(context.Background())
+		require.Equal(t, "old-host", string(current["server"].Data))
+		_, statErr := os.Stat(networkJournal(root))
+		require.True(t, os.IsNotExist(statErr))
+	})
+
+	t.Run("all keys already match target", func(t *testing.T) {
+		s, n, root := networkService(t)
+		require.NoError(t, config.Update(func(cfg *config.Config) error {
+			cfg.Core.Mode = "managed"
+			return nil
+		}))
+		s.process = &exec.Cmd{}
+		t.Cleanup(func() { s.process = nil })
+		n.values = n.ProxyTarget(7890)
+		require.NoError(t, s.SetSystemProxy(context.Background(), true))
+		record, err := s.readNetwork(root)
+		require.NoError(t, err)
+		require.Empty(t, record.Applied)
+
+		require.NoError(t, s.SetSystemProxy(context.Background(), false))
+		_, statErr := os.Stat(networkJournal(root))
+		require.True(t, os.IsNotExist(statErr))
+		status, statusErr := s.StatusSummary()
+		require.NoError(t, statusErr)
+		require.False(t, status.RecoveryPending)
+	})
+}
