@@ -294,7 +294,7 @@ func (m Model) dispatchToPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // pageInputCapture asks the page to own its mode-specific input rules.
 func (m *Model) pageInputCapture() common.InputCapture {
-	if m.usingSavedController() && (m.currentPage == layout.PageCore || m.currentPage == layout.PageSub) {
+	if m.coreUnavailable() || (m.usingSavedController() && (m.currentPage == layout.PageCore || m.currentPage == layout.PageSub)) {
 		return common.InputCapture{}
 	}
 	switch m.currentPage {

@@ -135,3 +135,25 @@ func TestRefreshingLogsAndSubscriptionsReconnects(t *testing.T) {
 		require.True(t, m.connectionChecking, "page %d did not request a connection check", page)
 	}
 }
+
+func TestPlaceholderReleasesPageCaptureSoUserIsNeverSoftLocked(t *testing.T) {
+	i18n.Init()
+	m := capturedPage(t, "node filter")
+	require.True(t, m.nodesState.InputCapture().Active)
+
+	// Simulate core stopping without endpoint change (Reset=false).
+	m.connectionReady = false
+	m.connectionChecked = true
+	require.True(t, m.coreUnavailable())
+	require.False(t, m.pageInputCapture().Active)
+
+	// Tab switches pages instead of being swallowed by invisible filter.
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	require.NotEqual(t, layout.PageNodes, next.(Model).currentPage)
+
+	// q quits cleanly.
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	require.NotNil(t, cmd)
+	_, isQuit := cmd().(tea.QuitMsg)
+	require.True(t, isQuit)
+}
