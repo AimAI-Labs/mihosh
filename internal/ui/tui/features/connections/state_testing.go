@@ -27,7 +27,14 @@ func (s State) startSiteTests(indices []int, timeout int) (State, tea.Cmd) {
 func (s State) launchSiteTests(timeout int) (State, tea.Cmd) {
 	var cmds []tea.Cmd
 	for _, task := range s.siteBatch.Take() {
-		site := s.siteTests[s.siteTestIndices[task.Index]]
+		if task.Index < 0 || task.Index >= len(s.siteTestIndices) {
+			continue
+		}
+		index := s.siteTestIndices[task.Index]
+		if index < 0 || index >= len(s.siteTests) {
+			continue
+		}
+		site := s.siteTests[index]
 		ctx, proxyAddr := s.testCtx, s.proxyAddr
 		cmds = append(cmds, messages.CoreRequest(s.client, func(_ *service.Client) tea.Msg {
 			result := TestSiteDelay(ctx, proxyAddr, site.Name, site.URL, timeout)().(messages.SiteTestMsg)
@@ -42,7 +49,13 @@ func (s State) CompleteSiteTest(msg messages.SiteTestMsg) (State, tea.Cmd) {
 	if !s.siteBatch.Complete(msg.BatchID, msg.TaskID) {
 		return s, nil
 	}
+	if msg.TaskID < 0 || msg.TaskID >= len(s.siteTestIndices) {
+		return s, nil
+	}
 	index := s.siteTestIndices[msg.TaskID]
+	if index < 0 || index >= len(s.siteTests) {
+		return s, nil
+	}
 	s.siteTests[index].Testing = false
 	if msg.Err != nil {
 		s.siteTests[index].Delay = 0

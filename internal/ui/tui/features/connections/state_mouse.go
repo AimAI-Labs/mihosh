@@ -98,7 +98,7 @@ func (s State) HandleMouseLeft(
 
 		// 点击在弹窗外则关闭
 		items := s.CalculateTopN(0, 5*time.Minute)
-		left, top, right, bottom := components.ResolveTopNModalBounds(items, pageWidth, pageHeight, s.topNModalPanel.ScrollTop)
+		left, top, right, bottom := components.ResolveTopNModalBoundsForDim(items, s.topNDim, pageWidth, pageHeight, s.topNModalPanel.ScrollTop)
 		insideModal := pageX >= left && pageX < right && pageY >= top && pageY < bottom
 		if !insideModal {
 			s.closeTopNModal()

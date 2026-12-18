@@ -124,3 +124,25 @@ func TestSiteRetestRejectsOldAndDuplicateResults(t *testing.T) {
 		t.Fatal("site batch did not finish")
 	}
 }
+
+func TestSetCustomProbesDuringActiveSiteTestsDoesNotPanic(t *testing.T) {
+	sites := []model.SiteTest{
+		{Name: "s1", URL: "://invalid"},
+		{Name: "s2", URL: "://invalid"},
+		{Name: "s3", URL: "://invalid"},
+	}
+	state := NewState("", sites, nil, 1000, nil)
+	state, cmd := state.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("S")})
+	batch := cmd().(tea.BatchMsg)
+	stale := batch[2]().(messages.SiteTestMsg)
+
+	// Shrink custom sites while site tests are in flight.
+	state = state.SetCustomProbes([]model.SiteTestConfig{{Name: "only", URL: "https://example.com"}}, nil)
+	if state.siteBatch.Active() {
+		t.Fatal("expected SetCustomProbes to cancel active site test batch")
+	}
+	state, nextCmd := state.CompleteSiteTest(stale)
+	if nextCmd != nil || len(state.siteTests) != 1 {
+		t.Fatalf("unexpected state after stale SiteTestMsg: len=%d cmd=%v", len(state.siteTests), nextCmd)
+	}
+}

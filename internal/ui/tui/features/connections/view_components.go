@@ -69,27 +69,27 @@ func ResolveMouseHit(state PageState, pageX, pageY int) MouseHit {
 	}
 
 	if state.TopNModalMode {
-		left, top, right, bottom := components.ResolveTopNModalBounds(state.TopNModalItems, state.Width, state.Height, state.TopNModalScroll)
+		left, top, right, bottom := components.ResolveTopNModalBoundsForDim(state.TopNModalItems, state.TopNDim, state.Width, state.Height, state.TopNModalScroll)
 		if pageX >= left && pageX < right && pageY >= top && pageY < bottom {
-			// 点击在弹窗内。
-			// 1(border with title) + 1(padding \n) = 2
-			localY := pageY - top - 2
+			// 点击在弹窗内：1(border) + 1(headerLine) + 1(blank line) = 3
+			localY := pageY - top - 3
 			if localY < 0 {
 				return MouseHit{Target: ConnectionsMouseTargetNone, Index: -1}
 			}
 
+			clampedScroll, visibleCount := components.TopNModalVisibleRange(len(state.TopNModalItems), state.Height, state.TopNModalScroll)
 			// 处理向上滚动提示行
-			if state.TopNModalScroll > 0 {
+			if clampedScroll > 0 {
 				if localY == 0 {
 					return MouseHit{Target: ConnectionsMouseTargetNone, Index: -1} // 点击了提示行
 				}
 				localY--
 			}
 
-			if localY >= 0 && localY < len(state.TopNModalItems)-state.TopNModalScroll {
+			if localY >= 0 && localY < visibleCount && clampedScroll+localY < len(state.TopNModalItems) {
 				return MouseHit{
 					Target: MouseTargetTopNModalItem,
-					Index:  state.TopNModalScroll + localY,
+					Index:  clampedScroll + localY,
 				}
 			}
 		}

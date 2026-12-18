@@ -10,6 +10,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections/components"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestConnsHandleMouseLeft_DoubleClickConnectionEntersDetail(t *testing.T) {
@@ -583,6 +584,80 @@ func TestConnectionMouseSelectsThirdRowBeforeKeyboardInput(t *testing.T) {
 			}
 			if initialCount != len(conns) {
 				t.Fatalf("list size before first click = %d, want %d", initialCount, len(conns))
+			}
+		})
+	}
+}
+
+func TestTopNModalHitTestAlignsWithRenderedRowsAndDimensions(t *testing.T) {
+	state := NewState("", nil, nil, 0, nil)
+	state.topNModalMode = true
+	state.Connections = &model.ConnectionsResponse{
+		Connections: []model.Connection{
+			{ID: "c1", Download: 1000, Metadata: model.Metadata{Host: "alpha.example"}},
+			{ID: "c2", Download: 500, Metadata: model.Metadata{Host: "beta.example"}},
+		},
+	}
+	const width, height = 120, 30
+	ps := state.ToPageState(nil, width, height)
+	rendered := strings.Split(ansi.Strip(components.RenderTopNModalForDim(ps.TopNModalItems, ps.TopNDim, width, height, ps.TopNModalScroll)), "\n")
+
+	row0Y := -1
+	row0X := -1
+	for y, line := range rendered {
+		if idx := strings.Index(line, "alpha.example"); idx >= 0 {
+			row0Y = y
+			row0X = ansi.StringWidth(line[:idx])
+			break
+		}
+	}
+	if row0Y < 0 {
+		t.Fatalf("failed to locate rendered TopN row 0")
+	}
+
+	// Blank spacer line directly above row0 must not hit item 0.
+	if hit := ResolveMouseHit(ps, row0X, row0Y-1); hit.Target != ConnectionsMouseTargetNone {
+		t.Fatalf("expected blank spacer above row 0 to miss, got %+v", hit)
+	}
+	// Exact rendered row0 Y must hit item 0.
+	if hit := ResolveMouseHit(ps, row0X, row0Y); hit.Target != MouseTargetTopNModalItem || hit.Index != 0 {
+		t.Fatalf("expected item 0 at rendered row %d, got %+v", row0Y, hit)
+	}
+	// Exact rendered row1 Y must hit item 1.
+	if hit := ResolveMouseHit(ps, row0X, row0Y+1); hit.Target != MouseTargetTopNModalItem || hit.Index != 1 {
+		t.Fatalf("expected item 1 at rendered row %d, got %+v", row0Y+1, hit)
+	}
+	// Blank/hint line below row1 must not hit an item.
+	if hit := ResolveMouseHit(ps, row0X, row0Y+2); hit.Target != ConnectionsMouseTargetNone {
+		t.Fatalf("expected line below last item to miss, got %+v", hit)
+	}
+
+	// Double-clicking TopN items under Device, ExitNode, and SniffHost-only Domain opens details.
+	for _, tc := range []struct {
+		name string
+		dim  components.TopNDimension
+		conn model.Connection
+	}{
+		{"device", components.TopNByDevice, model.Connection{ID: "dev-1", Download: 900, Metadata: model.Metadata{SourceIP: "192.168.1.50"}}},
+		{"exit_node", components.TopNByExitNode, model.Connection{ID: "exit-1", Download: 900, Chains: []string{"HK-Edge"}}},
+		{"sniff_host", components.TopNByDomain, model.Connection{ID: "sniff-1", Download: 900, Metadata: model.Metadata{SniffHost: "sniffed.example"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := NewState("", nil, nil, 0, nil)
+			st.topNModalMode = true
+			st.topNDim = tc.dim
+			if tc.dim == components.TopNByDevice {
+				st.deviceAliases = map[string]string{"192.168.1.50": "Laptop"}
+			}
+			st.Connections = &model.ConnectionsResponse{Connections: []model.Connection{tc.conn}}
+			x, y, ok := findConnMousePoint(st, width, height, MouseTargetTopNModalItem, 0)
+			if !ok {
+				t.Fatalf("failed to find TopN item 0 for dim %v", tc.dim)
+			}
+			st, _ = st.HandleMouseLeft(x, y, width, height)
+			st, _ = st.HandleMouseLeft(x, y, width, height)
+			if !st.connDetailMode || st.connDetailSnapshot == nil || st.connDetailSnapshot.ID != tc.conn.ID {
+				t.Fatalf("expected detail opened for %s, got %+v", tc.conn.ID, st.connDetailSnapshot)
 			}
 		})
 	}

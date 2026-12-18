@@ -197,6 +197,7 @@ func (s State) SetPolicyGroups(groups []string) State {
 
 // SetCustomProbes applies custom traffic site tests and custom unlock endpoints.
 func (s State) SetCustomProbes(sites []model.SiteTestConfig, probes []model.CustomUnlockProbe) State {
+	s.cancelSiteTests()
 	s.customSites = append([]model.SiteTestConfig(nil), sites...)
 	s.siteTests = mergeCustomSiteTests(sites, s.siteTests)
 	s.selectedSiteTest = max(0, min(s.selectedSiteTest, max(0, len(s.siteTests)-1)))
@@ -318,6 +319,10 @@ func (s *State) CancelTest() {
 	s.unlock.cancelChecks()
 	s.unlock.quick.stop()
 	s.currentIP.cancelFetch()
+	s.cancelSiteTests()
+}
+
+func (s *State) cancelSiteTests() {
 	if s.testCancel != nil {
 		s.testCancel()
 		s.testCancel = nil
@@ -825,7 +830,7 @@ func (s State) findConnectionByName(name string) *model.Connection {
 	if s.Connections != nil {
 		for i := range s.Connections.Connections {
 			conn := &s.Connections.Connections[i]
-			if conn.Metadata.Process == name || conn.Metadata.Host == name || conn.Metadata.DestinationIP == name {
+			if s.topNKey(*conn) == name || conn.Metadata.Process == name || conn.Metadata.Host == name || conn.Metadata.DestinationIP == name {
 				return conn
 			}
 		}
@@ -835,7 +840,7 @@ func (s State) findConnectionByName(name string) *model.Connection {
 	closed := s.ClosedConnections()
 	for i := range closed {
 		conn := &closed[i]
-		if conn.Metadata.Process == name || conn.Metadata.Host == name || conn.Metadata.DestinationIP == name {
+		if s.topNKey(*conn) == name || conn.Metadata.Process == name || conn.Metadata.Host == name || conn.Metadata.DestinationIP == name {
 			return conn
 		}
 	}

@@ -34,6 +34,41 @@ func RenderTopNModalForDim(items []TopNItem, dim TopNDimension, width, height, s
 	return buildTopNModal(items, dim, width, height, scroll).View()
 }
 
+// TopNModalVisibleRange computes the clamped scroll offset and visible row count
+// for TopN modal layout and mouse hit-testing.
+func TopNModalVisibleRange(itemCount, height, scroll int) (clampedScroll, visibleCount int) {
+	innerH := height - 10
+	maxInnerH := height - 6
+	if maxInnerH < 1 {
+		maxInnerH = 1
+	}
+	if innerH < 10 {
+		innerH = 10
+	}
+	if innerH > maxInnerH {
+		innerH = maxInnerH
+	}
+	displayH := innerH
+	if displayH < 5 {
+		displayH = 5
+	}
+	totalRows := itemCount
+	if totalRows < 1 {
+		totalRows = 1
+	}
+	if scroll > totalRows-displayH {
+		scroll = totalRows - displayH
+	}
+	if scroll < 0 {
+		scroll = 0
+	}
+	end := scroll + displayH
+	if end > totalRows {
+		end = totalRows
+	}
+	return scroll, end - scroll
+}
+
 func buildTopNModal(items []TopNItem, dim TopNDimension, width, height, scroll int) dialog.Dialog {
 	rankStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
 	nameStyle := lipgloss.NewStyle().Foreground(common.TokyoForeground())
@@ -49,18 +84,6 @@ func buildTopNModal(items []TopNItem, dim TopNDimension, width, height, scroll i
 	}
 	if innerW > maxInnerW {
 		innerW = maxInnerW
-	}
-
-	innerH := height - 10
-	maxInnerH := height - 6
-	if maxInnerH < 1 {
-		maxInnerH = 1
-	}
-	if innerH < 10 {
-		innerH = 10
-	}
-	if innerH > maxInnerH {
-		innerH = maxInnerH
 	}
 
 	const rankColWidth = 4
@@ -164,20 +187,10 @@ func buildTopNModal(items []TopNItem, dim TopNDimension, width, height, scroll i
 		}
 	}
 
-	displayH := innerH
-	if displayH < 5 {
-		displayH = 5
-	}
-
 	totalRows := len(rows)
-	if scroll > totalRows-displayH {
-		scroll = totalRows - displayH
-	}
-	if scroll < 0 {
-		scroll = 0
-	}
-
-	end := scroll + displayH
+	var visibleCount int
+	scroll, visibleCount = TopNModalVisibleRange(len(items), height, scroll)
+	end := scroll + visibleCount
 	if end > totalRows {
 		end = totalRows
 	}
