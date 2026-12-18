@@ -109,88 +109,132 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 			action = style.Render(direct) + " " + style.Render(proxy)
 		}
 	}
-	if source != "" {
-		kind += " · " + strings.Join(strings.Fields(ansi.Strip(source)), " ")
-	}
-	if diffText := formatSubDiffBadge(p.Update.LastDiff); diffText != "" {
-		kind += " · " + diffText
-	}
-	updated := i18n.T("sub.never_updated")
-	if p.UpdatedAt > 0 {
-		updated = i18n.Tf("sub.card.updated", relativeTime(p.UpdatedAt))
-		updated += " · " + time.Unix(p.UpdatedAt, 0).Local().Format("2006-01-02 15:04")
-	}
-	if !updating && p.Update.AttemptAt > 0 {
-		attemptSec := p.Update.AttemptAt / int64(time.Second)
-		if p.UpdatedAt == 0 || attemptSec != p.UpdatedAt || p.Update.Fetch != service.ProfileFetchReady || p.Update.Apply == service.ProfileApplyFailed {
-			updated += " · " + time.Unix(0, p.Update.AttemptAt).Local().Format("01-02 15:04")
-		}
-	}
-	if p.Source.Kind == service.SourceRemote && p.Source.UpdateInterval > 0 {
-		updated += " · ↻ " + service.FormatUpdateInterval(p.Source.UpdateInterval)
-	}
-	if updating {
-		updated = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Render(subUpdateSpinner(animFrame) + " " + i18n.T("sub.updating"))
-	}
-
+	source = strings.Join(strings.Fields(ansi.Strip(source)), " ")
 	headingMax := inner
 	if action != "" {
 		headingMax = max(0, inner-lipgloss.Width(action)-1)
 	}
 	title := formatSubscriptionTitle(p.Name, titleColor, badges, headingMax)
-	traffic, expiry, transfer, progress := "", "", "", ""
-	if u := p.Usage; p.Source.Kind == service.SourceRemote && u != nil {
-		health := service.EvaluateSubscriptionHealth(u, time.Now())
-		var details []string
-		if u.TotalBytes > 0 {
-			ratio := min(1, max(0, float64(u.UsedBytes)/float64(u.TotalBytes)))
-			barColor := palette.Primary
-			if health != nil {
-				if health.QuotaExhausted {
-					barColor = palette.Danger
-				} else if health.QuotaLow {
-					barColor = palette.Warning
-				}
-			}
-			trafficText := i18n.Tf("sub.card.traffic", utils.FormatBytes(u.UsedBytes), utils.FormatBytes(u.TotalBytes)) +
-				fmt.Sprintf(" · %.0f%%", ratio*100)
-			if health != nil && (health.QuotaExhausted || health.QuotaLow) {
-				traffic = lipgloss.NewStyle().Foreground(theme.Resolve(barColor)).Render(trafficText)
-			} else {
-				traffic = trafficText
-			}
-			details = append(details, i18n.Tf("sub.card.remaining", utils.FormatBytes(max(0, u.TotalBytes-u.UsedBytes))))
-			filled := int(float64(inner) * ratio)
-			progress = lipgloss.NewStyle().Foreground(theme.Resolve(barColor)).Render(strings.Repeat("━", filled)) +
-				lipgloss.NewStyle().Foreground(theme.Resolve(palette.Border)).Render(strings.Repeat("─", inner-filled))
-		} else if u.UsedBytes > 0 {
-			traffic = i18n.Tf("sub.card.used", utils.FormatBytes(u.UsedBytes))
+	muted := common.MutedStyle()
+	if lipgloss.Width(title+" "+kind) <= headingMax {
+		title += " " + muted.Render(kind)
+	} else if source == "" {
+		source = kind
+	}
+
+	relative := relativeTime(p.UpdatedAt)
+	updated := muted.Render(relative)
+	// 时间过长时先省略标签，给来源至少留出四列。
+	timeWidth := inner - min(4, lipgloss.Width(source)) - 1
+	var details []string
+	if p.UpdatedAt > 0 {
+		if label := i18n.Tf("sub.card.updated", relative); lipgloss.Width(label) <= timeWidth {
+			updated = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Orange)).Render(label)
 		}
-		if u.UploadBytes != nil {
-			details = append(details, "↑"+utils.FormatBytes(*u.UploadBytes))
-		}
-		if u.DownloadBytes != nil {
-			details = append(details, "↓"+utils.FormatBytes(*u.DownloadBytes))
-		}
-		transfer = strings.Join(details, " · ")
-		if u.ExpiresAt > 0 {
-			expires := time.Unix(u.ExpiresAt, 0).Local()
-			if health != nil && health.Expired {
-				expiry = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Danger)).
-					Render(i18n.Tf("sub.card.expired", expires.Format("2006-01-02 15:04")))
-			} else if health != nil && health.ExpiringSoon {
-				expiry = common.WarningStyle().Render(i18n.Tf("sub.card.expiring_soon", expires.Format("2006-01-02 15:04"), health.DaysLeft))
-			} else {
-				expiry = i18n.Tf("sub.card.expires", expires.Format("2006-01-02 15:04"))
-			}
+		details = append(details, time.Unix(p.UpdatedAt, 0).Local().Format("2006-01-02 15:04"))
+	}
+	if !updating && p.Update.AttemptAt > 0 {
+		attemptSec := p.Update.AttemptAt / int64(time.Second)
+		if p.UpdatedAt == 0 || attemptSec != p.UpdatedAt || p.Update.Fetch != service.ProfileFetchReady || p.Update.Apply == service.ProfileApplyFailed {
+			details = append(details, time.Unix(0, p.Update.AttemptAt).Local().Format("01-02 15:04"))
 		}
 	}
-	lines := []string{common.CardHeading(inner, title, action)}
-	lines = append(lines, kind, updated, traffic, expiry, transfer, progress, "")
+	if p.Source.Kind == service.SourceRemote && p.Source.UpdateInterval > 0 {
+		details = append(details, "↻ "+service.FormatUpdateInterval(p.Source.UpdateInterval))
+	}
+	meta := muted.Render(strings.Join(details, " · "))
+	if updating {
+		meta = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Render(subUpdateSpinner(animFrame) + " " + i18n.T("sub.updating"))
+	}
+	if lipgloss.Width(updated) > timeWidth {
+		updated = ""
+	}
+	lines := []string{
+		common.CardHeading(inner, title, action),
+		common.CardHeading(inner, muted.Render(source), updated),
+	}
+	var usage []string
+	var expiry string
+	if p.Source.Kind == service.SourceRemote && p.Usage != nil {
+		usage, expiry = subCardUsage(p.Usage, inner)
+	}
+	// 矮窗口先收起空行和次要时间信息，至少能放下用量与进度条时保留到期提醒。
+	room := height - 2 - len(lines) - len(usage)
+	if room >= 2 || room == 1 && expiry == "" {
+		lines = append(lines, common.CardHeading(inner, meta, formatSubDiffBadge(p.Update.LastDiff)))
+		room--
+	}
+	if room > 0 || expiry != "" && height >= 7 {
+		lines = append(lines, expiry)
+	}
+	lines = append(lines, usage...)
+	for len(lines) < height-2 {
+		lines = append(lines, "")
+	}
 	if updating {
 		return common.RenderCardWithFlowingBorder(width, frame, border, lines[:height-2], animFrame)
 	}
 	return common.RenderCardWithBorder(width, frame, border, lines[:height-2])
+}
+
+func subCardUsage(u *service.SubscriptionUsage, inner int) (rows []string, expiry string) {
+	palette := theme.Current()
+	health := service.EvaluateSubscriptionHealth(u, time.Now())
+	if u.ExpiresAt > 0 {
+		date := time.Unix(u.ExpiresAt, 0).Local().Format("2006-01-02 15:04")
+		switch {
+		case health.Expired:
+			expiry = common.ErrorStyle().Render(i18n.Tf("sub.card.expired", date))
+		case health.ExpiringSoon:
+			expiry = common.WarningStyle().Render(i18n.Tf("sub.card.expiring_soon", date, health.DaysLeft))
+		default:
+			expiry = common.MutedStyle().Render(i18n.Tf("sub.card.expires", date))
+		}
+	}
+
+	remaining := ""
+	if u.TotalBytes > 0 {
+		color := palette.Primary
+		switch {
+		case health.QuotaExhausted:
+			color = palette.Danger
+		case health.QuotaLow:
+			color = palette.Warning
+		}
+		accent := lipgloss.NewStyle().Foreground(theme.Resolve(color))
+		used := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Bright)).Bold(true).Render(utils.FormatBytes(u.UsedBytes))
+		total := common.MutedStyle().Render(utils.FormatBytes(u.TotalBytes))
+		ratio := min(1, max(0, float64(u.UsedBytes)/float64(u.TotalBytes)))
+		percent := accent.Bold(true).Render(fmt.Sprintf("%.0f%%", ratio*100))
+		filled := int(float64(inner) * ratio)
+		rows = append(rows,
+			common.CardHeading(inner, i18n.Tf("sub.card.traffic", used, total), percent),
+			accent.Render(strings.Repeat("━", filled))+common.TableBorderStyle().Render(strings.Repeat("─", inner-filled)),
+		)
+		remaining = i18n.Tf("sub.card.remaining", utils.FormatBytes(max(0, u.TotalBytes-u.UsedBytes)))
+	} else if u.UsedBytes > 0 {
+		rows = append(rows, i18n.Tf("sub.card.used", utils.FormatBytes(u.UsedBytes)))
+	}
+
+	var transfer []string
+	if u.UploadBytes != nil {
+		transfer = append(transfer, common.SuccessStyle().Render("↑"+utils.FormatBytes(*u.UploadBytes)))
+	}
+	if u.DownloadBytes != nil {
+		transfer = append(transfer, lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Render("↓"+utils.FormatBytes(*u.DownloadBytes)))
+	}
+	transferred := strings.Join(transfer, "  ")
+	if lipgloss.Width(transferred) > inner {
+		transferred = strings.Join(transfer, " ")
+	}
+	if remaining != "" && lipgloss.Width(remaining+" "+transferred) > inner {
+		rows = append(rows, remaining)
+		remaining = ""
+	}
+	if remaining != "" || transferred != "" {
+		rows = append(rows, common.CardHeading(inner, remaining, transferred))
+	}
+	return rows, expiry
 }
 
 func subscriptionUpdatingBadge(frame int) string {

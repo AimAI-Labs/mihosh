@@ -165,6 +165,71 @@ func TestRenderSubCardUsageFitsViewport(t *testing.T) {
 	}
 }
 
+func TestSubCardUsageLayout(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	up, down := int64(3<<30), int64(40<<30)
+	p := service.Profile{
+		Name:      "测试 🌍",
+		Source:    service.SubSource{Kind: service.SourceRemote, URL: "https://example.com/private", UpdateInterval: 60},
+		UpdatedAt: time.Now().Add(-28 * 24 * time.Hour).Unix(),
+		Usage:     &service.SubscriptionUsage{UsedBytes: up + down, TotalBytes: 100 << 30, UploadBytes: &up, DownloadBytes: &down},
+	}
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
+		for _, height := range []int{7, subCardHeight} {
+			card := ansi.Strip(renderSubCard(p, false, false, false, 48, height))
+			lines := strings.Split(card, "\n")
+			require.Len(t, lines, height)
+			assert.Contains(t, lines[1], p.Name+" "+i18n.T("sub.card.remote"))
+			assert.Contains(t, lines[2], "example.com")
+			assert.NotContains(t, card, "private")
+			assert.True(t, strings.HasSuffix(lines[2], i18n.Tf("sub.card.updated", relativeTime(p.UpdatedAt))+" "+theme.Frame().Right), lines[2])
+			if height == subCardHeight {
+				assert.Contains(t, lines[3], time.Unix(p.UpdatedAt, 0).Local().Format("2006-01-02 15:04"))
+				assert.Contains(t, lines[3], "↻ 1h")
+			}
+			assert.Contains(t, lines[height-4], utils.FormatBytes(p.Usage.UsedBytes)+" / "+utils.FormatBytes(p.Usage.TotalBytes))
+			assert.True(t, strings.HasSuffix(lines[height-4], "43% "+theme.Frame().Right), lines[height-4])
+			assert.Contains(t, lines[height-3], strings.Repeat("━", 18)+strings.Repeat("─", 26))
+			assert.Contains(t, lines[height-2], i18n.Tf("sub.card.remaining", utils.FormatBytes(57<<30)))
+			assert.True(t, strings.HasSuffix(lines[height-2], "↑"+utils.FormatBytes(up)+"  ↓"+utils.FormatBytes(down)+" "+theme.Frame().Right), lines[height-2])
+		}
+	}
+}
+
+func TestSubCardNarrowQuotaAndExpiry(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	up, down := int64(20<<30), int64(90<<30)
+	p := service.Profile{
+		Name:   "订阅名称带有emoji 🌍 与很长的文本",
+		Source: service.SubSource{Kind: service.SourceRemote, URL: "https://example.com/sub"},
+		Usage: &service.SubscriptionUsage{
+			UsedBytes: up + down, TotalBytes: 100 << 30, UploadBytes: &up, DownloadBytes: &down,
+			ExpiresAt: 1700000000,
+		},
+	}
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
+		for _, height := range []int{7, subCardHeight} {
+			card := ansi.Strip(renderSubCard(p, false, false, true, 30, height))
+			lines := strings.Split(card, "\n")
+			require.Len(t, lines, height)
+			for _, line := range lines {
+				require.Equal(t, 30, lipgloss.Width(line))
+			}
+			assert.Contains(t, card, i18n.Tf("sub.card.expired", time.Unix(p.Usage.ExpiresAt, 0).Local().Format("2006-01-02 15:04")))
+			assert.Contains(t, card, "100%")
+			assert.Contains(t, card, strings.Repeat("━", 26))
+			if height == subCardHeight {
+				assert.Contains(t, lines[height-3], i18n.Tf("sub.card.remaining", "0 B"))
+				assert.Contains(t, lines[height-2], "↑"+utils.FormatBytes(up)+"  ↓"+utils.FormatBytes(down))
+			}
+		}
+	}
+}
+
 func TestSubscriptionCardKeepsDownloadAndApplyStatesDistinct(t *testing.T) {
 	p := profile.Profile{
 		Name:      "Work",

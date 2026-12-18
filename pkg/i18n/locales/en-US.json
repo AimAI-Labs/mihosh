@@ -1202,7 +1202,7 @@
   "sub.card.local": "Local",
   "sub.card.remote": "Remote",
   "sub.card.updated": "Updated %s",
-  "sub.card.traffic": "Traffic %s / %s",
+  "sub.card.traffic": "%s / %s",
   "sub.card.used": "Traffic used %s",
   "sub.card.expires": "Expires %s",
   "sub.card.expired": "Expired %s",

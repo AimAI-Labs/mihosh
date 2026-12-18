@@ -2,7 +2,7 @@ package sub
 
 import "github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 
-const subCardHeight = 10
+const subCardHeight = 9
 
 func subCardColumns(width int) int {
 	switch {
