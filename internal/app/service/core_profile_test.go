@@ -562,3 +562,26 @@ func TestManagedSubscriptionUpdateRejectsErrorPagesAndInvalidConfig(t *testing.T
 	require.NoError(t, err)
 	require.Equal(t, oldRuntime, runtimeConfig)
 }
+
+func TestPerSubscriptionMergePreservedOnActivationAndDiffPreview(t *testing.T) {
+	core, uid, _ := prepareManagedProfile(t)
+	profiles := NewProfileService(nil, core)
+	require.NoError(t, profiles.SaveProfileMerge(uid, []byte("log-level: debug\n")))
+
+	rows, err := DiffRawWithPreview(uid, profile.DefaultFileDiffOptions)
+	require.NoError(t, err)
+	var diffText strings.Builder
+	for _, r := range rows {
+		diffText.WriteString(r.After)
+		diffText.WriteByte('\n')
+	}
+	require.Contains(t, diffText.String(), "log-level: debug")
+
+	_, err = core.ApplyProfile(t.Context(), uid, false)
+	require.NoError(t, err)
+	path, err := config.ManagedMihomoConfigPath()
+	require.NoError(t, err)
+	data, err := config.ReadMihomoYAML(path)
+	require.NoError(t, err)
+	require.Equal(t, "debug", data["log-level"])
+}

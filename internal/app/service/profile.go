@@ -576,7 +576,7 @@ func (s *ProfileService) activateExternal(p profile.Profile, cfg *config.Config,
 			return ActivateResult{}, errors.New(i18n.T("sub.err.activation_target_changed"))
 		}
 	}
-	generated, err := profile.GenerateFromSnapshot(snapshot.raw, path, cleared, false)
+	generated, err := profile.GenerateFromSnapshotForUID(p.UID, snapshot.raw, path, cleared, false)
 	if err != nil {
 		return ActivateResult{}, err
 	}

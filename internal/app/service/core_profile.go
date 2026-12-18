@@ -462,7 +462,7 @@ func (s *CoreService) applyProfile(ctx context.Context, uid string, startIfStopp
 		if err != nil {
 			return ActivateResult{}, err
 		}
-		generated, err = profile.GenerateFromSnapshot(snapshot.raw, path, cleared, true)
+		generated, err = profile.GenerateFromSnapshotForUID(selected.UID, snapshot.raw, path, cleared, true)
 	}
 	if err != nil {
 		return ActivateResult{}, err

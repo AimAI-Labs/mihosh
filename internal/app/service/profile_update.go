@@ -42,7 +42,7 @@ func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profil
 	stage := profile.FetchReady
 	if err != nil {
 		stage = profile.FetchDownloadFailed
-	} else if err = preflightSubscription(ctx, cfg, raw); errors.Is(err, errProfileValidationUnavailable) {
+	} else if err = preflightSubscription(ctx, cfg, p.UID, raw); errors.Is(err, errProfileValidationUnavailable) {
 		stage, err = profile.FetchPending, nil
 	} else if err != nil {
 		stage = profile.FetchValidationFailed
@@ -107,14 +107,14 @@ func fetchSubscription(ctx context.Context, cfg *config.Config, p profile.Profil
 	return stage, diff, effectiveUsage, err
 }
 
-func preflightSubscription(ctx context.Context, cfg *config.Config, raw []byte) error {
+func preflightSubscription(ctx context.Context, cfg *config.Config, uid string, raw []byte) error {
 	var source yaml.Node
 	if err := yaml.Unmarshal(raw, &source); err != nil {
 		return err
 	}
 	managed := cfg.Core.Mode == "managed"
 	target := config.ResolveMihomoTarget(cfg)
-	snapshot, err := profile.GenerateFromSnapshot(&source, target.ConfigPath, nil, managed)
+	snapshot, err := profile.GenerateFromSnapshotForUID(uid, &source, target.ConfigPath, nil, managed)
 	if err != nil {
 		return err
 	}

@@ -29,7 +29,7 @@ func DiffRawWithPreview(uid string, opts profile.FileDiffOptions) ([]profile.Fil
 	if err != nil {
 		return nil, err
 	}
-	generated, err := profile.GenerateSourcePreview(before)
+	generated, err := profile.GenerateSourcePreviewForUID(uid, before)
 	if err != nil {
 		return nil, err
 	}

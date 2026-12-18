@@ -290,11 +290,16 @@ func GenerateForUID(uid, managedPath string) (GeneratedConfig, error) {
 
 // GenerateSourcePreview merges the exact source bytes shown in the file viewer.
 func GenerateSourcePreview(source []byte) (GeneratedConfig, error) {
+	return GenerateSourcePreviewForUID("", source)
+}
+
+// GenerateSourcePreviewForUID merges the exact source bytes using global and per-subscription merge.yaml.
+func GenerateSourcePreviewForUID(uid string, source []byte) (GeneratedConfig, error) {
 	var raw yaml.Node
 	if err := yaml.Unmarshal(source, &raw); err != nil {
 		return GeneratedConfig{}, err
 	}
-	generated, err := GenerateFromSnapshot(&raw, "", nil, false)
+	generated, err := GenerateFromSnapshotForUID(uid, &raw, "", nil, false)
 	generated.Data = readableYAMLUnicode(generated.Data)
 	return generated, err
 }
@@ -302,6 +307,11 @@ func GenerateSourcePreview(source []byte) (GeneratedConfig, error) {
 // GenerateFromSnapshot applies overrides to the snapshot selected by the caller.
 func GenerateFromSnapshot(raw *yaml.Node, managedPath string, cleared []string, managed bool) (GeneratedConfig, error) {
 	return generateFromSnapshotWithProfile("", raw, managedPath, cleared, managed)
+}
+
+// GenerateFromSnapshotForUID applies global and per-subscription overrides to the snapshot selected by the caller.
+func GenerateFromSnapshotForUID(uid string, raw *yaml.Node, managedPath string, cleared []string, managed bool) (GeneratedConfig, error) {
+	return generateFromSnapshotWithProfile(uid, raw, managedPath, cleared, managed)
 }
 
 func generateFromSnapshotWithProfile(uid string, raw *yaml.Node, managedPath string, cleared []string, managed bool) (GeneratedConfig, error) {
