@@ -115,10 +115,29 @@ func TestInsertRule_EmptyFileCreatesMapping(t *testing.T) {
 }
 
 func TestInsertRule_EmptyRulesValueBecomesSequence(t *testing.T) {
-	// `rules:` 后无值（null）—— 应被提升为空序列后插入
-	path := writeTempConfig(t, "mode: rule\nrules:\n")
-	require.NoError(t, InsertRule(path, "DOMAIN,a.com,DIRECT", 1))
-	assertRulesEquals(t, path, []string{"DOMAIN,a.com,DIRECT"})
+	for _, tc := range []struct {
+		name string
+		yaml string
+	}{
+		{"empty scalar", "mode: rule\nrules:\n"},
+		{"null keyword", "mode: rule\nrules: null\n"},
+		{"tilde null", "mode: rule\nrules: ~\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeTempConfig(t, tc.yaml)
+			require.NoError(t, InsertRule(path, "DOMAIN,a.com,DIRECT", 1))
+			assertRulesEquals(t, path, []string{"DOMAIN,a.com,DIRECT"})
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, 1, strings.Count(string(data), "rules:"), "must not produce duplicate rules keys")
+		})
+	}
+}
+
+func TestInsertRule_RejectsNonSequenceRulesField(t *testing.T) {
+	path := writeTempConfig(t, "mode: rule\nrules: invalid\n")
+	err := InsertRule(path, "DOMAIN,a.com,DIRECT", 1)
+	require.Error(t, err)
 }
 
 func TestInsertRule_EmptyRuleStringRejected(t *testing.T) {

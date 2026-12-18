@@ -57,8 +57,11 @@ func InsertRule(configPath, rule string, index int) error {
 		return fmt.Errorf("%s", i18n.T("config.rules.err_not_mapping"))
 	}
 
-	seq := findRulesSequence(root)
+	seq, exists := findRulesSequenceOrStatus(root)
 	if seq == nil {
+		if exists {
+			return fmt.Errorf("%s: rules field is not a YAML sequence", i18n.T("config.rules.err_parse_config"))
+		}
 		// 创建 rules 键（追加到顶层 mapping 末尾）
 		keyNode := &yaml.Node{Kind: yaml.ScalarNode, Tag: strTagPlain, Value: mihomoRulesKey}
 		seq = &yaml.Node{Kind: yaml.SequenceNode, Tag: seqTagPlain}
@@ -404,27 +407,35 @@ func mapStringField(node *yaml.Node, key string) string {
 
 // findRulesSequence 在 mapping 根节点中查找名为 rules 的 SequenceNode；找不到返回 nil。
 func findRulesSequence(root *yaml.Node) *yaml.Node {
+	seq, _ := findRulesSequenceOrStatus(root)
+	return seq
+}
+
+func findRulesSequenceOrStatus(root *yaml.Node) (*yaml.Node, bool) {
 	if root.Kind != yaml.MappingNode {
-		return nil
+		return nil, false
 	}
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		key := root.Content[i]
 		if key.Kind == yaml.ScalarNode && key.Value == mihomoRulesKey {
 			val := root.Content[i+1]
-			if val.Kind == yaml.SequenceNode {
-				return val
+			for val != nil && val.Kind == yaml.AliasNode {
+				val = val.Alias
 			}
-			if val.Kind == yaml.ScalarNode && val.Value == "" && val.Tag == nullTagPlain {
-				// 规则为空值（rules:），提升为空序列以便插入
+			if val != nil && val.Kind == yaml.SequenceNode {
+				return val, true
+			}
+			if val != nil && val.Kind == yaml.ScalarNode && val.ShortTag() == nullTagPlain {
+				// 规则为空值（rules: / rules: null / rules: ~），提升为空序列以便插入
 				val.Kind = yaml.SequenceNode
 				val.Tag = seqTagPlain
 				val.Value = ""
-				return val
+				return val, true
 			}
-			return nil
+			return nil, true
 		}
 	}
-	return nil
+	return nil, false
 }
 
 // mappingRoot 取文档节点的首个 mapping 子节点（Mihomo 配置的顶层）。
