@@ -89,10 +89,6 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 	if updating {
 		badges = subscriptionUpdatingBadge(animFrame)
 	}
-	if height < 3 {
-		line := lipgloss.NewStyle().Width(width).Render(formatSubscriptionTitle(p.Name, titleColor, badges, width))
-		return lipgloss.PlaceVertical(height, lipgloss.Top, line)
-	}
 
 	inner := max(1, width-4)
 	kind, source := i18n.T("sub.card.local"), p.Source.Path
@@ -109,18 +105,23 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 	}
 	source = strings.Join(strings.Fields(ansi.Strip(source)), " ")
 	headingMax := inner
-	if action != "" {
+	if height < 3 {
+		headingMax = width
+	} else if action != "" {
 		headingMax = max(0, inner-lipgloss.Width(action)-1)
 	}
 	muted := common.MutedStyle()
-	// 待应用时优先为类型和状态留位，窄卡仍保留名称、状态和刷新按钮。
+	// 待应用或更新中时优先为类型和状态留位，窄卡仍保留名称、状态和刷新按钮。
 	waiting := subscriptionApplyStatus(p, active) == service.ProfileApplyWaiting
-	if p.Source.Kind == service.SourceRemote && waiting && !updating && badges != "" &&
+	if p.Source.Kind == service.SourceRemote && (updating || waiting) && badges != "" &&
 		lipgloss.Width(kind+" "+badges)+1+min(4, lipgloss.Width(p.Name)) <= headingMax {
 		badges = muted.Render(kind) + " " + badges
 		kind = ""
 	}
 	title := formatSubscriptionTitle(p.Name, titleColor, badges, headingMax)
+	if height < 3 {
+		return lipgloss.PlaceVertical(height, lipgloss.Top, lipgloss.NewStyle().Width(width).Render(title))
+	}
 	if kind != "" && lipgloss.Width(title+" "+kind) <= headingMax {
 		title += " " + muted.Render(kind)
 	} else if source == "" {

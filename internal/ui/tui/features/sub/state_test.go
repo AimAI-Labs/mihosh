@@ -462,9 +462,10 @@ func TestSubscriptionConcurrentDifferentProfileUpdatesAndDuplicateGuard(t *testi
 	s.updateAnimFrame = 2
 	rendered := ansi.Strip(RenderSubPage(s.ToPageState(150, 26)))
 	spin2 := subUpdateSpinner(2)
-	require.Contains(t, rendered, "Sub-A ["+spin2+" "+i18n.T("sub.updating")+"]")
-	require.Contains(t, rendered, "Sub-B ["+spin2+" "+i18n.T("sub.updating")+"]")
-	require.NotContains(t, rendered, "Sub-C ["+spin2)
+	updating := " " + i18n.T("sub.card.remote") + " [" + spin2 + " " + i18n.T("sub.updating") + "]"
+	require.Contains(t, rendered, "Sub-A"+updating)
+	require.Contains(t, rendered, "Sub-B"+updating)
+	require.NotContains(t, rendered, "Sub-C"+updating)
 	require.NotContains(t, rendered, local.Name+" ["+spin2)
 
 	// Completing Sub-A keeps Sub-B active and retains animation progress; clearing Sub-B resets frame.

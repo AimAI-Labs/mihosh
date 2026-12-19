@@ -131,8 +131,8 @@ func TestSubConcurrentUpdatesKeepAnimatingUntilLastCompletes(t *testing.T) {
 	m = next.(Model)
 	require.NotNil(t, tickCmd)
 	page := ansi.Strip(m.renderPage(120, 24))
-	require.Contains(t, page, "RemoteAlpha [")
-	require.Contains(t, page, "RemoteBeta [")
+	require.Contains(t, page, "RemoteAlpha "+i18n.T("sub.card.remote")+" [")
+	require.Contains(t, page, "RemoteBeta "+i18n.T("sub.card.remote")+" [")
 
 	// Completing r1 leaves r2 updating and keeps animation ticks active.
 	next, _ = m.Update(messages.SubFetchDoneMsg{Result: service.ProfileUpdateResult{UID: "r1", Name: "RemoteAlpha"}})

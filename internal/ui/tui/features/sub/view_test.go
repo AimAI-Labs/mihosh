@@ -426,8 +426,13 @@ func TestSubscriptionUpdatingCardAndListAnimateClockwise(t *testing.T) {
 			require.NotEqual(t, spin1, spin4)
 			badge1 := "[" + spin1 + " " + i18n.T("sub.updating") + "]"
 			badge4 := "[" + spin4 + " " + i18n.T("sub.updating") + "]"
-			assert.Contains(t, lines1[1], "RemoteSub "+badge1)
-			assert.Contains(t, lines4[1], "RemoteSub "+badge4)
+			heading := remote.Name + " " + i18n.T("sub.card.remote") + " "
+			assert.Contains(t, lines1[1], heading+badge1)
+			assert.Contains(t, lines4[1], heading+badge4)
+			assert.Contains(t, ansi.Strip(renderSubCardFrame(remote, true, true, false, 48, 2, 1)), heading+badge1)
+			narrow := ansi.Strip(renderSubCardFrame(remote, true, true, false, 22, subCardHeight, 1))
+			assert.Contains(t, narrow, badge1)
+			assert.Equal(t, 22, lipgloss.Width(narrow))
 			assert.Equal(t, 1, strings.Count(ansi.Strip(raw1), i18n.T("sub.updating")))
 			assert.Equal(t, 1, strings.Count(ansi.Strip(raw1), spin1))
 			assert.Contains(t, lines1[2], i18n.T("sub.never_updated"))
@@ -459,7 +464,7 @@ func TestSubscriptionUpdatingCardAndListAnimateClockwise(t *testing.T) {
 	ps := state.ToPageState(110, 24)
 	grid := layoutSubList(ps)
 	batchOut := ansi.Strip(renderList(ps, grid))
-	assert.Contains(t, batchOut, "RemoteSub ["+subUpdateSpinner(3)+" "+i18n.T("sub.updating")+"]")
+	assert.Contains(t, batchOut, "RemoteSub "+i18n.T("sub.card.remote")+" ["+subUpdateSpinner(3)+" "+i18n.T("sub.updating")+"]")
 	assert.NotContains(t, batchOut, "LocalSub ["+subUpdateSpinner(3))
 }
 
