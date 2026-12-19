@@ -233,6 +233,7 @@ func buildNodesSections(ctx HelpContext) []section {
 			{"m", i18n.T("help.nodes.mode")},
 			{"v", i18n.T("help.nodes.layout")},
 			{"g", i18n.T("help.nodes.locate")},
+			{"u", i18n.T("help.nodes.unfix")},
 			{"c", i18n.T("help.nodes.chain")},
 			{"s", i18n.T("help.nodes.sort")},
 			{"/", i18n.T("help.nodes.search")},

@@ -326,7 +326,9 @@ func isControllerRuntimeRequest(method, path string) bool {
 	case http.MethodPatch:
 		return endpoint == "/configs" || endpoint == "/rules/disable"
 	case http.MethodDelete:
-		return endpoint == "/connections" || strings.HasPrefix(endpoint, "/connections/")
+		return endpoint == "/connections" ||
+			strings.HasPrefix(endpoint, "/connections/") ||
+			strings.HasPrefix(endpoint, "/proxies/")
 	case http.MethodPost:
 		return endpoint == "/cache/dns/flush" || endpoint == "/cache/fakeip/flush"
 	default:

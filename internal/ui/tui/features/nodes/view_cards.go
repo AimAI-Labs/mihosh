@@ -428,6 +428,9 @@ func cardHeader(state PageState, name string, group model.Group, b cardBox) stri
 	}
 	left := nameStyle.Render(displayTitle) +
 		common.MutedStyle().Render(fmt.Sprintf(" : %s (%d/%d)", group.Type, alive, len(group.All)))
+	if group.Fixed != "" {
+		left += " " + lipgloss.NewStyle().Foreground(theme.Resolve(common.Warning())).Bold(true).Render("["+i18n.T("nodes.fixed_badge")+"]")
+	}
 
 	rightText, d := cardHeaderDelayText(state, group)
 	var right string

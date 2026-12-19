@@ -299,6 +299,11 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 	if !s.remote {
 		hints = append(hints, common.InlineHelpHint{Key: "c", Desc: i18n.T("help.nodes.hint_chain"), Tone: common.InlineHelpToneInfo})
 	}
+	if len(s.GroupNames) > 0 && s.SelectedGroup >= 0 && s.SelectedGroup < len(s.GroupNames) {
+		if g, ok := s.Groups[s.GroupNames[s.SelectedGroup]]; ok && g.Fixed != "" {
+			hints = append(hints, common.InlineHelpHint{Key: "u", Desc: i18n.T("help.nodes.hint_unfix"), Tone: common.InlineHelpToneWarning})
+		}
+	}
 	hints = append(hints,
 		common.InlineHelpHint{Key: "s", Desc: i18n.T("help.nodes.hint_sort"), Tone: common.InlineHelpToneInfo},
 		common.InlineHelpHint{Key: "/", Desc: i18n.T("help.nodes.hint_search")},

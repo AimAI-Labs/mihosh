@@ -38,6 +38,7 @@ func (proxies ProxySnapshot) Groups() (map[string]Group, []string) {
 				Name:    name,
 				Type:    proxy.Type,
 				Now:     proxy.Now,
+				Fixed:   proxy.Fixed,
 				All:     proxy.All,
 				History: proxy.History,
 			}

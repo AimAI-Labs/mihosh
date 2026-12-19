@@ -15,6 +15,7 @@ type fakeProxyAPI struct {
 	proxies      map[string]model.Proxy
 	selectedG    string
 	selectedP    string
+	unfixedG     string
 	delayName    string
 	delayURL     string
 	delayTimeout int
@@ -38,6 +39,10 @@ func (f *fakeProxyAPI) GetProxy(name string) (*model.Proxy, error) {
 }
 func (f *fakeProxyAPI) SelectProxy(group, proxy string) error {
 	f.selectedG, f.selectedP = group, proxy
+	return f.err
+}
+func (f *fakeProxyAPI) UnfixProxy(group string) error {
+	f.unfixedG = group
 	return f.err
 }
 func (f *fakeProxyAPI) TestProxyDelay(name, testURL string, timeout int) (int, error) {

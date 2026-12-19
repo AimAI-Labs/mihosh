@@ -107,6 +107,24 @@ func layoutNodeInspectorDialog(state PageState) dialog.ModalLayout {
 	}
 	lines = append(lines, row(i18n.T("nodes.inspector.udp"), udpText))
 
+	if ok && (proxy.TFO || proxy.MPTCP || proxy.XUDP) {
+		var flags []string
+		if proxy.TFO {
+			flags = append(flags, "TFO")
+		}
+		if proxy.MPTCP {
+			flags = append(flags, "MPTCP")
+		}
+		if proxy.XUDP {
+			flags = append(flags, "XUDP")
+		}
+		lines = append(lines, row(i18n.T("nodes.inspector.features"), valueStyle.Render(strings.Join(flags, " · "))))
+	}
+	if ok && proxy.Fixed != "" {
+		fixedStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.Warning())).Bold(true)
+		lines = append(lines, row(i18n.T("nodes.inspector.fixed"), fixedStyle.Render(proxy.Fixed)))
+	}
+
 	if ok && proxy.Provider != "" {
 		lines = append(lines, row(i18n.T("nodes.inspector.provider"), valueStyle.Render(proxy.Provider)))
 	}
@@ -152,6 +170,9 @@ func layoutNodeInspectorDialog(state PageState) dialog.ModalLayout {
 
 	var hints []common.InlineHelpHint
 	if !state.ReadOnly {
+		if ok && proxy.Fixed != "" {
+			hints = append(hints, common.InlineHelpHint{Key: "u", Desc: i18n.T("help.nodes.hint_unfix"), Tone: common.InlineHelpToneWarning})
+		}
 		hints = append(hints,
 			common.InlineHelpHint{Key: "t", Desc: i18n.T("nodes.inspector.hint_test"), Tone: common.InlineHelpToneSuccess},
 			common.InlineHelpHint{Key: "Enter", Desc: i18n.T("nodes.inspector.hint_select"), Tone: common.InlineHelpTonePrimary},

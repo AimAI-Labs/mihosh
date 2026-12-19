@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -335,6 +336,22 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			func() tea.Msg { return modeMsg },
 			nodesNoticeCmd(i18n.Tf("nodes.disconnect.closed", closed), messages.NoticeInfo),
 		)
+	case groupUnfixCompletedMsg:
+		if msg.err != nil {
+			if errors.Is(msg.err, service.ErrUnfixUnsupported) {
+				return s, nodesNoticeCmd(i18n.T("nodes.unfix.unsupported"), messages.NoticeWarning)
+			}
+			return s, func() tea.Msg { return messages.ErrMsg{Err: msg.err} }
+		}
+		noticeText := i18n.Tf("nodes.unfix.success", msg.group)
+		if msg.closed > 0 {
+			noticeText += " · " + i18n.Tf("nodes.disconnect.closed", msg.closed)
+		}
+		snap := msg.snapshot
+		return s, tea.Batch(
+			func() tea.Msg { return snap },
+			nodesNoticeCmd(noticeText, messages.NoticeSuccess),
+		)
 	case groupTestURLSavedMsg:
 		s.groupURLModal.saving = false
 		if msg.err != nil {
@@ -409,6 +426,14 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			case msg.String() == "t":
 				if !s.readOnly && s.InspectorProxy != "" {
 					return s.StartSingleTest(s.InspectorProxy)
+				}
+			case msg.String() == "u":
+				if !s.readOnly && s.InspectorProxy != "" {
+					if g, ok := s.Groups[s.InspectorProxy]; ok && g.Fixed != "" {
+						s.ShowInspector = false
+						s.InspectorProxy = ""
+						return s, UnfixProxyGroup(s.client, g.Name, s.autoDisconnect)
+					}
 				}
 			case key.Matches(msg, common.Keys.Enter):
 				if !s.readOnly && s.InspectorProxy != "" && len(s.GroupNames) > 0 && s.SelectedGroup >= 0 && s.SelectedGroup < len(s.GroupNames) {
@@ -527,6 +552,20 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 
 		case msg.String() == "g":
 			return s.LocateActiveProxy()
+
+		case msg.String() == "u":
+			if s.readOnly || len(s.GroupNames) == 0 || s.SelectedGroup < 0 || s.SelectedGroup >= len(s.GroupNames) {
+				return s, nil
+			}
+			groupName := s.GroupNames[s.SelectedGroup]
+			group, ok := s.Groups[groupName]
+			if !ok {
+				return s, nil
+			}
+			if group.Fixed == "" {
+				return s, nodesNoticeCmd(i18n.Tf("nodes.unfix.not_fixed", groupName), messages.NoticeInfo)
+			}
+			return s, UnfixProxyGroup(s.client, groupName, s.autoDisconnect)
 
 		case msg.String() == "c":
 			if !s.readOnly && !s.remote {

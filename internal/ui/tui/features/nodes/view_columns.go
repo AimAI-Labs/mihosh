@@ -293,9 +293,14 @@ func RenderGroupListComponentWidth(state PageState, groupMaxLines, width int) st
 		} else if state.PinnedGroups[name] {
 			displayName = "★ " + displayName
 		}
+		if group.Fixed != "" {
+			displayName += " [" + i18n.T("nodes.fixed_badge") + "]"
+		}
 		namePart := fitCell(displayName, nameLen)
 		if color, ok := parseHexColor(name); ok {
 			namePart = lipgloss.NewStyle().Foreground(theme.Resolve(color)).Render(namePart)
+		} else if group.Fixed != "" {
+			namePart = lipgloss.NewStyle().Foreground(theme.Resolve(common.Warning())).Bold(i == state.SelectedGroup).Render(namePart)
 		} else if i == state.SelectedGroup {
 			namePart = common.TokyoCyanStyle().Render(namePart)
 		} else {
@@ -453,10 +458,14 @@ func calcGroupColumnWidths(state PageState, width int) (int, int, int) {
 	maxTypeLen := nodesDefaultNameLen
 	maxNowLen := nodesDefaultNameLen
 	for _, name := range state.GroupNames {
-		if w := displayWidth(name); w > maxNameLen {
+		group := state.Groups[name]
+		label := name
+		if group.Fixed != "" {
+			label += " [" + i18n.T("nodes.fixed_badge") + "]"
+		}
+		if w := displayWidth(label); w > maxNameLen {
 			maxNameLen = w
 		}
-		group := state.Groups[name]
 		if w := displayWidth(group.Type); w > maxTypeLen {
 			maxTypeLen = w
 		}

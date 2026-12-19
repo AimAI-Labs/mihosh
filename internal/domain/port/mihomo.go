@@ -12,6 +12,7 @@ type ProxyAPI interface {
 	GetProxies() (map[string]model.Proxy, error)
 	GetProxy(name string) (*model.Proxy, error)
 	SelectProxy(group, proxy string) error
+	UnfixProxy(group string) error
 	TestProxyDelay(name, testURL string, timeout int) (int, error)
 	TestGroupDelay(group, testURL string, timeout int) error
 	NewHTTPClientWithProxy(proxyAddr string) (*http.Client, error)

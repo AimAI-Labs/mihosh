@@ -368,6 +368,9 @@ func localizeCommands() {
 	for _, cmd := range []*cobra.Command{modeCmd, selectCmd, configSetCmd} {
 		cmd.Flags().Lookup("output").Usage = i18n.T("cli.status.flag_output")
 	}
+	if f := selectCmd.Flags().Lookup("unfix"); f != nil {
+		f.Usage = i18n.T("cli.select.flag_unfix")
+	}
 	if f := statusCmd.Flags().Lookup("output"); f != nil {
 		f.Usage = i18n.T("cli.status.flag_output")
 	}

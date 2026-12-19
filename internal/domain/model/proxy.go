@@ -5,6 +5,10 @@ type Proxy struct {
 	Name     string   `json:"name"`
 	Type     string   `json:"type"`
 	UDP      bool     `json:"udp"`
+	TFO      bool     `json:"tfo,omitempty"`
+	MPTCP    bool     `json:"mptcp,omitempty"`
+	XUDP     bool     `json:"xudp,omitempty"`
+	Fixed    string   `json:"fixed,omitempty"`
 	History  []Delay  `json:"history"`
 	All      []string `json:"all,omitempty"`
 	Now      string   `json:"now,omitempty"`

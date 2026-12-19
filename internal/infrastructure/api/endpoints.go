@@ -49,11 +49,30 @@ func (c *Client) GetProxy(name string) (*model.Proxy, error) {
 	return &proxy, nil
 }
 
+// ErrUnfixUnsupported indicates the connected controller does not expose DELETE /proxies/{group}.
+var ErrUnfixUnsupported = errors.New("controller does not support DELETE /proxies/{group}")
+
 // SelectProxy 选择代理节点
 func (c *Client) SelectProxy(group, proxy string) error {
 	req := model.SelectProxyRequest{Name: proxy}
 	_, err := c.DoRequest("PUT", "/proxies/"+url.PathEscape(group), req)
 	return err
+}
+
+// UnfixProxy clears a fixed node selection on an automatic policy group via DELETE /proxies/{group}.
+func (c *Client) UnfixProxy(group string) error {
+	if strings.TrimSpace(group) == "" {
+		return fmt.Errorf("group name is required")
+	}
+	_, err := c.DoRequest(http.MethodDelete, "/proxies/"+url.PathEscape(group), nil)
+	if err != nil {
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusMethodNotAllowed) {
+			return fmt.Errorf("%w: %s", ErrUnfixUnsupported, apiErr.Status)
+		}
+		return err
+	}
+	return nil
 }
 
 // TestProxyDelay 测试单个代理延迟

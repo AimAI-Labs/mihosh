@@ -6,7 +6,11 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/domain/port"
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 )
+
+// ErrUnfixUnsupported indicates the connected controller does not expose DELETE /proxies/{group}.
+var ErrUnfixUnsupported = api.ErrUnfixUnsupported
 
 // ProxyService 代理管理服务
 type ProxyService struct {
@@ -37,6 +41,11 @@ func (s *ProxyService) GetProxies() (map[string]model.Proxy, error) {
 // SelectProxy 选择代理节点
 func (s *ProxyService) SelectProxy(group, proxy string) error {
 	return s.client.SelectProxy(group, proxy)
+}
+
+// UnfixProxy clears a fixed node selection on an automatic policy group.
+func (s *ProxyService) UnfixProxy(group string) error {
+	return s.client.UnfixProxy(group)
 }
 
 // TestProxyDelay 测试单个代理延迟

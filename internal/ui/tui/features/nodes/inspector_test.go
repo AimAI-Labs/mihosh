@@ -102,3 +102,61 @@ func TestNodesInspectorMouseClickInsideAndOutside(t *testing.T) {
 	assert.False(t, s.ShowInspector)
 	assert.Empty(t, s.InspectorProxy)
 }
+
+func TestNodesFixedBadgeUnfixAndMetadata(t *testing.T) {
+	proxies := map[string]model.Proxy{
+		"Auto": {
+			Name:  "Auto",
+			Type:  "URLTest",
+			Now:   "HK-01",
+			Fixed: "HK-01",
+			All:   []string{"HK-01", "JP-01"},
+		},
+		"HK-01": {
+			Name:  "HK-01",
+			Type:  "Shadowsocks",
+			UDP:   true,
+			TFO:   true,
+			MPTCP: true,
+			XUDP:  true,
+		},
+	}
+	groups, order := model.ProxySnapshot(proxies).Groups()
+	require.Equal(t, "HK-01", groups["Auto"].Fixed)
+
+	s := NewState(nil, "", 1000).ApplyGroups(groups, order).ApplyProxies(proxies)
+	s.Layout = LayoutCards
+	cardView := RenderNodesPage(s.ToPageState(100, 30))
+	assert.Contains(t, cardView, "FIXED")
+
+	s.Layout = LayoutColumns
+	colView := RenderNodesPage(s.ToPageState(100, 30))
+	assert.Contains(t, colView, "FIXED")
+
+	// Inspector shows TFO, MPTCP, and XUDP metadata.
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	require.True(t, s.ShowInspector)
+	inspView := RenderNodesPage(s.ToPageState(100, 30))
+	assert.Contains(t, inspView, "TFO")
+	assert.Contains(t, inspView, "MPTCP")
+	assert.Contains(t, inspView, "XUDP")
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyEsc})
+
+	// 'u' triggers unfix command for a fixed group.
+	_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
+	require.NotNil(t, cmd)
+	msg := cmd()
+	unfixMsg, ok := msg.(groupUnfixCompletedMsg)
+	require.True(t, ok, "expected groupUnfixCompletedMsg, got %T", msg)
+	assert.Equal(t, "Auto", unfixMsg.group)
+
+	// Inline help advertises 'u' only when selected group is fixed.
+	hints := s.InlineHelpHints()
+	foundUnfix := false
+	for _, h := range hints {
+		if h.Key == "u" {
+			foundUnfix = true
+		}
+	}
+	assert.True(t, foundUnfix)
+}

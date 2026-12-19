@@ -73,6 +73,30 @@ type modeSwitchCompletedMsg struct {
 	closed  int
 }
 
+type groupUnfixCompletedMsg struct {
+	group    string
+	snapshot messages.NodeSnapshotMsg
+	closed   int
+	err      error
+}
+
+// UnfixProxyGroup clears a fixed node on an automatic policy group via DELETE /proxies/{group}.
+func UnfixProxyGroup(client *service.Client, group, policy string) tea.Cmd {
+	if client == nil {
+		return func() tea.Msg { return groupUnfixCompletedMsg{group: group, err: fmt.Errorf("client is nil")} }
+	}
+	return messages.CoreRequest(client, func(client *service.Client) tea.Msg {
+		if err := client.UnfixProxy(group); err != nil {
+			return groupUnfixCompletedMsg{group: group, err: err}
+		}
+		closed := closeConnectionsForPolicy(client, policy, group)
+		seq := messages.NextNodeSequence()
+		result := ReadSnapshot(client, false)
+		result.Sequence = seq
+		return groupUnfixCompletedMsg{group: group, snapshot: result, closed: closed}
+	})
+}
+
 // MatchConnectionsForDisconnect selects connection IDs to close according to
 // auto_disconnect_on_switch ("none", "group", or "all").
 func MatchConnectionsForDisconnect(conns []model.Connection, policy, groupName string) []string {
