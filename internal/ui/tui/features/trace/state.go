@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
-	"github.com/AimAI-Labs/mihosh/internal/infrastructure/profile"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -128,7 +127,7 @@ func (s State) startTrace(target string, probe bool) (State, tea.Cmd) {
 	timeout := s.timeout
 	remote := s.remote
 	return s, func() tea.Msg {
-		var chains []profile.ProxyChain
+		var chains []service.ProxyChain
 		if !remote {
 			if edits, err := service.ReadChainEdits(); err == nil {
 				chains = edits.Chains
