@@ -26,7 +26,7 @@ See the [online documentation](https://aimai-labs.github.io/mihosh/) for setup, 
 
 | Channel | Branch | Tag Format | Distribution & Audience |
 | --- | --- | --- | --- |
-| **Stable** | `main` | `vX.Y.Z` | General users. Serves Homebrew (`Formula/mihosh.rb`), `install.sh`, `/releases/latest`, and in-app self-updates. |
+| **Stable** | `main` | `vX.Y.Z` | General users. Serves Homebrew (`Formula/mihosh.rb`), `install.sh`, `/releases/latest`, and in-app self-updates (non-Homebrew installs). |
 | **Development** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | Contributors & testers. Holds daily development, PRs, and prerelease builds (ignored by stable self-updates). |
 
 Both branches run CI, `golangci-lint`, and CodeQL checks.
@@ -41,6 +41,12 @@ Supports Linux and macOS on amd64 and arm64. The Homebrew formula, install scrip
 brew tap AimAI-Labs/mihosh https://github.com/AimAI-Labs/mihosh
 brew trust AimAI-Labs/mihosh # Required on Homebrew 6+
 brew install AimAI-Labs/mihosh/mihosh
+```
+
+Homebrew installations do not support in-app automatic updates because the binary is managed inside Homebrew's Cellar. Mihosh still checks for newer stable releases and prompts you to upgrade via Homebrew instead:
+
+```bash
+brew upgrade mihosh
 ```
 
 ### Install Script

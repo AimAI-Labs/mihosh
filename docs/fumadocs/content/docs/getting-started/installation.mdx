@@ -3,6 +3,7 @@ title: Installation Guide
 description: How to install Mihosh on your system
 ---
 
+import { Callout } from 'fumadocs-ui/components/callout';
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 
 Mihosh supports Linux and macOS systems (amd64 and arm64 architectures).
@@ -11,7 +12,7 @@ Mihosh supports Linux and macOS systems (amd64 and arm64 architectures).
 
 | Channel | Branch | Tag Format | Install Methods | Auto-Update Behavior | Audience |
 | --- | --- | --- | --- | --- | --- |
-| **Stable** | `main` | `vX.Y.Z` | Script (`install.sh`), Homebrew, GitHub Latest Release, source on `main` | Checks and applies stable releases (`vX.Y.Z`); ignores prereleases | General users |
+| **Stable** | `main` | `vX.Y.Z` | Script (`install.sh`), Homebrew, GitHub Latest Release, source on `main` | Checks and applies stable releases (`vX.Y.Z`); ignores prereleases. Homebrew installations notify only and cannot auto-update | General users |
 | **Development** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | GitHub Prerelease binaries, source on `dev` | Prereleases do not overwrite Homebrew or trigger stable auto-updates | Contributors & testers |
 
 ## Stable Installation (`main`)
@@ -32,6 +33,9 @@ We provide multiple installation methods for the stable channel, please choose t
     brew trust AimAI-Labs/mihosh # Required on Homebrew 6+
     brew install AimAI-Labs/mihosh/mihosh
     ```
+    <Callout type="info">
+      Homebrew installations do not support in-app automatic updates because the binary is managed inside Homebrew's Cellar. Mihosh still notifies you when a new stable release is available; run `brew upgrade mihosh` to upgrade.
+    </Callout>
   </Tab>
   <Tab value="Build from Source">
     Requires Go 1.25+ installed on your system:
@@ -63,6 +67,15 @@ After the installation is complete, you can verify whether the installation was 
 
 ```bash
 mihosh version
+```
+
+## Updating
+
+- **In-app automatic update (Linux / macOS stable installs)**: Mihosh checks GitHub Releases for newer stable versions (`vX.Y.Z`, ignoring prereleases). When an update is available, press `Ctrl+U` (or click the update prompt at the bottom of **Settings**) and press `Enter` to download, verify SHA-256, and replace the binary automatically. If the executable is in a write-protected directory (such as `/usr/local/bin`), re-run `install.sh` or replace it manually.
+- **Homebrew installations**: In-app automatic updates are disabled when Mihosh detects it is running from Homebrew's Cellar. The TUI still shows a new-version notice, and you should upgrade through Homebrew:
+
+```bash
+brew upgrade mihosh
 ```
 
 ## Uninstall

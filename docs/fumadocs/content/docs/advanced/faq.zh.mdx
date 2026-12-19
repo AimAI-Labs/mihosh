@@ -15,6 +15,7 @@ description: 排障与常见问题解答
 | **自动刷新不工作** | 检查配置中的 `auto_refresh_interval`，设为 `0` 会禁用自动刷新。 |
 | **Linux 开启 TUN 提示缺少 `CAP_NET_ADMIN`** | 需要给 **Mihosh 可执行文件本身**（而不是仅给 `mihomo`）授予能力：`sudo setcap cap_net_admin,cap_net_raw+ep /path/to/mihosh`（后台服务模式为 `"$HOME/.mihosh/bin/mihosh"`）。替换或升级二进制后需重新授权，详见 [`mihosh core`](/docs/commands/core#系统代理tun-与恢复)。 |
 | **Linux 开启系统代理报错 `gsettings`** | Linux 系统代理依赖 GNOME 桌面的 `gsettings`。在无桌面服务器或非 GNOME 环境下，请改用终端代理（`mihosh activate` / `mihosh proxy on`）或 TUN 接管。 |
+| **Homebrew 安装无法自动更新** | 通过 Homebrew 安装的 Mihosh 不支持 TUI 内置自动更新（检测到二进制位于 Homebrew Cellar 时会自动禁用替换并仅做版本提示），请执行 `brew upgrade mihosh` 升级。 |
 
 ## 快速排查
 

@@ -3,6 +3,7 @@ title: 安装指南
 description: 如何在你的系统中安装 Mihosh
 ---
 
+import { Callout } from 'fumadocs-ui/components/callout';
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 
 Mihosh 支持 Linux 和 macOS 系统 (amd64 和 arm64 架构)。
@@ -11,7 +12,7 @@ Mihosh 支持 Linux 和 macOS 系统 (amd64 和 arm64 架构)。
 
 | 通道 | 分支 | 标签格式 | 安装方式 | 自动更新行为 | 适用对象 |
 | --- | --- | --- | --- | --- | --- |
-| **稳定版** | `main` | `vX.Y.Z` | 一键脚本（`install.sh`）、Homebrew、GitHub Latest Release、`main` 源码编译 | 仅检查并升级到正式版（`vX.Y.Z`），自动忽略预发布版 | 绝大多数日常用户 |
+| **稳定版** | `main` | `vX.Y.Z` | 一键脚本（`install.sh`）、Homebrew、GitHub Latest Release、`main` 源码编译 | 仅检查并升级到正式版（`vX.Y.Z`），自动忽略预发布版；Homebrew 安装仅提示新版本，不支持应用内自动更新 | 绝大多数日常用户 |
 | **开发版** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | GitHub 预发布版二进制 / 压缩包、`dev` 源码编译 | 预发布版不会覆盖 Homebrew Formula，也不会推送给稳定版用户 | 贡献者与尝鲜测试用户 |
 
 ## 安装稳定版（`main`）
@@ -32,6 +33,9 @@ Mihosh 支持 Linux 和 macOS 系统 (amd64 和 arm64 架构)。
     brew trust AimAI-Labs/mihosh # Homebrew 6+ 需要先信任第三方 tap
     brew install AimAI-Labs/mihosh/mihosh
     ```
+    <Callout type="info">
+      通过 Homebrew 安装时不支持应用内自动更新，因为可执行文件由 Homebrew Cellar 托管。Mihosh 仍会检查正式版更新并给出提示，升级请执行 `brew upgrade mihosh`。
+    </Callout>
   </Tab>
   <Tab value="源码编译">
     要求你的系统中已安装 Go 1.25+：
@@ -63,6 +67,15 @@ Mihosh 支持 Linux 和 macOS 系统 (amd64 和 arm64 架构)。
 
 ```bash
 mihosh version
+```
+
+## 更新 Mihosh
+
+- **TUI 内置自动更新（Linux / macOS 稳定版）**：Mihosh 会检查 GitHub Releases 中的正式稳定版（`vX.Y.Z`，自动忽略预发布版）。发现新版本后，按 `Ctrl+U`（或在**设置**页底部点击更新提示）并按 `Enter`，即可自动下载、校验 SHA-256 并替换二进制文件。若安装目录无写权限（如 `/usr/local/bin`），请重新运行一键安装脚本或手动替换。
+- **Homebrew 安装**：当 Mihosh 检测到当前可执行文件位于 Homebrew Cellar 时，会自动禁用应用内自动更新。TUI 仍会提示有新版本可用，但需要通过 Homebrew 执行升级：
+
+```bash
+brew upgrade mihosh
 ```
 
 ## 卸载 Mihosh
