@@ -25,7 +25,7 @@ func (s State) editForm(kind string) (State, tea.Cmd) {
 	if s.Editing {
 		return s, nil
 	}
-	s.releaseClicks = common.DoubleClickDetector[string]{}
+	s.menuClicks = common.DoubleClickDetector[string]{}
 	if !s.Busy {
 		s.Err, s.task = nil, ""
 	}

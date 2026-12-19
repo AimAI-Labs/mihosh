@@ -359,7 +359,12 @@ func TestAdvancedInlineSwitchesRenderAndApplyDirectTargets(t *testing.T) {
 							if gotSlice := ansi.Cut(viewLines[inactiveRow], inactiveHit.x, inactiveHit.x+inactiveHit.width); !strings.Contains(gotSlice, expectedLabel) {
 								t.Fatalf("%s %dx%d: hitbox %+v missed rendered inactive label %q (got %q)", language, width, height, inactiveHit, expectedLabel, gotSlice)
 							}
-							toggled, toggledCmd := s.Update(messages.PageMouseClickMsg{X: inactiveHit.x, Y: inactiveRow, Width: width, Height: height})
+							click := messages.PageMouseClickMsg{X: inactiveHit.x, Y: inactiveRow, Width: width, Height: height}
+							preselected, cmd := s.Update(click)
+							if preselected.Editing || preselected.Busy || cmd != nil || preselected.actions()[preselected.selected].action != action {
+								t.Fatalf("%s %s: first click should only select the switch", language, action)
+							}
+							toggled, toggledCmd := preselected.Update(click)
 							toggled.Close()
 							if toggled.Editing || !toggled.Busy || toggled.task != action || toggledCmd == nil || toggled.args != nil {
 								t.Fatalf("%s %s: clicking target switch pill did not queue direct toggle", language, action)

@@ -209,6 +209,25 @@ func TestCoreTaskProgressIsVisibleAfterStartingAnOffscreenAction(t *testing.T) {
 	}
 }
 
+func TestCoreMenuPreselectionFollowsTheClickedAction(t *testing.T) {
+	const width, height = 120, 30
+	s := State{Status: service.CoreStatus{Mode: "managed", Running: true, Version: "v1"}}
+	page := s.layout(width, height-footerHeight)
+	for _, action := range []string{"details", "stop", "restart", "stop"} {
+		index := selectTestAction(t, s, action).selected
+		hit := page.actions[index]
+		next, cmd := s.Update(messages.PageMouseClickMsg{X: hit.x, Y: hit.y, Width: width, Height: height})
+		if next.selected != index || cmd != nil || next.Editing || next.Busy {
+			t.Fatalf("single click should only select %s", action)
+		}
+		s = next
+	}
+	next, cmd := s.Update(coreKey("enter"))
+	if cmd != nil || !next.Editing || next.form != "stop" {
+		t.Fatal("Enter should open the selected action's confirmation")
+	}
+}
+
 func TestCoreVisibleMouseTargetsMatchAfterViewportScrolling(t *testing.T) {
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
 	i18n.Init()
@@ -229,7 +248,12 @@ func TestCoreVisibleMouseTargetsMatchAfterViewportScrolling(t *testing.T) {
 						continue
 					}
 					x := lipgloss.Width(line[:at]) + 1
-					next, _ := s.Update(messages.PageMouseClickMsg{X: x, Y: y, Width: width, Height: height})
+					click := messages.PageMouseClickMsg{X: x, Y: y, Width: width, Height: height}
+					next, cmd := s.Update(click)
+					if cmd != nil || next.Busy || next.Editing || next.selected != s.selected {
+						t.Fatal("first click on the selected row should only preselect it")
+					}
+					next, _ = next.Update(click)
 					if !next.Editing || next.form != "configure" {
 						t.Fatalf("%s %dx%d: click on visible configure action did not open its form", language, width, height)
 					}

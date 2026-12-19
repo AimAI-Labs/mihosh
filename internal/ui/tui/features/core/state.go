@@ -54,7 +54,7 @@ type State struct {
 	externalVersion      string
 	connectionChecked    bool
 	catalog              releaseCatalog
-	releaseClicks        common.DoubleClickDetector[string]
+	menuClicks           common.DoubleClickDetector[string]
 	geoFiles             []service.GeoDataFile
 	geoErr               error
 	downloadRoute        string
@@ -518,26 +518,31 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			msg.Y = y
 			return s.updateEditorMouse(msg, page.editorY)
 		}
-		for _, control := range page.controls {
-			hit := control.actionHit
-			if hit.height > 0 && msg.X >= hit.x && msg.X < hit.x+hit.width && y >= hit.y && y < hit.y+hit.height {
-				if action, ok := strings.CutPrefix(control.action, "switch:"); ok {
-					for i, item := range s.actions() {
-						if item.action == action {
-							s.selected = i
-							break
-						}
-					}
-					return s.setSwitchAction(action, hit.index == 1)
+		for _, hit := range page.actions {
+			if msg.X < hit.x || msg.X >= hit.x+hit.width || y < hit.y || y >= hit.y+hit.height {
+				continue
+			}
+			// 固定当前视口，避免预选后菜单移位，第二次点击落到其他项。
+			s.scroll, s.followSelection = s.viewportOffset(page, contentHeight), false
+			s.selected = hit.index
+			action := s.actions()[hit.index].action
+			target := -1 // 菜单行、关闭和开启分别判定双击。
+			for _, control := range page.controls {
+				if control.action == "switch:"+action && msg.X >= control.x && msg.X < control.x+control.width && y == control.y {
+					target = control.index
+					break
 				}
 			}
-		}
-		for _, hit := range page.actions {
-			if msg.X >= hit.x && msg.X < hit.x+hit.width && y >= hit.y && y < hit.y+hit.height {
-				s.selected = hit.index
-				return s.choose(s.actions()[hit.index].action)
+			if !s.menuClicks.IsDoubleClick(action, target, time.Now()) {
+				return s, nil
 			}
+			s.menuClicks = common.DoubleClickDetector[string]{}
+			if target >= 0 {
+				return s.setSwitchAction(action, target == 1)
+			}
+			return s.choose(action)
 		}
+		s.menuClicks = common.DoubleClickDetector[string]{}
 	case messages.PageMouseScrollMsg:
 		if s.doctor.open {
 			delta := 1
@@ -546,7 +551,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			}
 			return s.scrollDoctor(delta), nil
 		}
-		s.releaseClicks = common.DoubleClickDetector[string]{}
+		s.menuClicks = common.DoubleClickDetector[string]{}
 		if s.Editing {
 			return s.scrollForm(msg)
 		}
@@ -627,7 +632,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if s.doctor.open {
 			return s.doctorKey(msg.String())
 		}
-		s.releaseClicks = common.DoubleClickDetector[string]{}
+		s.menuClicks = common.DoubleClickDetector[string]{}
 		if msg.String() == "esc" && !s.Editing {
 			if task := s.activeDownload(); task.downloading() && task.cancel != nil {
 				task.cancel()

@@ -213,14 +213,14 @@ func (s State) clickReleasePage(page pageLayout, x, y int, now time.Time) (State
 				s = s.selectTab(1)
 			}
 			s = s.selectRelease(hit.index)
-			if s.releaseClicks.IsDoubleClick(s.Release.Version(), hit.index, now) {
-				s.releaseClicks = common.DoubleClickDetector[string]{}
+			if s.menuClicks.IsDoubleClick(s.Release.Version(), hit.index, now) {
+				s.menuClicks = common.DoubleClickDetector[string]{}
 				return s.releaseAction("install")
 			}
 			return s.maybeLoadMore()
 		}
 	}
-	s.releaseClicks = common.DoubleClickDetector[string]{}
+	s.menuClicks = common.DoubleClickDetector[string]{}
 	return s, nil
 }
 
