@@ -38,6 +38,18 @@ type ConnectionRouteMsg struct {
 	GroupName  string
 }
 
+type LogRouteMsg struct {
+	ID         uint64
+	Group      bool
+	Reason     string
+	Rules      []model.Rule
+	RuleIndex  int
+	Provider   string
+	Groups     map[string]model.Group
+	GroupOrder []string
+	GroupName  string
+}
+
 type ControllersListedMsg struct {
 	ID      uint64
 	Entries []service.SavedController

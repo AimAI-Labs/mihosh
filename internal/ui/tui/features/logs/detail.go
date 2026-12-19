@@ -1,12 +1,14 @@
 package logs
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // OverlayLogDetailPopup 将日志详情弹窗叠加在 base 页面之上
@@ -18,76 +20,119 @@ func OverlayLogDetailPopup(
 	sourcePrivate bool,
 	width, height, scroll int,
 ) string {
-	popup := renderLogDetailPopup(log, parsed, resolved, sourcePrivate, width, height, scroll)
-	return popup.Overlay(base, true)
+	return layoutLogDetailPopup(log, parsed, resolved, sourcePrivate, width, height, scroll, false, false).Dialog.Overlay(base, true)
 }
 
-// renderLogDetailPopup 渲染日志详情模态弹窗（单列布局）
-func renderLogDetailPopup(
+func layoutLogDetailPopup(
 	log *model.LogEntry,
 	parsed *ParsedLog,
 	resolved *model.ResolvedIP,
 	sourcePrivate bool,
 	width, height, scroll int,
-) dialog.Dialog {
-	popupWidth := width * 80 / 100
-	if popupWidth < 60 {
-		popupWidth = 60
-	}
-	if popupWidth > 120 {
-		popupWidth = 120
-	}
-	if popupWidth > width-4 {
-		popupWidth = max(1, width-4)
+	readOnly, remote bool,
+) dialog.ModalLayout {
+	panelW := dialog.PanelWidth(width, 96)
+	innerW := max(20, panelW-4)
+
+	labelStyle := common.TokyoCyanStyle()
+	valStyle := common.TokyoTextStyle()
+	mutedStyle := common.TokyoMutedStyle()
+
+	var lines []string
+	if parsed != nil && (parsed.Protocol != "" || parsed.DestHost != "" || parsed.MatchRule != "") {
+		row := func(label, val string) {
+			if strings.TrimSpace(val) == "" {
+				return
+			}
+			lines = append(lines, common.TruncateDisplay(labelStyle.Render(label+": ")+valStyle.Render(val), innerW))
+		}
+		if parsed.Protocol != "" {
+			row(i18n.T("logs.detail.protocol"), parsed.Protocol)
+		}
+		if parsed.SourceIP != "" {
+			row(i18n.T("logs.detail.source_addr"), FormatEndpoint(parsed.SourceIP, parsed.SourcePort))
+		}
+		if resolved != nil && resolved.AppName != "" {
+			val := resolved.AppName
+			if resolved.AppDetail != "" {
+				val += " (" + resolved.AppDetail + ")"
+			}
+			row(i18n.T("logs.detail.source"), val)
+		} else if sourcePrivate {
+			lines = append(lines, mutedStyle.Render(strings.TrimSpace(i18n.T("logs.detail.source_loading"))))
+		}
+		if parsed.DestHost != "" {
+			row(i18n.T("logs.detail.dest"), FormatEndpoint(parsed.DestHost, parsed.DestPort))
+		}
+		if parsed.MatchRule != "" {
+			row(i18n.T("logs.detail.rule"), parsed.MatchRule)
+		}
+		if parsed.ProxyChain != "" {
+			row(i18n.T("logs.detail.chain"), parsed.ProxyChain)
+		}
+		lines = append(lines, "")
 	}
 
-	innerW := max(1, min(popupWidth, width)-4) // RenderTokyoPanel 内部会减2（边框）再减2（padding）
+	if log != nil {
+		levelColor := logLevelColors()[log.Type]
+		if levelColor == "" {
+			levelColor = common.TokyoMuted()
+		}
+		meta := fmt.Sprintf("%s  %s",
+			common.DimStyle().Render(log.Timestamp.Format("2006-01-02 15:04:05")),
+			lipgloss.NewStyle().Foreground(levelColor).Bold(true).Render(strings.ToUpper(log.Type)),
+		)
+		lines = append(lines, meta)
+		lines = append(lines, labelStyle.Render(i18n.T("logs.detail.raw")))
+		wrapped := lipgloss.NewStyle().Foreground(common.TokyoMuted()).Width(innerW).Render(log.Payload)
+		lines = append(lines, strings.Split(wrapped, "\n")...)
+	}
 
-	innerH := height - 8
-	maxInnerH := height - 6
-	if maxInnerH < 1 {
-		maxInnerH = 1
-	}
-	if innerH < 15 {
-		innerH = 15
-	}
-	if innerH > maxInnerH {
-		innerH = maxInnerH
-	}
-
-	// ── 构建内容区域 ──
-	content := common.TokyoMutedStyle().
-		Width(innerW).
-		Render(log.Payload)
-	lines := strings.Split(content, "\n")
+	maxBodyH := max(6, height-9)
 	totalLines := len(lines)
-
-	// ── 滚动计算 ──
-	displayH := innerH - 2
-	if displayH < 5 {
-		displayH = 5
-	}
-	if scroll > totalLines-displayH {
-		scroll = totalLines - displayH
+	if scroll > totalLines-maxBodyH {
+		scroll = totalLines - maxBodyH
 	}
 	if scroll < 0 {
 		scroll = 0
 	}
-	endIdx := scroll + displayH
-	if endIdx > totalLines {
-		endIdx = totalLines
-	}
+	endIdx := min(totalLines, scroll+maxBodyH)
 
-	// ── 可见内容 + 滚动提示 ──
-	var output []string
+	var body []string
 	if scroll > 0 {
-		output = append(output, common.DimStyle().Render(i18n.Tf("logs.detail.more_above", scroll)))
+		body = append(body, common.DimStyle().Render(i18n.Tf("logs.detail.more_above", scroll)))
 	}
-	output = append(output, lines[scroll:endIdx]...)
+	if totalLines > 0 {
+		body = append(body, lines[scroll:endIdx]...)
+	}
 	if endIdx < totalLines {
-		output = append(output, common.DimStyle().Render(i18n.Tf("logs.detail.more_below", totalLines-endIdx)))
+		body = append(body, common.DimStyle().Render(i18n.Tf("logs.detail.more_below", totalLines-endIdx)))
 	}
 
-	body := strings.Join(output, "\n")
-	return dialog.Panel(i18n.T("logs.detail.title"), body, popupWidth, width, height)
+	hints := []common.InlineHelpHint{
+		{Key: "↑↓", Desc: i18n.T("help.logs_detail.scroll")},
+	}
+	if parsed != nil && parsed.DestHost != "" && !readOnly && !remote {
+		hints = append(hints, common.InlineHelpHint{Key: "a", Desc: i18n.T("logs.hint_quick_rule"), Tone: common.InlineHelpToneSuccess})
+	}
+	if parsed != nil && parsed.RuleType != "" {
+		hints = append(hints, common.InlineHelpHint{Key: "r", Desc: i18n.T("logs.hint_jump_rule"), Tone: common.InlineHelpToneInfo})
+	}
+	if parsed != nil && len(parsed.Chains) > 0 {
+		hints = append(hints, common.InlineHelpHint{Key: "g", Desc: i18n.T("logs.hint_jump_group"), Tone: common.InlineHelpToneInfo})
+	}
+	hints = append(hints,
+		common.InlineHelpHint{Key: "c", Desc: i18n.T("logs.detail.hint_copy")},
+		common.InlineHelpHint{Key: "Esc", Desc: i18n.T("help.logs_detail.close"), Tone: common.InlineHelpToneWarning},
+	)
+
+	return dialog.Modal(dialog.ModalSpec{
+		Title:         i18n.T("logs.detail.title"),
+		Body:          body,
+		FooterHints:   hints,
+		MaxWidth:      96,
+		Width:         width,
+		Height:        height,
+		ReserveBottom: 1,
+	})
 }

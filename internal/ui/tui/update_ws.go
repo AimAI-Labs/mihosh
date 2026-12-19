@@ -92,6 +92,9 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 	case messages.ConnectionRouteMsg:
 		return m.applyConnectionRoute(msg)
 
+	case messages.LogRouteMsg:
+		return m.applyLogRoute(msg)
+
 	case messages.ProviderResultMsg:
 		if msg.Kind == model.ProxyProvider {
 			m.nodesState, _ = m.nodesState.Update(msg)
@@ -110,6 +113,7 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 	case messages.ProxiesMsg:
 		m.nodesState = m.nodesState.ApplyProxies(msg)
 		m.connsState = m.connsState.SetPolicyGroups(m.nodesState.GroupNames)
+		m.logsState = m.logsState.SetPolicyGroups(m.nodesState.GroupNames)
 
 	case messages.ConfigModeMsg:
 		m.modeSequence = messages.NextNodeSequence()
@@ -136,6 +140,7 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		if msg.HasProxies {
 			m.nodesState = m.nodesState.ApplySnapshot(msg.Result)
 			m.connsState = m.connsState.SetPolicyGroups(m.nodesState.GroupNames)
+			m.logsState = m.logsState.SetPolicyGroups(m.nodesState.GroupNames)
 		}
 		if msg.HasMode {
 			m.nodesState = m.nodesState.ApplyConfigMode(msg.Result.Mode)

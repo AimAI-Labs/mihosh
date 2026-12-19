@@ -7,6 +7,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -52,8 +53,37 @@ type State struct {
 	// 鼠标双击检测
 	doubleClickDetector common.DoubleClickDetector[struct{}]
 
-	readOnly bool
-	resolver *service.IPResolver
+	readOnly     bool
+	remote       bool
+	configPath   string
+	policyGroups []string
+	client       *service.Client
+	configSvc    *service.ConfigService
+	coreSvc      *service.CoreService
+	resolver     *service.IPResolver
+	quickRule    quickRuleModal
+	routeRequest uint64
+	routePending bool
+}
+
+// SetServices injects controller, config, and core services for quick-rule and route jumps.
+func (s State) SetServices(client *service.Client, configSvc *service.ConfigService, coreSvc *service.CoreService) State {
+	s.client = client
+	s.configSvc = configSvc
+	s.coreSvc = coreSvc
+	return s
+}
+
+// SetConfigPath stores the active Mihomo configuration path.
+func (s State) SetConfigPath(path string) State {
+	s.configPath = path
+	return s
+}
+
+// SetPolicyGroups caches policy group names for quick-rule target selection.
+func (s State) SetPolicyGroups(groups []string) State {
+	s.policyGroups = append([]string(nil), groups...)
+	return s
 }
 
 // NewState 初始化日志状态
@@ -197,6 +227,9 @@ func (s State) ToPageState(width, height int) PageState {
 		DetailResolved:      s.detailResolved,
 		DetailSourcePrivate: s.detailSourcePrivate,
 		DetailScroll:        s.detailScroll,
+		ReadOnly:            s.readOnly,
+		Remote:              s.remote,
+		QuickRule:           s.quickRule,
 		Paused:              s.paused,
 		PausedNewCount:      s.pausedNewCount,
 		DroppedLogs:         s.droppedLogs,
@@ -208,6 +241,11 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	switch msg := msg.(type) {
 	case messages.CoreTargetChangedMsg:
 		s.readOnly = msg.ReadOnly
+		s.remote = msg.Remote
+		s.configPath = msg.ConfigPath
+		if msg.ReadOnly || msg.Remote {
+			s.quickRule.close()
+		}
 		if msg.Reset {
 			s.coreLogPending = ""
 			s.coreLogCursor = 0
@@ -218,9 +256,18 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			s.detailResolved = nil
 			s.detailSourcePrivate = false
 			s.detailScroll = 0
+			s.routePending = false
+			s.quickRule.close()
 			return s.ClearLogs(), nil
 		}
 		return s, nil
+	case logQuickRuleSubmittedMsg:
+		s.quickRule.submitting = false
+		if msg.result.Err == nil {
+			s.quickRule.close()
+		}
+		result := msg.result
+		return s, func() tea.Msg { return result }
 	case messages.CoreProcessLogsMsg:
 		return s.applyProcessLogs(msg), nil
 	case messages.PageResizeMsg:
@@ -230,7 +277,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	case messages.PageMouseClickMsg:
 		return s.HandleMouseLeft(msg.Y, msg.X, msg.Width, msg.Height)
 	case tea.KeyMsg:
-		// 继续处理按键
+		if s.quickRule.open {
+			return s.handleQuickRuleKey(msg)
+		}
 		// 详情模式拦截所有按键
 		if s.detailMode {
 			return s.handleDetailMode(msg)
@@ -295,6 +344,24 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		case msg.String() == "p", msg.String() == " ":
 			s = s.TogglePause()
 
+		case msg.String() == "a":
+			if entry := s.selectedLogEntry(); entry != nil {
+				return s.openQuickRule(ParseLogPayload(entry.Payload))
+			}
+
+		case msg.String() == "r":
+			if entry := s.selectedLogEntry(); entry != nil {
+				return s.locateRoute(ParseLogPayload(entry.Payload), false)
+			}
+
+		case msg.String() == "g":
+			if entry := s.selectedLogEntry(); entry != nil {
+				return s.locateRoute(ParseLogPayload(entry.Payload), true)
+			}
+
+		case msg.String() == "E":
+			return s, s.exportFilteredLogsCmd()
+
 		case key.Matches(msg, common.Keys.Clear):
 			s = s.ClearLogs()
 
@@ -321,6 +388,22 @@ func (s State) handleDetailMode(msg tea.KeyMsg) (State, tea.Cmd) {
 		s.detailResolved = nil
 		s.detailSourcePrivate = false
 		s.detailScroll = 0
+	case msg.String() == "a":
+		return s.openQuickRule(s.detailParsed)
+	case msg.String() == "r":
+		return s.locateRoute(s.detailParsed, false)
+	case msg.String() == "g":
+		return s.locateRoute(s.detailParsed, true)
+	case msg.String() == "c":
+		if s.detailLog != nil {
+			payload := s.detailLog.Payload
+			return s, func() tea.Msg {
+				if common.WriteClipboard(payload) {
+					return messages.NoticeMsg{Text: i18n.T("logs.detail.copied"), Level: messages.NoticeSuccess}
+				}
+				return messages.NoticeMsg{Text: i18n.T("logs.detail.copy_failed"), Level: messages.NoticeWarning}
+			}
+		}
 	case key.Matches(msg, common.Keys.Up):
 		if s.detailScroll > 0 {
 			s.detailScroll--
@@ -381,14 +464,22 @@ func (s State) ApplyIPResolved(ip string, resolved *model.ResolvedIP) State {
 
 // HandleMouseLeft 处理日志页面鼠标左键（含双击检测和级别栏点击）
 func (s State) HandleMouseLeft(pageY, pageX, pageWidth, pageHeight int) (State, tea.Cmd) {
+	if s.quickRule.open {
+		return s.clickQuickRule(pageX, pageY, pageWidth, pageHeight)
+	}
 	if s.detailMode {
-		// 详情模式下点击关闭弹窗
-		s.detailMode = false
-		s.detailLog = nil
-		s.detailParsed = nil
-		s.detailResolved = nil
-		s.detailSourcePrivate = false
-		s.detailScroll = 0
+		lay := layoutLogDetailPopup(s.detailLog, s.detailParsed, s.detailResolved, s.detailSourcePrivate, pageWidth, pageHeight, s.detailScroll, s.readOnly, s.remote)
+		if keyMsg, ok := lay.HitHint(pageX, pageY); ok {
+			return s.handleDetailMode(keyMsg)
+		}
+		if lay.ClickOutside(pageX, pageY) {
+			s.detailMode = false
+			s.detailLog = nil
+			s.detailParsed = nil
+			s.detailResolved = nil
+			s.detailSourcePrivate = false
+			s.detailScroll = 0
+		}
 		return s, nil
 	}
 
@@ -579,8 +670,9 @@ func getLogLevelIndex(level string) int {
 // InputCapture declares which input belongs to the current page mode.
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
-		Active:    s.FilterMode() || s.detailMode,
-		Help:      s.FilterMode(),
+		Active:    s.FilterMode() || s.detailMode || s.quickRule.open,
+		Modal:     s.detailMode || s.quickRule.open,
+		Help:      s.FilterMode() || s.quickRule.open,
 		Interrupt: s.FilterMode(),
 	}
 }

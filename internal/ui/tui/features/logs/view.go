@@ -65,6 +65,9 @@ type PageState struct {
 	DetailResolved      *model.ResolvedIP
 	DetailSourcePrivate bool
 	DetailScroll        int
+	ReadOnly            bool
+	Remote              bool
+	QuickRule           quickRuleModal
 	Paused              bool
 	PausedNewCount      int
 	DroppedLogs         uint64
@@ -112,9 +115,11 @@ func RenderLogsPage(state PageState) string {
 	base := strings.Join(sections, "\n")
 
 	// 详情模式：渲染日志详情弹窗
+	if state.QuickRule.open {
+		return layoutQuickRuleDialog(state.QuickRule, state.Width, state.Height).modal.Dialog.Overlay(base, true)
+	}
 	if state.DetailMode && state.DetailLog != nil {
-		return OverlayLogDetailPopup(
-			base,
+		return layoutLogDetailPopup(
 			state.DetailLog,
 			state.DetailParsed,
 			state.DetailResolved,
@@ -122,7 +127,9 @@ func RenderLogsPage(state PageState) string {
 			state.Width,
 			state.Height,
 			state.DetailScroll,
-		)
+			state.ReadOnly,
+			state.Remote,
+		).Dialog.Overlay(base, true)
 	}
 
 	return base
@@ -137,12 +144,33 @@ func RenderLogsPage(state PageState) string {
 // 共享自 components/common。
 
 func (s State) InlineHelpHints() []common.InlineHelpHint {
-	// 详情模式：滚动 + 关闭
-	if s.detailMode {
+	if s.quickRule.open {
 		return []common.InlineHelpHint{
-			{Key: "↑/↓", Desc: i18n.T("help.logs_detail.scroll")},
-			{Key: "Esc/q", Desc: i18n.T("help.logs_detail.close")},
+			{Key: "↑↓", Desc: i18n.T("core.inline.select")},
+			{Key: "←→", Desc: i18n.T("conns.quick_rule.hint_policy")},
+			{Key: "↵", Desc: i18n.T("conns.quick_rule.hint_apply"), Tone: common.InlineHelpTonePrimary},
+			{Key: "Esc", Desc: i18n.T("core.dialog.cancel"), Tone: common.InlineHelpToneWarning},
 		}
+	}
+	// 详情模式：滚动 + 快捷操作 + 关闭
+	if s.detailMode {
+		hints := []common.InlineHelpHint{
+			{Key: "↑/↓", Desc: i18n.T("help.logs_detail.scroll")},
+		}
+		if s.detailParsed != nil && s.detailParsed.DestHost != "" && !s.readOnly && !s.remote {
+			hints = append(hints, common.InlineHelpHint{Key: "a", Desc: i18n.T("logs.hint_quick_rule"), Tone: common.InlineHelpToneSuccess})
+		}
+		if s.detailParsed != nil && s.detailParsed.RuleType != "" {
+			hints = append(hints, common.InlineHelpHint{Key: "r", Desc: i18n.T("logs.hint_jump_rule"), Tone: common.InlineHelpToneInfo})
+		}
+		if s.detailParsed != nil && len(s.detailParsed.Chains) > 0 {
+			hints = append(hints, common.InlineHelpHint{Key: "g", Desc: i18n.T("logs.hint_jump_group"), Tone: common.InlineHelpToneInfo})
+		}
+		hints = append(hints,
+			common.InlineHelpHint{Key: "c", Desc: i18n.T("logs.detail.hint_copy")},
+			common.InlineHelpHint{Key: "Esc/q", Desc: i18n.T("help.logs_detail.close")},
+		)
+		return hints
 	}
 
 	// 过滤输入模式：确认 + 取消 + 删除 + 引擎切换
@@ -166,6 +194,10 @@ func (s State) InlineHelpHints() []common.InlineHelpHint {
 		{Key: "↵", Desc: i18n.T("help.logs.hint_detail")},
 		{Key: "[/]", Desc: i18n.T("help.logs.hint_level")},
 		pauseHint,
+		{Key: "a", Desc: i18n.T("logs.hint_quick_rule"), Tone: common.InlineHelpToneSuccess},
+		{Key: "r", Desc: i18n.T("logs.hint_jump_rule"), Tone: common.InlineHelpToneInfo},
+		{Key: "g", Desc: i18n.T("logs.hint_jump_group"), Tone: common.InlineHelpToneInfo},
+		{Key: "E", Desc: i18n.T("logs.hint_export"), Tone: common.InlineHelpToneInfo},
 		{Key: "/", Desc: i18n.T("help.logs.hint_search")},
 		{Key: "c", Desc: i18n.T("help.logs.hint_clear"), Tone: common.InlineHelpToneDanger},
 		{Key: "?", Desc: i18n.T("core.inline.help")},

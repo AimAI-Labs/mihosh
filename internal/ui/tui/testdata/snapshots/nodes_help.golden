@@ -12,10 +12,10 @@
           │ Latency Colors             │ v        Toggle Layout      │
           │ ● < 100ms                  │ g        Locate Active      │
           │ ● 100 - 200ms              │          Node               │
-          │ ● 200 - 400ms              │ c        Configure Proxy    │
-          │ ● 400 - 800ms              │          Chain              │
-          │ ● >= 800ms                 │ s        Sort               │
-          │                            │ /        Search             │
+          │ ● 200 - 400ms              │ u        Unfix Auto Group   │
+          │ ● 400 - 800ms              │ c        Configure Proxy    │
+          │ ● >= 800ms                 │          Chain              │
+          │                            │ s        Sort               │
           │ ──────────────────────────────────────────────────────── │
           │    ↑↓ / PgUp PgDn or wheel to scroll · ? / Esc / q Close │
       ↑↓ S└──────────────────────────────────────────────────────────┘ v Layout

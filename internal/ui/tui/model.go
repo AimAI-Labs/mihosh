@@ -132,7 +132,7 @@ func NewModel(app *bootstrap.App) Model {
 		wsCancel:             wsCancel,
 		nodesState:           nodes.NewState(client, testURL, timeout).SetServices(app.ConfigSvc, app.CoreSvc).SetTestLifetime(wsCtx),
 		connsState:           connections.NewState(service.EndpointProxyURL(app.Target.Endpoint), model.DefaultSiteTests(), client, timeout, chartData).BindTarget(wsCtx),
-		logsState:            logs.NewState(app.IPResolver),
+		logsState:            logs.NewState(app.IPResolver).SetServices(client, app.ConfigSvc, app.CoreSvc).SetConfigPath(app.Target.ConfigPath),
 		rulesState:           rules.NewState(client, app.ConfigSvc, app.CoreSvc).SetConfigPath(app.Target.ConfigPath),
 		subState:             sub.NewState(app.ProfileSvc).WithDiffOptions(cfg.FileDiffOptions).WithLifetime(wsCtx),
 		settingsState:        settings.NewState(app.ConfigSvc, client).SetCoreService(app.CoreSvc),
