@@ -43,9 +43,10 @@ brew trust AimAI-Labs/mihosh # Required on Homebrew 6+
 brew install AimAI-Labs/mihosh/mihosh
 ```
 
-Homebrew installations do not support in-app automatic updates because the binary is managed inside Homebrew's Cellar. Mihosh still checks for newer stable releases and prompts you to upgrade via Homebrew instead:
+Homebrew installations do not support in-app TUI automatic updates because the binary is managed inside Homebrew's Cellar. Mihosh still checks for newer stable releases and prompts you to upgrade via CLI (`mihosh update`) or Homebrew directly:
 
 ```bash
+mihosh update       # auto-detects Homebrew and runs brew upgrade mihosh
 brew upgrade mihosh
 ```
 

@@ -519,3 +519,347 @@ func TestUpdateHTTPClientPreserves304WithoutFallback(t *testing.T) {
 		t.Fatalf("expected direct 304 without fallback, got status=%d direct=%d proxy=%d", resp.StatusCode, directCalls.Load(), proxyCalls.Load())
 	}
 }
+
+func TestApplyReleaseUpdateWithSudoOptions(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("release workflow packages Unix binaries")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root can write into directories without write permission")
+	}
+	srcDir := t.TempDir()
+	binPath := filepath.Join(srcDir, "mihosh")
+	require.NoError(t, os.WriteFile(binPath, []byte("#!/bin/sh\necho new version\n"), 0755))
+	gzBytes, err := exec.Command("gzip", "-c", binPath).Output()
+	require.NoError(t, err)
+	gzDigest := fmt.Sprintf("%x", sha256.Sum256(gzBytes))
+
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		_, _ = w.Write(gzBytes)
+	}))
+	defer srv.Close()
+
+	info := model.UpdateInfo{
+		DownloadURL:    srv.URL + "/mihosh-" + runtime.GOOS + "-" + runtime.GOARCH + "-v2.0.0.gz",
+		DownloadSHA256: gzDigest,
+	}
+
+	makeReadOnlyTarget := func(t *testing.T) (target string, dir string) {
+		t.Helper()
+		dir = filepath.Join(t.TempDir(), "ro")
+		require.NoError(t, os.Mkdir(dir, 0755))
+		target = filepath.Join(dir, "mihosh")
+		require.NoError(t, os.WriteFile(target, []byte("#!/bin/sh\necho old version\n"), 0755))
+		require.NoError(t, os.Chmod(dir, 0555))
+		t.Cleanup(func() { _ = os.Chmod(dir, 0700) })
+		return target, dir
+	}
+
+	t.Run("rejects before download when elevation unavailable", func(t *testing.T) {
+		t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+		target, _ := makeReadOnlyTarget(t)
+		before := requests.Load()
+		_, usedSudo, err := applyReleaseUpdateWithOptions(t.Context(), srv.Client(), info, target, binaryApplyOptions{
+			AllowSudo: true,
+			canElevateFn: func(context.Context, bool) error {
+				return errors.New("sudo unavailable")
+			},
+		})
+		require.ErrorIs(t, err, os.ErrPermission)
+		require.False(t, usedSudo)
+		require.Equal(t, before, requests.Load())
+	})
+
+	t.Run("downloads verifies and invokes elevated installer", func(t *testing.T) {
+		cfgDir := t.TempDir()
+		t.Setenv("MIHOSH_CONFIG_DIR", cfgDir)
+		target, dir := makeReadOnlyTarget(t)
+		var capturedMode os.FileMode
+		serviceBinary, usedSudo, err := applyReleaseUpdateWithOptions(t.Context(), srv.Client(), info, target, binaryApplyOptions{
+			AllowSudo: true,
+			canElevateFn: func(context.Context, bool) error {
+				return nil
+			},
+			elevateInstallFn: func(_ context.Context, stagedPath, dst string, perm os.FileMode, _ binaryApplyOptions) error {
+				capturedMode = perm
+				data, readErr := os.ReadFile(stagedPath)
+				if readErr != nil {
+					return readErr
+				}
+				if chErr := os.Chmod(dir, 0700); chErr != nil {
+					return chErr
+				}
+				defer func() { _ = os.Chmod(dir, 0555) }()
+				return os.WriteFile(dst, data, perm)
+			},
+		})
+		require.NoError(t, err)
+		require.True(t, usedSudo)
+		require.Empty(t, serviceBinary)
+		require.Equal(t, os.FileMode(0755), capturedMode)
+		out, runErr := exec.Command(target, "version").CombinedOutput()
+		require.NoError(t, runErr)
+		require.Equal(t, "new version", strings.TrimSpace(string(out)))
+	})
+
+	t.Run("rolls back Linux service binary when elevated install fails", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("background service is only supported on Linux")
+		}
+		cfgDir := t.TempDir()
+		t.Setenv("MIHOSH_CONFIG_DIR", cfgDir)
+		serviceBinary := filepath.Join(cfgDir, "bin", "mihosh")
+		require.NoError(t, os.MkdirAll(filepath.Dir(serviceBinary), 0700))
+		require.NoError(t, os.WriteFile(serviceBinary, []byte("old-service"), 0700))
+		oldStat, err := os.Stat(serviceBinary)
+		require.NoError(t, err)
+		target, _ := makeReadOnlyTarget(t)
+		_, _, err = applyReleaseUpdateWithOptions(t.Context(), srv.Client(), info, target, binaryApplyOptions{
+			AllowSudo: true,
+			canElevateFn: func(context.Context, bool) error {
+				return nil
+			},
+			elevateInstallFn: func(context.Context, string, string, os.FileMode, binaryApplyOptions) error {
+				return errors.New("elevated copy failed")
+			},
+		})
+		require.ErrorContains(t, err, "elevated copy failed")
+		curStat, err := os.Stat(serviceBinary)
+		require.NoError(t, err)
+		require.True(t, os.SameFile(oldStat, curStat))
+	})
+}
+
+func TestResolveBrewBinaryFromCellarPrefix(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("HOMEBREW_PREFIX", "")
+	prefix := t.TempDir()
+	brewPath := filepath.Join(prefix, "bin", "brew")
+	require.NoError(t, os.MkdirAll(filepath.Dir(brewPath), 0755))
+	require.NoError(t, os.WriteFile(brewPath, []byte("#!/bin/sh\n"), 0755))
+	target := filepath.Join(prefix, "Cellar", "mihosh", "2.0.0", "bin", "mihosh")
+	got, err := resolveBrewBinary(target)
+	require.NoError(t, err)
+	require.Equal(t, brewPath, got)
+}
+
+func TestUpdateServiceLifecycle(t *testing.T) {
+	t.Run("up to date does not download or invoke brew", func(t *testing.T) {
+		for _, isBrew := range []bool{false, true} {
+			root := t.TempDir()
+			exe := filepath.Join(root, "mihosh")
+			if isBrew {
+				target := filepath.Join(root, "Cellar", "mihosh", "2.0.0", "bin", "mihosh")
+				require.NoError(t, os.MkdirAll(filepath.Dir(target), 0755))
+				require.NoError(t, os.WriteFile(target, []byte("bin"), 0755))
+				require.NoError(t, os.Symlink(target, exe))
+			} else {
+				require.NoError(t, os.WriteFile(exe, []byte("bin"), 0755))
+			}
+			applyCalled, brewCalled := false, false
+			svc := NewUpdateService().
+				SetTargets("v2.0.0", "linux", "amd64", exe).
+				SetHandlers(
+					func(context.Context, string, string, string, string) (*model.UpdateInfo, error) {
+						return nil, nil
+					},
+					func(context.Context, model.UpdateInfo, string) (string, bool, error) {
+						applyCalled = true
+						return "", false, nil
+					},
+					func(string) (string, error) { return "/brew", nil },
+					func(context.Context, string, UpdateOptions) error {
+						brewCalled = true
+						return nil
+					},
+					func(string) (string, error) { return "", nil },
+				)
+			res, err := svc.Update(t.Context(), UpdateOptions{})
+			require.NoError(t, err)
+			require.Equal(t, "up_to_date", res.Status)
+			require.False(t, res.UpdateAvailable)
+			require.False(t, applyCalled)
+			require.False(t, brewCalled)
+			if isBrew {
+				require.Equal(t, UpdateMethodHomebrew, res.Method)
+			} else {
+				require.Equal(t, UpdateMethodBinary, res.Method)
+			}
+		}
+	})
+
+	t.Run("check-only binary manual and read-only warning", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores directory read-only permissions")
+		}
+		roDir := filepath.Join(t.TempDir(), "ro")
+		require.NoError(t, os.Mkdir(roDir, 0755))
+		exe := filepath.Join(roDir, "mihosh")
+		require.NoError(t, os.WriteFile(exe, []byte("bin"), 0755))
+		require.NoError(t, os.Chmod(roDir, 0555))
+		t.Cleanup(func() { _ = os.Chmod(roDir, 0700) })
+
+		svc := NewUpdateService().
+			SetTargets("v2.0.0", "linux", "amd64", exe).
+			SetHandlers(
+				func(context.Context, string, string, string, string) (*model.UpdateInfo, error) {
+					return &model.UpdateInfo{
+						CurrentVersion: "v2.0.0",
+						Version:        "v2.1.0",
+						ReleaseURL:     releaseBase + "tag/v2.1.0",
+					}, nil
+				},
+				nil, nil, nil, nil,
+			)
+		res, err := svc.Update(t.Context(), UpdateOptions{CheckOnly: true})
+		require.NoError(t, err)
+		require.Equal(t, "available", res.Status)
+		require.True(t, res.ManualRequired)
+		require.NotEmpty(t, res.Warnings)
+	})
+
+	t.Run("check-only homebrew reports brew command without running brew", func(t *testing.T) {
+		root := t.TempDir()
+		target := filepath.Join(root, "Cellar", "mihosh", "2.0.0", "bin", "mihosh")
+		require.NoError(t, os.MkdirAll(filepath.Dir(target), 0755))
+		require.NoError(t, os.WriteFile(target, []byte("bin"), 0755))
+		link := filepath.Join(root, "mihosh")
+		require.NoError(t, os.Symlink(target, link))
+
+		brewCalled := false
+		svc := NewUpdateService().
+			SetTargets("v2.0.0", "linux", "amd64", link).
+			SetHandlers(
+				func(context.Context, string, string, string, string) (*model.UpdateInfo, error) {
+					return &model.UpdateInfo{
+						CurrentVersion:  "v2.0.0",
+						Version:         "v2.1.0",
+						ReleaseURL:      releaseBase + "tag/v2.1.0",
+						HomebrewManaged: true,
+					}, nil
+				},
+				nil,
+				func(string) (string, error) { return "/brew", nil },
+				func(context.Context, string, UpdateOptions) error {
+					brewCalled = true
+					return nil
+				},
+				nil,
+			)
+		res, err := svc.Update(t.Context(), UpdateOptions{CheckOnly: true})
+		require.NoError(t, err)
+		require.Equal(t, "available", res.Status)
+		require.Equal(t, UpdateMethodHomebrew, res.Method)
+		require.Equal(t, "brew upgrade mihosh", res.Command)
+		require.False(t, brewCalled)
+	})
+
+	t.Run("homebrew upgrade updates symlink and syncs Linux service binary", func(t *testing.T) {
+		root := t.TempDir()
+		oldTarget := filepath.Join(root, "Cellar", "mihosh", "2.0.0", "bin", "mihosh")
+		newTarget := filepath.Join(root, "Cellar", "mihosh", "2.1.0", "bin", "mihosh")
+		require.NoError(t, os.MkdirAll(filepath.Dir(oldTarget), 0755))
+		require.NoError(t, os.MkdirAll(filepath.Dir(newTarget), 0755))
+		require.NoError(t, os.WriteFile(oldTarget, []byte("old"), 0755))
+		require.NoError(t, os.WriteFile(newTarget, []byte("new"), 0755))
+		link := filepath.Join(root, "mihosh")
+		require.NoError(t, os.Symlink(oldTarget, link))
+
+		var syncedFrom string
+		svc := NewUpdateService().
+			SetTargets("v2.0.0", "linux", "amd64", link).
+			SetHandlers(
+				func(context.Context, string, string, string, string) (*model.UpdateInfo, error) {
+					return &model.UpdateInfo{
+						CurrentVersion:  "v2.0.0",
+						Version:         "v2.1.0",
+						ReleaseURL:      releaseBase + "tag/v2.1.0",
+						HomebrewManaged: true,
+					}, nil
+				},
+				nil,
+				func(string) (string, error) { return "/brew", nil },
+				func(context.Context, string, UpdateOptions) error {
+					if err := os.Remove(link); err != nil {
+						return err
+					}
+					return os.Symlink(newTarget, link)
+				},
+				func(src string) (string, error) {
+					syncedFrom = src
+					return "/home/test/.mihosh/bin/mihosh", nil
+				},
+			)
+		res, err := svc.Update(t.Context(), UpdateOptions{})
+		require.NoError(t, err)
+		require.Equal(t, "updated", res.Status)
+		require.True(t, res.Updated)
+		require.Equal(t, newTarget, res.ResolvedPath)
+		require.Equal(t, newTarget, syncedFrom)
+		require.Equal(t, "/home/test/.mihosh/bin/mihosh", res.ServiceBinary)
+		require.NotEmpty(t, res.Warnings)
+	})
+
+	t.Run("homebrew upgrade unchanged when symlink target does not move", func(t *testing.T) {
+		root := t.TempDir()
+		oldTarget := filepath.Join(root, "Cellar", "mihosh", "2.0.0", "bin", "mihosh")
+		require.NoError(t, os.MkdirAll(filepath.Dir(oldTarget), 0755))
+		require.NoError(t, os.WriteFile(oldTarget, []byte("old"), 0755))
+		link := filepath.Join(root, "mihosh")
+		require.NoError(t, os.Symlink(oldTarget, link))
+
+		svc := NewUpdateService().
+			SetTargets("v2.0.0", "linux", "amd64", link).
+			SetHandlers(
+				func(context.Context, string, string, string, string) (*model.UpdateInfo, error) {
+					return &model.UpdateInfo{
+						CurrentVersion:  "v2.0.0",
+						Version:         "v2.1.0",
+						ReleaseURL:      releaseBase + "tag/v2.1.0",
+						HomebrewManaged: true,
+					}, nil
+				},
+				nil,
+				func(string) (string, error) { return "/brew", nil },
+				func(context.Context, string, UpdateOptions) error { return nil },
+				nil,
+			)
+		res, err := svc.Update(t.Context(), UpdateOptions{})
+		require.NoError(t, err)
+		require.Equal(t, "unchanged", res.Status)
+		require.False(t, res.Updated)
+		require.NotEmpty(t, res.Warnings)
+	})
+
+	t.Run("binary upgrade delegates and reports sudo and service binary", func(t *testing.T) {
+		exe := filepath.Join(t.TempDir(), "mihosh")
+		require.NoError(t, os.WriteFile(exe, []byte("old"), 0755))
+		digest := strings.Repeat("a", 64)
+		svc := NewUpdateService().
+			SetTargets("v2.0.0", "linux", "amd64", exe).
+			SetHandlers(
+				func(context.Context, string, string, string, string) (*model.UpdateInfo, error) {
+					return &model.UpdateInfo{
+						CurrentVersion: "v2.0.0",
+						Version:        "v2.1.0",
+						ReleaseURL:     releaseBase + "tag/v2.1.0",
+						DownloadURL:    releaseBase + "download/v2.1.0/mihosh-linux-amd64-v2.1.0.gz",
+						DownloadSHA256: digest,
+					}, nil
+				},
+				func(context.Context, model.UpdateInfo, string) (string, bool, error) {
+					return "/home/test/.mihosh/bin/mihosh", true, nil
+				},
+				nil, nil, nil,
+			)
+		res, err := svc.Update(t.Context(), UpdateOptions{AllowSudo: true})
+		require.NoError(t, err)
+		require.Equal(t, "updated", res.Status)
+		require.True(t, res.Updated)
+		require.True(t, res.UsedSudo)
+		require.Equal(t, "/home/test/.mihosh/bin/mihosh", res.ServiceBinary)
+		require.NotEmpty(t, res.Warnings)
+	})
+}

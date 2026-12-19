@@ -1,0 +1,45 @@
+---
+title: mihosh update
+description: 检查并更新 Mihosh，自动适配二进制下载与 Homebrew 安装。
+---
+
+`mihosh update` 会检查 GitHub Releases 中的最新正式稳定版（`vX.Y.Z`，自动忽略预发布版），并根据当前安装方式自动选择升级路径：
+
+- **直接下载 / 脚本安装**（Linux 与 macOS）：从 GitHub Releases 下载官方归档包，校验 SHA-256 摘要后原子替换当前可执行文件。若目标目录无写权限（例如 `/usr/local/bin`），会自动尝试 `sudo` 提权（先尝试非交互 `sudo -n`，在交互式终端且非 JSON 输出时再回退到交互式 `sudo`）。
+- **Homebrew 安装**：检测到可执行文件位于 Homebrew Cellar 时，自动调用 `brew upgrade mihosh`。需要注意的是，**TUI 内置自更新**对 Homebrew 安装仍保持禁用，仅做版本提示并引导执行 `mihosh update` 或 `brew upgrade mihosh`。
+
+## 用法
+
+```bash
+mihosh update [选项]
+```
+
+## 选项
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--check` | | `false` | 仅检查是否有新版本，不执行安装 |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+## 行为说明
+
+- **Linux 后台服务与 TUN**：若 Linux 上存在 `~/.mihosh/bin/mihosh`，无论是二进制替换还是 Homebrew 升级成功，都会同步更新该服务副本，并在使用 TUN 时提示重新执行 `setcap` 后运行 `mihosh core service restart`。
+- **Homebrew 未变更检测**：若 `brew upgrade mihosh` 退出码为 0 但 Cellar 链接目标未发生变化（例如 tap 中的 Formula 尚未同步新版本），结果状态会标记为 `unchanged` 并给出提示，而非误报已更新。
+- **脚本与 JSON 模式**：使用 `--output json` 时会捕获 `brew` 输出而不污染 `stdout`，同时禁用交互式 `sudo` 提示（受保护目录需配置免密 `sudo` 或以 `sudo mihosh update` 运行）。
+- **手动兜底**：若当前平台缺少经过校验的官方更新包，命令会报错并给出 Release 页面链接供手动下载。
+
+## 示例
+
+```bash
+# 仅检查更新而不安装
+mihosh update --check
+
+# 以 JSON 格式检查更新状态
+mihosh update --check -o json
+
+# 自动识别二进制/Homebrew 并执行更新
+mihosh update
+
+# 更新并以表格输出摘要
+mihosh update -o table
+```

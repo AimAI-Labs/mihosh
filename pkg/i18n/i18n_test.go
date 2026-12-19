@@ -97,3 +97,56 @@ func TestUninstallTranslationsExist(t *testing.T) {
 	}
 	SetLanguageOverride("auto")
 }
+
+func TestUpdateTranslationsExist(t *testing.T) {
+	Init()
+	keys := []string{
+		"cli.update.short",
+		"cli.update.long",
+		"cli.update.flag_check",
+		"cli.update.flag_output",
+		"cli.update.progress_brew",
+		"cli.update.progress_download",
+		"cli.update.sudo_prompt",
+		"cli.update.col_field",
+		"cli.update.col_value",
+		"cli.update.field_status",
+		"cli.update.field_method",
+		"cli.update.field_current",
+		"cli.update.field_latest",
+		"cli.update.field_executable",
+		"cli.update.field_command",
+		"cli.update.field_release",
+		"cli.update.field_service_binary",
+		"cli.update.field_sudo",
+		"cli.update.field_warning",
+		"cli.update.method_binary",
+		"cli.update.method_homebrew",
+		"cli.update.status_up_to_date",
+		"cli.update.status_available",
+		"cli.update.status_updated",
+		"cli.update.status_unchanged",
+		"update.cli.up_to_date",
+		"update.cli.available_header",
+		"update.cli.available_next_brew",
+		"update.cli.available_next_binary",
+		"update.cli.available_next_manual",
+		"update.cli.updated_brew",
+		"update.cli.updated_binary",
+		"update.cli.updated_binary_sudo",
+		"update.cli.unchanged_brew",
+		"update.cli.brew_unchanged",
+		"update.cli.sudo_required_hint",
+		"update.cli.err_manual_required",
+		"update.cli.warning",
+	}
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		SetLanguageOverride(lang)
+		for _, k := range keys {
+			if got := T(k); got == k {
+				t.Errorf("missing %s translation for %q", lang, k)
+			}
+		}
+	}
+	SetLanguageOverride("auto")
+}

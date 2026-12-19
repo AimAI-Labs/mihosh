@@ -34,7 +34,7 @@ We provide multiple installation methods for the stable channel, please choose t
     brew install AimAI-Labs/mihosh/mihosh
     ```
     <Callout type="info">
-      Homebrew installations do not support in-app automatic updates because the binary is managed inside Homebrew's Cellar. Mihosh still notifies you when a new stable release is available; run `brew upgrade mihosh` to upgrade.
+      Homebrew installations do not support in-app TUI automatic updates because the binary is managed inside Homebrew's Cellar. Mihosh still notifies you when a new stable release is available; run `mihosh update` (which automatically delegates to `brew upgrade mihosh`) or `brew upgrade mihosh` to upgrade.
     </Callout>
   </Tab>
   <Tab value="Build from Source">
@@ -71,10 +71,13 @@ mihosh version
 
 ## Updating
 
-- **In-app automatic update (Linux / macOS stable installs)**: Mihosh checks GitHub Releases for newer stable versions (`vX.Y.Z`, ignoring prereleases). When an update is available, press `Ctrl+U` (or click the update prompt at the bottom of **Settings**) and press `Enter` to download, verify SHA-256, and replace the binary automatically. If the executable is in a write-protected directory (such as `/usr/local/bin`), re-run `install.sh` or replace it manually.
-- **Homebrew installations**: In-app automatic updates are disabled when Mihosh detects it is running from Homebrew's Cellar. The TUI still shows a new-version notice, and you should upgrade through Homebrew:
+- **CLI command (`mihosh update`)**: Works for both direct/script installations (downloads, verifies SHA-256, and uses `sudo` when needed for protected directories like `/usr/local/bin`) and Homebrew installations (automatically runs `brew upgrade mihosh`). Use `mihosh update --check` to check without installing. See the [`mihosh update` command reference](/docs/commands/update).
+- **In-app TUI automatic update (Linux / macOS non-Homebrew stable installs)**: Mihosh checks GitHub Releases for newer stable versions (`vX.Y.Z`, ignoring prereleases). When an update is available, press `Ctrl+U` (or click the update prompt at the bottom of **Settings**) and press `Enter` to download, verify SHA-256, and replace the binary automatically. If the executable is in a write-protected directory (such as `/usr/local/bin`), run `mihosh update` or re-run `install.sh`.
+- **Homebrew installations in TUI**: In-app TUI automatic updates are disabled when Mihosh detects it is running from Homebrew's Cellar. The TUI still shows a new-version notice, and you can upgrade from the terminal with:
 
 ```bash
+mihosh update
+# or
 brew upgrade mihosh
 ```
 

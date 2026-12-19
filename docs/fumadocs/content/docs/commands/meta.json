@@ -23,6 +23,7 @@
     "run",
     "completion",
     "version",
+    "update",
     "uninstall"
   ]
 }

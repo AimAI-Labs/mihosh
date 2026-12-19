@@ -1,0 +1,45 @@
+---
+title: "mihosh update"
+description: Check for and install Mihosh updates for both binary and Homebrew installations.
+---
+
+`mihosh update` checks GitHub Releases for the latest stable Mihosh version (`vX.Y.Z`, ignoring prereleases) and automatically selects the right upgrade path for the current installation:
+
+- **Direct / script / manual installations** (Linux and macOS): downloads the official release archive, verifies its SHA-256 digest, and atomically replaces the executable. If the install directory (such as `/usr/local/bin`) is not writable, `mihosh update` attempts `sudo` elevation (non-interactive `sudo -n` first, then interactive `sudo` when running in a terminal with non-JSON output).
+- **Homebrew installations**: detects binaries running from Homebrew's Cellar path and delegates automatically to `brew upgrade mihosh`. Note that the **TUI** in-app updater stays disabled for Homebrew installations and directs you to run `mihosh update` or `brew upgrade mihosh`.
+
+## Usage
+
+```bash
+mihosh update [flags]
+```
+
+## Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--check` | | `false` | Check for updates without installing |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+## Behavior Notes
+
+- **Linux background service & TUN**: When `~/.mihosh/bin/mihosh` exists on Linux, `mihosh update` syncs the service executable after either binary replacement or a successful Homebrew upgrade and prints a reminder to restore file capabilities (`setcap`) before running `mihosh core service restart` if you use TUN.
+- **Homebrew unchanged detection**: If `brew upgrade mihosh` exits cleanly without changing the linked Cellar target (for example, when the tap formula has not yet been updated), Mihosh reports status `unchanged` with a warning instead of claiming an upgrade succeeded.
+- **Scripting / JSON mode**: With `--output json`, `brew` output is captured instead of printed to `stdout`, and interactive `sudo` prompts are disabled (requires passwordless `sudo` or running `sudo mihosh update` for protected directories).
+- **Manual fallback**: When no verified official release asset is available for the current platform, `mihosh update` exits with a link to the release page for manual download.
+
+## Examples
+
+```bash
+# Check for updates without installing
+mihosh update --check
+
+# Check in JSON format
+mihosh update --check -o json
+
+# Upgrade the current installation (auto-detects binary vs Homebrew)
+mihosh update
+
+# Upgrade and print structured table output
+mihosh update -o table
+```

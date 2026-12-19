@@ -103,6 +103,7 @@ func init() {
 	rootCmd.AddCommand(newLogsCommand())
 	rootCmd.AddCommand(newUnlockCommand())
 	rootCmd.AddCommand(newRunCommand())
+	rootCmd.AddCommand(newUpdateCommand())
 	rootCmd.AddCommand(newUninstallCommand())
 }
 
@@ -267,6 +268,16 @@ func localizeCommands() {
 					f.Usage = i18n.T("cli.sync.flag_no_redact")
 				}
 			}
+		}
+	}
+	if updateCmd, _, err := rootCmd.Find([]string{"update"}); err == nil && updateCmd != nil {
+		updateCmd.Short = i18n.T("cli.update.short")
+		updateCmd.Long = i18n.T("cli.update.long")
+		if f := updateCmd.Flags().Lookup("check"); f != nil {
+			f.Usage = i18n.T("cli.update.flag_check")
+		}
+		if f := updateCmd.Flags().Lookup("output"); f != nil {
+			f.Usage = i18n.T("cli.update.flag_output")
 		}
 	}
 	if uninstallCmd, _, err := rootCmd.Find([]string{"uninstall"}); err == nil && uninstallCmd != nil {

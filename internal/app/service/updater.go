@@ -52,14 +52,20 @@ type githubRelease struct {
 func CheckUpdate(ctx context.Context, currentVersion string) (*model.UpdateInfo, error) {
 	client := configuredUpdateHTTPClient(10 * time.Second)
 	defer client.CloseIdleConnections()
-	return checkUpdate(ctx, currentVersion, updateCachePath(), time.Now(), false, func(ctx context.Context, etag string) (*githubRelease, string, error) {
+	executable, _ := os.Executable()
+	return checkUpdateFor(ctx, currentVersion, runtime.GOOS, runtime.GOARCH, executable, updateCachePath(), time.Now(), false, func(ctx context.Context, etag string) (*githubRelease, string, error) {
 		return fetchUpdateRelease(ctx, client, coreinfra.MihoshReleaseAPI, etag)
 	})
 }
 
 // RefreshUpdate bypasses the check cache and uses the configured release metadata routes.
 func RefreshUpdate(ctx context.Context, currentVersion string) (*model.UpdateInfo, error) {
-	return checkUpdate(ctx, currentVersion, updateCachePath(), time.Now(), true, func(ctx context.Context, _ string) (*githubRelease, string, error) {
+	executable, _ := os.Executable()
+	return refreshUpdateFor(ctx, currentVersion, runtime.GOOS, runtime.GOARCH, executable)
+}
+
+func refreshUpdateFor(ctx context.Context, currentVersion, goos, goarch, executable string) (*model.UpdateInfo, error) {
+	return checkUpdateFor(ctx, currentVersion, goos, goarch, executable, updateCachePath(), time.Now(), true, func(ctx context.Context, _ string) (*githubRelease, string, error) {
 		cfg, err := loadCoreConfig()
 		if err != nil {
 			return nil, "", errors.New("could not load download settings")
@@ -87,6 +93,11 @@ type updateCheckCache struct {
 }
 
 func checkUpdate(ctx context.Context, currentVersion, cachePath string, now time.Time, force bool, fetch func(context.Context, string) (*githubRelease, string, error)) (*model.UpdateInfo, error) {
+	executable, _ := os.Executable()
+	return checkUpdateFor(ctx, currentVersion, runtime.GOOS, runtime.GOARCH, executable, cachePath, now, force, fetch)
+}
+
+func checkUpdateFor(ctx context.Context, currentVersion, goos, goarch, executable, cachePath string, now time.Time, force bool, fetch func(context.Context, string) (*githubRelease, string, error)) (*model.UpdateInfo, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -105,7 +116,7 @@ func checkUpdate(ctx context.Context, currentVersion, cachePath string, now time
 			return nil, nil
 		}
 		if !cache.Failed && cache.Release != nil && age < updateCheckTTL {
-			return cachedUpdateInfo(*cache.Release, currentVersion), nil
+			return cachedUpdateInfoFor(*cache.Release, currentVersion, goos, goarch, executable), nil
 		}
 	}
 
@@ -127,7 +138,7 @@ func checkUpdate(ctx context.Context, currentVersion, cachePath string, now time
 	if err != nil || cache.Release == nil {
 		return nil, err
 	}
-	return cachedUpdateInfo(*cache.Release, currentVersion), nil
+	return cachedUpdateInfoFor(*cache.Release, currentVersion, goos, goarch, executable), nil
 }
 
 func fetchUpdateRelease(ctx context.Context, client updateRequestClient, endpoint, etag string) (*githubRelease, string, error) {
@@ -188,6 +199,11 @@ func stableUpdateRelease(release githubRelease) bool {
 }
 
 func cachedUpdateInfo(release githubRelease, currentVersion string) *model.UpdateInfo {
+	executable, _ := os.Executable()
+	return cachedUpdateInfoFor(release, currentVersion, runtime.GOOS, runtime.GOARCH, executable)
+}
+
+func cachedUpdateInfoFor(release githubRelease, currentVersion, goos, goarch, executable string) *model.UpdateInfo {
 	if !stableUpdateRelease(release) {
 		return nil
 	}
@@ -204,8 +220,7 @@ func cachedUpdateInfo(release githubRelease, currentVersion string) *model.Updat
 		}
 	}
 
-	executable, _ := os.Executable()
-	return release.updateInfo(currentVersion, runtime.GOOS, runtime.GOARCH, executable)
+	return release.updateInfo(currentVersion, goos, goarch, executable)
 }
 
 func (r githubRelease) updateInfo(currentVersion, goos, goarch, executable string) *model.UpdateInfo {
@@ -291,80 +306,125 @@ func DownloadAndApplyUpdate(ctx context.Context, info model.UpdateInfo) (string,
 	return applyReleaseUpdate(ctx, client, info, target)
 }
 
+type binaryApplyOptions struct {
+	AllowSudo            bool
+	AllowInteractiveSudo bool
+	Stdin                io.Reader
+	Stderr               io.Writer
+	canElevateFn         func(ctx context.Context, allowInteractive bool) error
+	elevateInstallFn     func(ctx context.Context, stagedPath, target string, perm os.FileMode, opts binaryApplyOptions) error
+}
+
 func applyReleaseUpdate(ctx context.Context, client updateRequestClient, info model.UpdateInfo, target string) (string, error) {
+	serviceBinary, _, err := applyReleaseUpdateWithOptions(ctx, client, info, target, binaryApplyOptions{})
+	return serviceBinary, err
+}
+
+func applyReleaseUpdateWithOptions(ctx context.Context, client updateRequestClient, info model.UpdateInfo, target string, opts binaryApplyOptions) (string, bool, error) {
 	digest := decodeUpdateDigest(info.DownloadSHA256)
 	if info.DownloadURL == "" || digest == nil {
-		return "", errors.New("no verified update archive available")
+		return "", false, errors.New("no verified update archive available")
 	}
 	target, err := filepath.EvalSymlinks(target)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if isHomebrewUpdateTarget(target) {
-		return "", errors.New("use brew upgrade mihosh for Homebrew installations")
+		return "", false, errors.New("use brew upgrade mihosh for Homebrew installations")
 	}
+	usedSudo := false
 	staged, err := os.CreateTemp(filepath.Dir(target), ".mihosh-update-*")
 	if err != nil {
 		if errors.Is(err, os.ErrPermission) {
-			return "", fmt.Errorf("cannot write to the install directory. Please rerun the installer with the required permissions: %w", err)
+			if !opts.AllowSudo {
+				return "", false, fmt.Errorf("cannot write to the install directory. Please rerun the installer with the required permissions: %w", err)
+			}
+			canElevate := opts.canElevateFn
+			if canElevate == nil {
+				canElevate = canElevateInstall
+			}
+			if elevErr := canElevate(ctx, opts.AllowInteractiveSudo); elevErr != nil {
+				return "", false, fmt.Errorf("cannot write to the install directory. Please rerun the installer with the required permissions: %w", errors.Join(err, elevErr))
+			}
+			staged, err = os.CreateTemp("", ".mihosh-update-*")
+			if err != nil {
+				return "", false, err
+			}
+			usedSudo = true
+		} else {
+			return "", false, err
 		}
-		return "", err
 	}
 	defer func() { _ = os.Remove(staged.Name()) }()
 	defer func() { _ = staged.Close() }()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, info.DownloadURL, nil)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("download failed: %w", safeUpdateRequestError(err))
+		return "", false, fmt.Errorf("download failed: %w", safeUpdateRequestError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("unexpected status code during download: %d", resp.StatusCode)
+		return "", false, fmt.Errorf("unexpected status code during download: %d", resp.StatusCode)
 	}
 
 	archive, err := os.CreateTemp("", "mihosh-update-*.gz")
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer func() { _ = os.Remove(archive.Name()) }()
 	defer func() { _ = archive.Close() }()
 	hash := sha256.New()
 	size, err := io.Copy(io.MultiWriter(archive, hash), io.LimitReader(resp.Body, maxUpdateSize+1))
 	if err != nil {
-		return "", fmt.Errorf("read update archive: %w", err)
+		return "", false, fmt.Errorf("read update archive: %w", err)
 	}
 	if size > maxUpdateSize {
-		return "", errors.New("update archive exceeds size limit")
+		return "", false, errors.New("update archive exceeds size limit")
 	}
 	if !bytes.Equal(hash.Sum(nil), digest) {
-		return "", errors.New("update archive SHA-256 mismatch")
+		return "", false, errors.New("update archive SHA-256 mismatch")
 	}
 	if _, err := archive.Seek(0, io.SeekStart); err != nil {
-		return "", err
+		return "", false, err
 	}
 	legacyName := fmt.Sprintf("mihosh-%s-%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 	if err := extractUpdateExecutable(archive, staged, path.Base(info.DownloadURL) == legacyName); err != nil {
-		return "", err
+		return "", false, err
 	}
 	current, err := os.Stat(target)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	if err := staged.Chmod(current.Mode().Perm()); err != nil {
-		return "", err
+	perm := current.Mode().Perm()
+	if err := staged.Chmod(perm); err != nil {
+		return "", false, err
 	}
 	if err := staged.Sync(); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return "", false, err
 	}
-	return installUpdatedExecutables(staged, target)
+	replacePrimary := func() error {
+		if err := staged.Close(); err != nil {
+			return err
+		}
+		if !usedSudo {
+			return os.Rename(staged.Name(), target)
+		}
+		elevate := opts.elevateInstallFn
+		if elevate == nil {
+			elevate = installElevatedExecutable
+		}
+		return elevate(ctx, staged.Name(), target, perm, opts)
+	}
+	serviceBinary, err := installUpdatedExecutablesWithReplacer(staged, target, replacePrimary)
+	return serviceBinary, usedSudo, err
 }
 
 func extractUpdateExecutable(archive io.Reader, staged io.Writer, legacyTar bool) error {
@@ -410,6 +470,10 @@ func installUpdatedExecutables(staged *os.File, target string) (string, error) {
 		}
 		return os.Rename(staged.Name(), target)
 	}
+	return installUpdatedExecutablesWithReplacer(staged, target, replacePrimary)
+}
+
+func installUpdatedExecutablesWithReplacer(staged *os.File, target string, replacePrimary func() error) (string, error) {
 	if runtime.GOOS != "linux" {
 		return "", replacePrimary()
 	}
@@ -472,6 +536,54 @@ func installUpdatedExecutables(staged *os.File, target string) (string, error) {
 			return "", errors.Join(err, fmt.Errorf("restore service executable from %s: %w", backup, restoreErr))
 		}
 		return "", err
+	}
+	return serviceBinary, nil
+}
+
+func syncLinuxServiceBinary(sourcePath string) (string, error) {
+	if runtime.GOOS != "linux" || strings.TrimSpace(sourcePath) == "" {
+		return "", nil
+	}
+	root, err := config.GetConfigDir()
+	if err != nil {
+		return "", err
+	}
+	serviceBinary := filepath.Join(root, "bin", "mihosh")
+	if _, err := os.Lstat(serviceBinary); os.IsNotExist(err) {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
+	runtimeDir := filepath.Join(root, "runtime")
+	if err := os.MkdirAll(runtimeDir, 0700); err != nil {
+		return "", err
+	}
+	unlock, err := coreinfra.LockRuntime(filepath.Join(runtimeDir, "config.lock"))
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	resolvedService, err := filepath.EvalSymlinks(serviceBinary)
+	if err != nil {
+		return "", err
+	}
+	resolvedSource, err := filepath.EvalSymlinks(sourcePath)
+	if err != nil {
+		return "", err
+	}
+	if resolvedService == resolvedSource {
+		return serviceBinary, nil
+	}
+	src, err := os.Open(resolvedSource)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = src.Close() }()
+	if err := fsutil.WriteStreamAtomic(serviceBinary, fsutil.WriteOptions{Perm: 0700}, func(w io.Writer) error {
+		_, err := io.Copy(w, src)
+		return err
+	}); err != nil {
+		return "", fmt.Errorf("update service executable: %w", err)
 	}
 	return serviceBinary, nil
 }

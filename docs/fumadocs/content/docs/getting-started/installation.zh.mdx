@@ -34,7 +34,7 @@ Mihosh 支持 Linux 和 macOS 系统 (amd64 和 arm64 架构)。
     brew install AimAI-Labs/mihosh/mihosh
     ```
     <Callout type="info">
-      通过 Homebrew 安装时不支持应用内自动更新，因为可执行文件由 Homebrew Cellar 托管。Mihosh 仍会检查正式版更新并给出提示，升级请执行 `brew upgrade mihosh`。
+      通过 Homebrew 安装时不支持 TUI 应用内自动更新，因为可执行文件由 Homebrew Cellar 托管。Mihosh 仍会检查正式版更新并给出提示，升级请执行 `mihosh update`（会自动调用 `brew upgrade mihosh`）或 `brew upgrade mihosh`。
     </Callout>
   </Tab>
   <Tab value="源码编译">
@@ -71,10 +71,13 @@ mihosh version
 
 ## 更新 Mihosh
 
-- **TUI 内置自动更新（Linux / macOS 稳定版）**：Mihosh 会检查 GitHub Releases 中的正式稳定版（`vX.Y.Z`，自动忽略预发布版）。发现新版本后，按 `Ctrl+U`（或在**设置**页底部点击更新提示）并按 `Enter`，即可自动下载、校验 SHA-256 并替换二进制文件。若安装目录无写权限（如 `/usr/local/bin`），请重新运行一键安装脚本或手动替换。
-- **Homebrew 安装**：当 Mihosh 检测到当前可执行文件位于 Homebrew Cellar 时，会自动禁用应用内自动更新。TUI 仍会提示有新版本可用，但需要通过 Homebrew 执行升级：
+- **CLI 命令（`mihosh update`）**：同时支持直接下载/脚本安装（下载、校验 SHA-256，并在 `/usr/local/bin` 等受保护目录下自动尝试 `sudo` 提权）与 Homebrew 安装（自动调用 `brew upgrade mihosh`）。可加 `--check` 仅检查不安装，详见 [`mihosh update` 命令参考](/docs/commands/update)。
+- **TUI 内置自动更新（Linux / macOS 非 Homebrew 稳定版）**：Mihosh 会检查 GitHub Releases 中的正式稳定版（`vX.Y.Z`，自动忽略预发布版）。发现新版本后，按 `Ctrl+U`（或在**设置**页底部点击更新提示）并按 `Enter`，即可自动下载、校验 SHA-256 并替换二进制文件。若安装目录无写权限（如 `/usr/local/bin`），请运行 `mihosh update` 或重新运行一键安装脚本。
+- **Homebrew 安装在 TUI 中**：当 Mihosh 检测到当前可执行文件位于 Homebrew Cellar 时，会自动禁用 TUI 应用内自动更新，仅提示新版本可用；在终端执行以下命令即可升级：
 
 ```bash
+mihosh update
+# 或
 brew upgrade mihosh
 ```
 
