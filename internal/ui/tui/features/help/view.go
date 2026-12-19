@@ -583,8 +583,8 @@ func renderScrollablePopup(termWidth, termHeight int, ctx HelpContext) (dialog.M
 	// Measure the rendered cards, including wrapped descriptions and notes.
 	sectionHeights := make([]int, len(helpSections))
 
-	maxWidth := min(112, max(60, termWidth*88/100))
-	popupHeight := min(termHeight, 42, max(20, termHeight*85/100))
+	maxWidth := min(88, max(60, termWidth*3/4))
+	popupHeight := min(termHeight, 24, max(10, termHeight*3/4))
 	innerWidth := dialog.PanelWidth(termWidth, maxWidth) - 4
 
 	// ── 智能列数：根据 section 数量和可用宽度决定 ──
@@ -633,13 +633,10 @@ func renderScrollablePopup(termWidth, termHeight int, ctx HelpContext) (dialog.M
 	}
 	hints := []common.InlineHelpHint{scroll, closeHint}
 	budget := max(1, popupHeight-3-len(common.WrapInlineHints(hints, innerWidth)))
-	bodyLines := strings.Split(body, "\n")
+	bodyLines := strings.Split(strings.TrimRight(body, " \n"), "\n")
 	limit := max(0, len(bodyLines)-budget)
 	offset := max(0, min(ctx.ScrollOffset, limit))
 	bodyLines = bodyLines[offset:min(len(bodyLines), offset+budget)]
-	for len(bodyLines) < budget {
-		bodyLines = append(bodyLines, "")
-	}
 	return dialog.Modal(dialog.ModalSpec{
 		Title: i18n.T("help.popup_title"), Body: bodyLines, FooterHints: hints,
 		MaxWidth: maxWidth, Width: termWidth, Height: termHeight,

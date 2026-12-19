@@ -1,24 +1,24 @@
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Nodes │ Conns │ Logs │ Rules │ Sub │ Settings │ Core                  Auto 5s│
-└────┌─ Mihosh Keybindings Help ──────────────────────────────────────────┐────┘
-┌────│ Global                          Node Management                    │────┐
-│ Rul│   ?           Show/Hide Help      ↑/↓  k/j    Select               ││ ◫ │
-└────│   Tab /       Switch Page         ←/→  h/l    Group                │────┘
-     │   Shift+Tab                       ↵           Switch               │ginal
-  Loa│   r           Refresh Page        t           Test                 │
-     │   q / Ctrl+C  Quit Program        a           Test All             │
-     │                                   m           Mode                 │
-     │ Latency Colors                    v           Toggle Layout        │
-     │   ● < 100ms      ● 100 - 200ms    g           Locate Active Node   │
-     │   ● 200 - 400ms  ● 400 - 800ms    c           Configure Proxy      │
-     │   ● >= 800ms                                  Chain                │
-     │                                   s           Sort                 │
-     │ Status bar                        /           Search               │
-     │   Alt+C       Controllers &       f           Result               │
-     │               Instance Switch                                      │
-     │   Alt+M       Proxy mode                                           │
-     │ ────────────────────────────────────────────────────────────────── │
-     │              ↑↓ / PgUp PgDn or wheel to scroll · ? / Esc / q Close │yout
- g Lo└────────────────────────────────────────────────────────────────────┘More
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─────────┌─ Mihosh Keybindings Help ────────────────────────────────┐─────────┐
+│ Rule │ G│ Global                     Node Management               │   ⊞ │ ◫ │
+└─────────│   ?           Show/Hide      ↑/↓  k/j    Select          │─────────┘
+          │               Help           ←/→  h/l    Group           │· Original
+  Loading.│   Tab /       Switch Page    ↵           Switch          │
+          │   Shift+Tab                  t           Test            │
+          │   r           Refresh Page   a           Test All        │
+          │   q / Ctrl+C  Quit Program   m           Mode            │
+          │                              v           Toggle Layout   │
+          │ Latency Colors               g           Locate Active   │
+          │   ● < 100ms                              Node            │
+          │   ● 100 - 200ms              c           Configure       │
+          │   ● 200 - 400ms                          Proxy Chain     │
+          │   ● 400 - 800ms              s           Sort            │
+          │   ● >= 800ms                 /           Search          │
+          │ ──────────────────────────────────────────────────────── │
+          │    ↑↓ / PgUp PgDn or wheel to scroll · ? / Esc / q Close │
+      ↑↓ S└──────────────────────────────────────────────────────────┘ v Layout
+ g Locate · p Proxy Providers · c Chain · s Sort · / Search · f Result · ? More
 ────────────────────────────────────────────────────────────────────────────────
 Local │ --                                      │ ↑-- ↓-- │ Σ ↑-- ↓-- │ MEM -- ◷

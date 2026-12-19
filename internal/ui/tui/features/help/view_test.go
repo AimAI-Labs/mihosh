@@ -150,3 +150,27 @@ func TestHelpModalKeepsTitleAndHintsFixed(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpModalUsesCompactBounds(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
+		for _, size := range [][2]int{{80, 24}, {120, 30}, {180, 60}} {
+			w, h := size[0], size[1]
+			popup, _ := renderScrollablePopup(w, h, HelpContext{CurrentPage: PageNodes})
+			left, top, right, bottom := popup.Dialog.Bounds()
+			if right-left > min(88, w*3/4) || bottom-top > min(24, h*3/4) {
+				t.Fatalf("%dx%d help too large for %dx%d", right-left, bottom-top, w, h)
+			}
+			if left != (w-(right-left))/2 || top != (h-(bottom-top))/2 {
+				t.Fatal("help should stay centered")
+			}
+		}
+		short, limit := renderScrollablePopup(180, 60, HelpContext{CurrentPage: PageNodes, NodesFilterMode: true})
+		_, top, _, bottom := short.Dialog.Bounds()
+		if limit != 0 || bottom-top >= 24 {
+			t.Fatal("short help should fit without filling the height limit")
+		}
+	}
+}
