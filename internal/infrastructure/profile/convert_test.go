@@ -414,3 +414,79 @@ func TestTryConvertV2Ray_Vless(t *testing.T) {
 	assert.Equal(t, "vless", proxy["type"])
 	assert.Equal(t, "my-vless", proxy["name"])
 }
+
+func TestTryConvertV2Ray_MultiProtocolPlaintextAndDedup(t *testing.T) {
+	sip002User := base64.RawURLEncoding.EncodeToString([]byte("aes-256-gcm:sspass"))
+	legacySS := base64.StdEncoding.EncodeToString([]byte("chacha20-ietf-poly1305:legacypass@legacy.example.com:9000"))
+
+	lines := strings.Join([]string{
+		"trojan://trpass@tr.example.com:443?sni=sni.example.com&allowInsecure=1&type=ws&path=/ws&host=ws.example.com#%E9%A6%99%E6%B8%AF",
+		"ss://" + sip002User + "@ss1.example.com:8388?plugin=obfs-local%3Bobfs%3Dtls%3Bobfs-host%3Dcdn.example.com#%E9%A6%99%E6%B8%AF",
+		"ss://aes-128-gcm:plainpass@ss2.example.com:8389#plain-ss",
+		"ss://" + legacySS + "#legacy-ss",
+		"hysteria2://hy2pass@hy.example.com:443?sni=hy.example.com&insecure=1&obfs=salamander&obfs-password=opass&pinSHA256=sha&mport=20000-30000#hy2-node",
+		"hy2://hy2short@hy2.example.com:8443#hy2-short",
+		"tuic://11111111-1111-1111-1111-111111111111:tuicpass@tuic.example.com:443?sni=tuic.example.com&alpn=h3&congestion_control=bbr&udp_relay_mode=native&allow_insecure=1&disable_sni=1#tuic-node",
+		"trojan://broken-line-no-host",
+	}, "\n")
+
+	assert.True(t, HasSupportedProxyURI(lines))
+	assert.False(t, HasSupportedProxyURI("mixed-port: 7890\nmode: rule\n"))
+
+	yamlData, isURI, err := TryConvertV2Ray([]byte(lines))
+	require.True(t, isURI)
+	require.NoError(t, err)
+
+	var cfg map[string]any
+	require.NoError(t, yaml.Unmarshal(yamlData, &cfg))
+	proxies := cfg["proxies"].([]any)
+	require.Len(t, proxies, 7)
+
+	byName := map[string]map[string]any{}
+	for _, item := range proxies {
+		p := item.(map[string]any)
+		byName[p["name"].(string)] = p
+	}
+
+	// URL-decoded Chinese fragment + duplicate suffix deduplication.
+	tr := byName["香港"]
+	require.NotNil(t, tr)
+	assert.Equal(t, "trojan", tr["type"])
+	assert.Equal(t, "sni.example.com", tr["sni"])
+	assert.Equal(t, true, tr["skip-cert-verify"])
+	assert.Equal(t, "ws", tr["network"])
+
+	ssObfs := byName["香港-2"]
+	require.NotNil(t, ssObfs)
+	assert.Equal(t, "ss", ssObfs["type"])
+	assert.Equal(t, "obfs", ssObfs["plugin"])
+	pluginOpts := ssObfs["plugin-opts"].(map[string]any)
+	assert.Equal(t, "tls", pluginOpts["mode"])
+	assert.Equal(t, "cdn.example.com", pluginOpts["host"])
+
+	assert.Equal(t, "aes-128-gcm", byName["plain-ss"]["cipher"])
+	assert.Equal(t, "legacy.example.com", byName["legacy-ss"]["server"])
+
+	hy := byName["hy2-node"]
+	assert.Equal(t, "hysteria2", hy["type"])
+	assert.Equal(t, true, hy["skip-cert-verify"])
+	assert.Equal(t, "salamander", hy["obfs"])
+	assert.Equal(t, "20000-30000", hy["ports"])
+	assert.Equal(t, "hysteria2", byName["hy2-short"]["type"])
+
+	tuic := byName["tuic-node"]
+	assert.Equal(t, "tuic", tuic["type"])
+	assert.Equal(t, "bbr", tuic["congestion-controller"])
+	assert.Equal(t, "native", tuic["udp-relay-mode"])
+	assert.Equal(t, true, tuic["disable-sni"])
+}
+
+func TestStarterProfileTemplateIsValidYAML(t *testing.T) {
+	data := StarterProfileTemplate()
+	var cfg map[string]any
+	require.NoError(t, yaml.Unmarshal(data, &cfg))
+	assert.Equal(t, 7890, cfg["mixed-port"])
+	assert.Equal(t, "rule", cfg["mode"])
+	assert.NotEmpty(t, cfg["proxy-groups"])
+	assert.NotEmpty(t, cfg["rules"])
+}

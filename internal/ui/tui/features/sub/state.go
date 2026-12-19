@@ -14,6 +14,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -46,6 +47,7 @@ type State struct {
 	showEditForm bool // 编辑当前选中订阅（名称 + 来源）
 	editUID      string
 	editForm     *addForm
+	template     templateModal
 	deleteUID    string
 	deleting     bool
 	file         fileView
@@ -116,6 +118,7 @@ func (s State) ToPageState(width, height int) PageState {
 		AddForm:         addFormVal,
 		ShowEditForm:    s.showEditForm,
 		EditForm:        editFormVal,
+		Template:        s.template,
 		DeleteUID:       s.deleteUID,
 		UpdatingUIDs:    updating,
 		BatchUpdating:   s.batchUpdating,
@@ -144,7 +147,7 @@ func (s State) Mode() int {
 
 // Querying 是否处于输入捕获模式（供主 Model 的 isInputCapturing 判断）。
 func (s State) Querying() bool {
-	return s.filterMode || s.showAddForm || s.showEditForm || s.deleteUID != "" || s.file.mode != fileClosed || s.history.mode != historyClosed
+	return s.filterMode || s.showAddForm || s.showEditForm || s.template.open || s.deleteUID != "" || s.file.mode != fileClosed || s.history.mode != historyClosed
 }
 
 // ApplySubs 应用加载的订阅列表与激活 UID，并重建过滤缓存。
@@ -184,6 +187,14 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			s = s.ClearUpdating(msg.UID)
 		}
 		return s, nil
+	case templateCreatedMsg:
+		s.template.submitting = false
+		if msg.err != nil {
+			s.template.errText = msg.err.Error()
+			return s, nil
+		}
+		s.template = templateModal{}
+		return s, templateCreatedNoticeCmd(s.svc, msg)
 	case messages.SubDiffSavedMsg:
 		s.savingDiff = false
 		if msg.Options != s.currentDiffOptions() {
@@ -280,6 +291,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if s.deleteUID != "" {
 			return s.handleDeleteKey(msg)
 		}
+		if s.template.open {
+			return s.handleTemplateKey(msg)
+		}
 		if s.showAddForm {
 			return s.handleAddFormUpdate(msg)
 		}
@@ -328,6 +342,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			f := newAddForm()
 			f.resize(s.pageWidth, s.pageHeight)
 			s.addForm = &f
+		case msg.String() == "T":
+			s.template = newTemplateModal()
+			return s, textinput.Blink
 		case msg.String() == "d":
 			return s.openDeleteConfirm(), nil
 		case msg.String() == "/":
@@ -586,6 +603,9 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 	if s.deleteUID != "" {
 		return s.clickDeleteConfirm(pageX, pageY)
 	}
+	if s.template.open {
+		return s.clickTemplateModal(pageX, pageY, pageWidth, pageHeight)
+	}
 	s.clampScroll()
 	if s.showAddForm || s.showEditForm {
 		ps := s.ToPageState(pageWidth, pageHeight)
@@ -703,8 +723,8 @@ func (s *State) updateFiltered() {
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
 		Active:    s.Querying(),
-		Modal:     s.deleteUID != "",
-		Help:      s.filterMode || s.showAddForm || s.showEditForm,
+		Modal:     s.deleteUID != "" || s.template.open,
+		Help:      s.filterMode || s.showAddForm || s.showEditForm || s.template.open,
 		Interrupt: s.Querying(),
 	}
 }

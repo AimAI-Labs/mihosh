@@ -43,6 +43,7 @@ type PageState struct {
 	AddForm         addForm
 	ShowEditForm    bool
 	EditForm        addForm
+	Template        templateModal
 	DeleteUID       string
 	UpdatingUIDs    map[string]bool
 	BatchUpdating   bool
@@ -82,6 +83,9 @@ func RenderSubPage(state PageState) string {
 	}
 	if state.DeleteUID != "" {
 		return state.deleteLayout().popup.Overlay(result, true)
+	}
+	if state.Template.open {
+		return layoutTemplateModal(state.Template, state.Width, state.Height).Dialog.Overlay(result, true)
 	}
 
 	if state.History.mode != historyClosed {
@@ -143,6 +147,12 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 	if s.file.mode != fileClosed || s.history.mode != historyClosed {
 		return nil
 	}
+	if s.template.open {
+		return []common.InlineHelpHint{
+			{Key: "Enter", Desc: i18n.T("sub.template.create"), Tone: common.InlineHelpTonePrimary},
+			{Key: "Esc", Desc: i18n.T("core.dialog.cancel"), Tone: common.InlineHelpToneWarning},
+		}
+	}
 	if s.deleteUID != "" {
 		return []common.InlineHelpHint{
 			{Key: "Enter/y", Desc: i18n.T("help.sub_delete.confirm"), Tone: common.InlineHelpToneDanger},
@@ -178,6 +188,7 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 		{Key: "H", Desc: i18n.T("help.sub.history"), Tone: common.InlineHelpToneInfo},
 		{Key: "e", Desc: i18n.T("help.sub.edit_profile")},
 		{Key: "n", Desc: i18n.T("help.sub.add")},
+		{Key: "T", Desc: i18n.T("sub.hint_template"), Tone: common.InlineHelpToneInfo},
 		{Key: "d", Desc: i18n.T("help.sub.delete")},
 		{Key: "/", Desc: i18n.T("help.sub.search")},
 		{Key: "v", Desc: i18n.T("help.sub.layout")},

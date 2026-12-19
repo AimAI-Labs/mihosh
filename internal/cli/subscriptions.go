@@ -69,6 +69,7 @@ func newSubscriptionCommand() *cobra.Command {
 	})
 
 	var stdin bool
+	var fromTemplate bool
 	add := &cobra.Command{
 		Use:  "add <name> [source]",
 		Args: cobra.RangeArgs(1, 2),
@@ -77,18 +78,27 @@ func newSubscriptionCommand() *cobra.Command {
 			if err != nil {
 				return wrapParameterError(err)
 			}
-			if (stdin && len(args) != 1) || (!stdin && len(args) != 2) {
-				return wrapParameterError(errors.New(i18n.T("cli.sub.err_source_args")))
-			}
-			source, err := subscriptionSource(cmd.InOrStdin(), args[1:], stdin)
-			if err != nil {
-				return wrapParameterError(err)
-			}
 			name := strings.TrimSpace(args[0])
 			if name == "" {
 				return wrapParameterError(errors.New(i18n.T("cli.sub.err_name")))
 			}
-			p, err := service.NewProfileService(nil).AddProfile(name, source)
+			svc := service.NewProfileService(nil)
+			var p service.Profile
+			if fromTemplate {
+				if stdin || len(args) != 1 {
+					return wrapParameterError(errors.New(i18n.T("cli.sub.err_template_args")))
+				}
+				p, err = svc.AddProfileFromTemplate(name)
+			} else {
+				if (stdin && len(args) != 1) || (!stdin && len(args) != 2) {
+					return wrapParameterError(errors.New(i18n.T("cli.sub.err_source_args")))
+				}
+				source, srcErr := subscriptionSource(cmd.InOrStdin(), args[1:], stdin)
+				if srcErr != nil {
+					return wrapParameterError(srcErr)
+				}
+				p, err = svc.AddProfile(name, source)
+			}
 			if errors.Is(err, service.ErrDuplicateProfileName) {
 				return wrapConfigError(errors.New(i18n.T("sub.err.duplicate_name")))
 			}
@@ -100,6 +110,7 @@ func newSubscriptionCommand() *cobra.Command {
 		},
 	}
 	add.Flags().BoolVar(&stdin, "stdin", false, "")
+	add.Flags().BoolVar(&fromTemplate, "template", false, "")
 	sub.AddCommand(add)
 
 	var all bool

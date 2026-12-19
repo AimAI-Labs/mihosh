@@ -110,20 +110,59 @@ func normalizeProfileSource(src profile.SubSource) (profile.SubSource, error) {
 }
 
 // AddProfile 新增订阅：生成 UID + 创建 profile 目录 + 写入元数据。
-// 返回新建的 Profile。
+// 若来源不是 http(s):// 且包含受支持的代理分享 URI，则直接转换为本地托管订阅。
 func (s *ProfileService) AddProfile(name string, src profile.SubSource) (profile.Profile, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return profile.Profile{}, errors.New("订阅名称不能为空")
 	}
-	if trimSpace(src.Display()) == "" {
+	display := trimSpace(src.Display())
+	if display == "" {
 		return profile.Profile{}, errors.New("订阅来源不能为空")
+	}
+	if profile.ParseSourceKind(display) != profile.SourceRemote && profile.HasSupportedProxyURI(display) {
+		return s.AddProfileFromURI(name, display)
 	}
 	src, err := normalizeProfileSource(src)
 	if err != nil {
 		return profile.Profile{}, err
 	}
 	return saveNewProfile(profile.Profile{Name: name, Source: src}, nil, false, nil)
+}
+
+// AddProfileFromURI converts plaintext or base64 proxy share URIs into a managed local profile.
+func (s *ProfileService) AddProfileFromURI(name, uriText string) (profile.Profile, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return profile.Profile{}, errors.New("订阅名称不能为空")
+	}
+	yamlData, ok, err := profile.TryConvertV2Ray([]byte(uriText))
+	if !ok {
+		return profile.Profile{}, errors.New("未识别到受支持的代理 URI")
+	}
+	if err != nil {
+		return profile.Profile{}, err
+	}
+	p := profile.Profile{
+		Name:      name,
+		UpdatedAt: time.Now().Unix(),
+		Source:    profile.SubSource{Kind: profile.SourceLocal},
+	}
+	return saveNewProfile(p, yamlData, true, nil)
+}
+
+// AddProfileFromTemplate creates a new managed local profile from the built-in Mihomo starter template.
+func (s *ProfileService) AddProfileFromTemplate(name string) (profile.Profile, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return profile.Profile{}, errors.New("订阅名称不能为空")
+	}
+	p := profile.Profile{
+		Name:      name,
+		UpdatedAt: time.Now().Unix(),
+		Source:    profile.SubSource{Kind: profile.SourceLocal},
+	}
+	return saveNewProfile(p, profile.StarterProfileTemplate(), true, nil)
 }
 
 func saveNewProfile(p profile.Profile, raw []byte, useRawAsSource bool, validate func(*config.Config) error) (profile.Profile, error) {

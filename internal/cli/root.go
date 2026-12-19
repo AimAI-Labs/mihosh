@@ -194,7 +194,7 @@ func localizeCommands() {
 		sub.Short = i18n.T("cli.sub.short")
 		for _, action := range sub.Commands() {
 			action.Short = i18n.T("cli.sub." + action.Name())
-			for _, flag := range []string{"stdin", "all"} {
+			for _, flag := range []string{"stdin", "all", "template"} {
 				if option := action.Flags().Lookup(flag); option != nil {
 					option.Usage = i18n.T("cli.sub.flag_" + flag)
 				}
