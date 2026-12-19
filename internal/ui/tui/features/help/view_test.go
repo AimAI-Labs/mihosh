@@ -174,3 +174,70 @@ func TestHelpModalUsesCompactBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpModalSubPageLayoutSeparatesColumnsAndKeyDesc(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+
+	innerLines := func(view string, left, top, right, bottom int) []string {
+		all := strings.Split(ansi.Strip(view), "\n")
+		lines := make([]string, 0, max(0, bottom-top-2))
+		for y := top + 1; y < bottom-1 && y < len(all); y++ {
+			lines = append(lines, ansi.Cut(all[y], left+2, right-2))
+		}
+		return lines
+	}
+
+	ctx := HelpContext{CurrentPage: PageSub}
+
+	i18n.SetLanguageOverride("zh-CN")
+	zhPopup, _ := renderScrollablePopup(120, 30, ctx)
+	zhOut := ansi.Strip(zhPopup.Dialog.View())
+	t.Logf("zh-CN 120x30 sub help:\n%s", zhOut)
+	if strings.Contains(zhOut, "Enter / 双击激活") {
+		t.Fatalf("key and description collided without spacing:\n%s", zhOut)
+	}
+	left, top, right, bottom := zhPopup.Dialog.Bounds()
+	zhInner := strings.Join(innerLines(zhOut, left, top, right, bottom), "\n")
+	for _, want := range []string{"Enter / 双击  激活", "Tab / Shift+Tab", "控制器与实例切换", " │ "} {
+		if !strings.Contains(zhInner, want) {
+			t.Fatalf("expected %q in zh-CN sub help body:\n%s", want, zhInner)
+		}
+	}
+	if lipgloss.Height(zhOut) > 30 {
+		t.Fatalf("unexpected dialog height %d", lipgloss.Height(zhOut))
+	}
+	if bottom-top > 24 {
+		t.Fatalf("expected modal height <= 24, got %d", bottom-top)
+	}
+	for _, line := range strings.Split(zhOut, "\n") {
+		if lipgloss.Width(line) > 120 {
+			t.Fatalf("line width %d exceeds 120: %q", lipgloss.Width(line), line)
+		}
+	}
+
+	i18n.SetLanguageOverride("en-US")
+	enPopup, _ := renderScrollablePopup(120, 30, ctx)
+	enOut := ansi.Strip(enPopup.Dialog.View())
+	enLeft, enTop, enRight, enBottom := enPopup.Dialog.Bounds()
+	enInner := strings.Join(innerLines(enOut, enLeft, enTop, enRight, enBottom), "\n")
+	for _, want := range []string{"Enter / Double-click  activate", "Tab / Shift+Tab"} {
+		if !strings.Contains(enInner, want) {
+			t.Fatalf("expected %q in en-US sub help body:\n%s", want, enInner)
+		}
+	}
+
+	i18n.SetLanguageOverride("zh-CN")
+	narrowPopup, _ := renderScrollablePopup(40, 24, ctx)
+	narrowOut := ansi.Strip(narrowPopup.Dialog.View())
+	nLeft, nTop, nRight, nBottom := narrowPopup.Dialog.Bounds()
+	narrowInner := strings.Join(innerLines(narrowOut, nLeft, nTop, nRight, nBottom), "\n")
+	if strings.Contains(narrowInner, " │ ") {
+		t.Fatalf("expected single-column layout at 40x24:\n%s", narrowInner)
+	}
+	for _, line := range strings.Split(narrowOut, "\n") {
+		if lipgloss.Width(line) > 40 {
+			t.Fatalf("narrow line width %d exceeds 40: %q", lipgloss.Width(line), line)
+		}
+	}
+}

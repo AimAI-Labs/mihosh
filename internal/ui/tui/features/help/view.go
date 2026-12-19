@@ -588,11 +588,12 @@ func renderScrollablePopup(termWidth, termHeight int, ctx HelpContext) (dialog.M
 	innerWidth := dialog.PanelWidth(termWidth, maxWidth) - 4
 
 	// ── 智能列数：根据 section 数量和可用宽度决定 ──
+	const colDividerWidth = 3 // " │ "
 	maxCols := 3
-	if innerWidth < 80 {
+	if innerWidth < 104 {
 		maxCols = 2
 	}
-	if innerWidth < 48 {
+	if innerWidth < 52 {
 		maxCols = 1
 	}
 	cols := maxCols
@@ -604,7 +605,10 @@ func renderScrollablePopup(termWidth, termHeight int, ctx HelpContext) (dialog.M
 	}
 
 	// ── 各分区卡片 ──
-	colW := max(1, innerWidth/cols-1)
+	colW := innerWidth
+	if cols > 1 {
+		colW = max(1, (innerWidth-colDividerWidth*(cols-1))/cols)
+	}
 	cards := make([]string, 0, len(helpSections))
 	for i, sec := range helpSections {
 		card := renderSection(sec, colW)
@@ -619,7 +623,24 @@ func renderScrollablePopup(termWidth, termHeight int, ctx HelpContext) (dialog.M
 	if len(colContents) == 1 {
 		body = colContents[0]
 	} else {
-		body = lipgloss.JoinHorizontal(lipgloss.Top, colContents...)
+		maxH := 0
+		for _, col := range colContents {
+			maxH = max(maxH, lipgloss.Height(col))
+		}
+		sepLine := common.DimStyle().Render(" │ ")
+		sepLines := make([]string, maxH)
+		for i := range sepLines {
+			sepLines[i] = sepLine
+		}
+		sep := strings.Join(sepLines, "\n")
+		parts := make([]string, 0, len(colContents)*2-1)
+		for i, col := range colContents {
+			if i > 0 {
+				parts = append(parts, sep)
+			}
+			parts = append(parts, col)
+		}
+		body = lipgloss.JoinHorizontal(lipgloss.Top, parts...)
 	}
 
 	// 为公共弹窗的上下边框、分隔线和换行后的提示预留空间。
@@ -649,10 +670,10 @@ func distributeCardsToColumns(cards []string, heights []int, cols int, colWidth 
 		return nil
 	}
 	if cols <= 1 || len(cards) <= 1 {
-		return []string{lipgloss.JoinVertical(lipgloss.Left, cards...)}
+		return []string{strings.Join(cards, "\n\n")}
 	}
 
-	// 贪心：每张卡片分配给当前最矮的列
+	// 贪心：每张卡片分配给当前最矮的列（包含同列卡片之间的空行间距）
 	colCards := make([][]string, cols)
 	colHeights := make([]int, cols)
 	for i := range colCards {
@@ -666,6 +687,9 @@ func distributeCardsToColumns(cards []string, heights []int, cols int, colWidth 
 				minCol = c
 			}
 		}
+		if len(colCards[minCol]) > 0 {
+			colHeights[minCol]++
+		}
 		colCards[minCol] = append(colCards[minCol], card)
 		if i < len(heights) {
 			colHeights[minCol] += heights[i]
@@ -678,7 +702,7 @@ func distributeCardsToColumns(cards []string, heights []int, cols int, colWidth 
 	var result []string
 	for _, cc := range colCards {
 		if len(cc) > 0 {
-			joined := lipgloss.JoinVertical(lipgloss.Left, cc...)
+			joined := strings.Join(cc, "\n\n")
 			result = append(result, colStyle.Render(joined))
 		}
 	}
@@ -688,13 +712,6 @@ func distributeCardsToColumns(cards []string, heights []int, cols int, colWidth 
 // renderSection 渲染单个快捷键分区（无背景色）
 func renderSection(sec section, width int) string {
 	sectionStyle := lipgloss.NewStyle().Bold(true).Foreground(common.TokyoCyan())
-
-	keyWidth := 16
-	if width < 38 {
-		keyWidth = 12
-	}
-	keyWidth = min(keyWidth, max(1, width/2))
-	keyStyle := lipgloss.NewStyle().Foreground(common.TokyoYellow()).Width(keyWidth)
 	descStyle := lipgloss.NewStyle().Foreground(common.Dim())
 
 	var lines []string
@@ -721,31 +738,51 @@ func renderSection(sec section, width int) string {
 				rightW = max(rightW, w)
 			}
 		}
-		if len(items) > 1 && 2+leftW+2+rightW <= width {
+		if len(items) > 1 && leftW+2+rightW <= width {
 			for i := 0; i < len(items); i += 2 {
 				if i+1 < len(items) {
 					pad := strings.Repeat(" ", leftW-lipgloss.Width(items[i])+2)
-					lines = append(lines, "  "+items[i]+pad+items[i+1])
+					lines = append(lines, items[i]+pad+items[i+1])
 				} else {
-					lines = append(lines, "  "+items[i])
+					lines = append(lines, items[i])
 				}
 			}
 		} else {
 			for i, b := range sec.bindings {
-				description := strings.ReplaceAll(ansi.Wrap(b.desc, max(1, width-4), ""), "\n", "\n    ")
-				lines = append(lines, "  "+dots[i]+" "+descStyle.Render(description))
+				description := strings.ReplaceAll(ansi.Wrap(b.desc, max(1, width-2), ""), "\n", "\n  ")
+				lines = append(lines, dots[i]+" "+descStyle.Render(description))
 			}
 		}
-		lines = append(lines, "") // 分区间距
 		return strings.Join(lines, "\n")
 	}
+
+	gap := 2
+	if width < 28 {
+		gap = 1
+	}
+	maxKey, maxDesc := 0, 0
+	for _, b := range sec.bindings {
+		maxKey = max(maxKey, lipgloss.Width(b.key))
+		maxDesc = max(maxDesc, lipgloss.Width(b.desc))
+	}
+	keyWidth := maxKey
+	if keyWidth+gap+maxDesc > width {
+		maxAllowedKey := max(1, min(16, (width-gap)*4/10))
+		if keyWidth > maxAllowedKey {
+			keyWidth = maxAllowedKey
+		}
+	}
+	keyWidth = max(1, min(keyWidth, max(1, width-gap-1)))
+	descWidth := max(1, width-keyWidth-gap)
+	keyStyle := lipgloss.NewStyle().Foreground(common.TokyoYellow()).Width(keyWidth)
+	spacer := strings.Repeat(" ", gap)
 
 	for _, b := range sec.bindings {
 		k := b.key
 		desc := b.desc
 
 		keyLines := strings.Split(ansi.Wrap(k, keyWidth, ""), "\n")
-		descLines := strings.Split(ansi.Wrap(desc, max(1, width-keyWidth-2), ""), "\n")
+		descLines := strings.Split(ansi.Wrap(desc, descWidth, ""), "\n")
 		for i := 0; i < max(len(keyLines), len(descLines)); i++ {
 			key, description := "", ""
 			if i < len(keyLines) {
@@ -754,11 +791,14 @@ func renderSection(sec section, width int) string {
 			if i < len(descLines) {
 				description = descLines[i]
 			}
-			lines = append(lines, "  "+keyStyle.Render(key)+descStyle.Render(description))
+			if description == "" {
+				lines = append(lines, keyStyle.Render(key))
+			} else {
+				lines = append(lines, keyStyle.Render(key)+spacer+descStyle.Render(description))
+			}
 		}
 	}
 
-	lines = append(lines, "") // 分区间距
 	return strings.Join(lines, "\n")
 }
 

@@ -2,20 +2,20 @@
 │ Nodes │ Conns │ Logs │ Rules │ Sub │ Settings │ Core                  Auto 5s│
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─────────┌─ Mihosh Keybindings Help ────────────────────────────────┐─────────┐
-│ Rule │ G│ Global                     Node Management               │   ⊞ │ ◫ │
-└─────────│   ?           Show/Hide      ↑/↓  k/j    Select          │─────────┘
-          │               Help           ←/→  h/l    Group           │· Original
-  Loading.│   Tab /       Switch Page    ↵           Switch          │
-          │   Shift+Tab                  t           Test            │
-          │   r           Refresh Page   a           Test All        │
-          │   q / Ctrl+C  Quit Program   m           Mode            │
-          │                              v           Toggle Layout   │
-          │ Latency Colors               g           Locate Active   │
-          │   ● < 100ms                              Node            │
-          │   ● 100 - 200ms              c           Configure       │
-          │   ● 200 - 400ms                          Proxy Chain     │
-          │   ● 400 - 800ms              s           Sort            │
-          │   ● >= 800ms                 /           Search          │
+│ Rule │ G│ Global                     │ Node Management             │   ⊞ │ ◫ │
+└─────────│ ?          Show/Hide Help  │ ↑/↓  k/j Select             │─────────┘
+          │ Tab /      Switch Page     │ ←/→  h/l Group              │· Original
+  Loading.│ Shift+Tab                  │ ↵        Switch             │
+          │ r          Refresh Page    │ t        Test               │
+          │ q / Ctrl+C Quit Program    │ a        Test All           │
+          │                            │ m        Mode               │
+          │ Latency Colors             │ v        Toggle Layout      │
+          │ ● < 100ms                  │ g        Locate Active      │
+          │ ● 100 - 200ms              │          Node               │
+          │ ● 200 - 400ms              │ c        Configure Proxy    │
+          │ ● 400 - 800ms              │          Chain              │
+          │ ● >= 800ms                 │ s        Sort               │
+          │                            │ /        Search             │
           │ ──────────────────────────────────────────────────────── │
           │    ↑↓ / PgUp PgDn or wheel to scroll · ? / Esc / q Close │
       ↑↓ S└──────────────────────────────────────────────────────────┘ v Layout
