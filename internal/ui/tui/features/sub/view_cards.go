@@ -102,9 +102,7 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 		if u, err := url.Parse(p.Source.URL); err == nil {
 			source = u.Hostname()
 		}
-		if updating {
-			action = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Bold(true).Render(subUpdateSpinner(animFrame))
-		} else if direct, proxy := subCardRefreshButtons(p.Source.Kind, updating, width, height); direct != "" {
+		if direct, proxy := subCardRefreshButtons(p.Source.Kind, updating, width, height); direct != "" {
 			style := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary))
 			action = style.Render(direct) + " " + style.Render(proxy)
 		}
@@ -138,7 +136,11 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 		if label := i18n.Tf("sub.card.updated", relative); lipgloss.Width(label) <= timeWidth {
 			updated = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Orange)).Render(label)
 		}
-		details = append(details, time.Unix(p.UpdatedAt, 0).Local().Format("2006-01-02 15:04"))
+		stamp := time.Unix(p.UpdatedAt, 0).Local().Format("2006-01-02 15:04")
+		if updating {
+			stamp = renderUpdatingTime(stamp, animFrame)
+		}
+		details = append(details, stamp)
 	}
 	if !updating && p.Update.AttemptAt > 0 {
 		attemptSec := p.Update.AttemptAt / int64(time.Second)
@@ -149,25 +151,26 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 	if p.Source.Kind == service.SourceRemote && p.Source.UpdateInterval > 0 {
 		details = append(details, "↻ "+service.FormatUpdateInterval(p.Source.UpdateInterval))
 	}
-	meta := muted.Render(strings.Join(details, " · "))
-	if updating {
-		meta = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Info)).Render(subUpdateSpinner(animFrame) + " " + i18n.T("sub.updating"))
-	}
-	if lipgloss.Width(updated) > timeWidth {
-		updated = ""
-	}
-	lines := []string{
-		common.CardHeading(inner, title, action),
-		common.CardHeading(inner, muted.Render(source), updated),
-	}
 	var usage []string
 	var expiry string
 	if p.Source.Kind == service.SourceRemote && p.Usage != nil {
 		usage, expiry = subCardUsage(p.Usage, inner)
 	}
 	// 矮窗口先收起空行和次要时间信息，至少能放下用量与进度条时保留到期提醒。
-	room := height - 2 - len(lines) - len(usage)
-	if room >= 2 || room == 1 && expiry == "" {
+	room := height - 4 - len(usage)
+	showMeta := room >= 2 || room == 1 && expiry == ""
+	if lipgloss.Width(updated) > timeWidth {
+		updated = ""
+	} else if updating && (p.UpdatedAt <= 0 || !showMeta) {
+		// 没有绝对时间或卡片太矮时，在相对时间上显示动画。
+		updated = muted.Render(renderUpdatingTime(ansi.Strip(updated), animFrame))
+	}
+	lines := []string{
+		common.CardHeading(inner, title, action),
+		common.CardHeading(inner, muted.Render(source), updated),
+	}
+	if showMeta {
+		meta := muted.Render(strings.Join(details, " · "))
 		lines = append(lines, common.CardHeading(inner, meta, formatSubDiffBadge(p.Update.LastDiff)))
 		room--
 	}
@@ -242,6 +245,15 @@ func subCardUsage(u *service.SubscriptionUsage, inner int) (rows []string, expir
 		rows = append(rows, common.CardHeading(inner, remaining, transferred))
 	}
 	return rows, expiry
+}
+
+// 复用边框动画帧，在原有时间文字上从左向右扫过高亮，保留终端底色。
+func renderUpdatingTime(label string, frame int) string {
+	chars := []rune(label)
+	start := max(0, frame) % (len(chars) + 1)
+	end := min(len(chars), start+2)
+	light := lipgloss.NewStyle().Foreground(theme.Resolve(theme.Current().Bright)).Bold(true)
+	return string(chars[:start]) + light.Render(string(chars[start:end])) + string(chars[end:])
 }
 
 func subscriptionUpdatingBadge(frame int) string {

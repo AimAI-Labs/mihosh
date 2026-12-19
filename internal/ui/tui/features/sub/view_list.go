@@ -7,7 +7,6 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
-	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -90,13 +89,12 @@ func (s PageState) renderSubRow(i int, selected bool, width int, badges string, 
 		mark = lipgloss.NewStyle().Foreground(theme.Resolve(palette.Success)).Render("● ")
 	}
 	prefix := cursor + mark + " " + cell(fmt.Sprintf("%d.", i+1), 5, palette.Success) + " "
-	updated, updateColor := relativeTime(p.UpdatedAt), palette.Muted
-	if s.IsUpdating(p) {
-		updated = subUpdateSpinner(s.UpdateAnimFrame) + " " + i18n.T("sub.updating")
-		updateColor = palette.Info
-	}
-
 	const uidWidth, kindWidth, timeWidth = 8, 6, 14
+	updated := ansi.Truncate(relativeTime(p.UpdatedAt), timeWidth, "…")
+	if s.IsUpdating(p) {
+		updated = renderUpdatingTime(updated, s.UpdateAnimFrame)
+	}
+	updated = common.MutedStyle().Width(timeWidth).Render(updated)
 	available := width - lipgloss.Width(prefix)
 	flex := available - uidWidth - kindWidth - timeWidth - 4
 	var row string
@@ -112,12 +110,12 @@ func (s PageState) renderSubRow(i int, selected bool, width int, badges string, 
 			cell(p.UID, uidWidth, palette.Muted),
 			cell(p.Source.Kind.String(), kindWidth, kindColor),
 			cell(p.Source.Display(), flex-nameWidth, palette.Secondary),
-			cell(updated, timeWidth, updateColor),
+			updated,
 		}, " ")
 	} else if available >= timeWidth+9 {
 		nameSlotW := available - timeWidth - 1
 		row = common.PadString(formatSubscriptionTitle(p.Name, palette.Bright, badges, nameSlotW), nameSlotW) +
-			" " + cell(updated, timeWidth, updateColor)
+			" " + updated
 	} else {
 		row = formatSubscriptionTitle(p.Name, palette.Bright, badges, max(1, available))
 	}

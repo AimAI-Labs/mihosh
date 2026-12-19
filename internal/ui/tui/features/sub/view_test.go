@@ -428,12 +428,27 @@ func TestSubscriptionUpdatingCardAndListAnimateClockwise(t *testing.T) {
 			badge4 := "[" + spin4 + " " + i18n.T("sub.updating") + "]"
 			assert.Contains(t, lines1[1], "RemoteSub "+badge1)
 			assert.Contains(t, lines4[1], "RemoteSub "+badge4)
-			assert.Contains(t, lines1[1], spin1)
-			assert.Contains(t, lines1[3], spin1+" "+i18n.T("sub.updating"))
+			assert.Equal(t, 1, strings.Count(ansi.Strip(raw1), i18n.T("sub.updating")))
+			assert.Equal(t, 1, strings.Count(ansi.Strip(raw1), spin1))
+			assert.Contains(t, lines1[2], i18n.T("sub.never_updated"))
+			assert.NotEqual(t, strings.Split(raw1, "\n")[2], strings.Split(raw4, "\n")[2])
 
 			row1 := ansi.Strip(renderSingleSubRow(remote, true, true, 100, 1))
 			assert.Contains(t, row1, "RemoteSub "+badge1)
-			assert.Contains(t, row1, spin1+" "+i18n.T("sub.updating"))
+			assert.Equal(t, 1, strings.Count(row1, i18n.T("sub.updating")))
+			assert.Contains(t, row1, i18n.T("sub.never_updated"))
+
+			previous := remote
+			previous.UpdatedAt = 1700000000
+			label := time.Unix(previous.UpdatedAt, 0).Local().Format("2006-01-02 15:04")
+			light := lipgloss.NewStyle().Foreground(theme.Resolve(theme.Current().Bright)).Bold(true)
+			for _, frame := range []int{0, 3, 11} {
+				card := renderSubCardFrame(previous, false, true, false, 64, subCardHeight, frame)
+				meta := strings.Split(card, "\n")[3]
+				assert.Contains(t, ansi.Strip(meta), label)
+				assert.Contains(t, meta, light.Render(label[frame:frame+2]))
+				assert.Equal(t, 1, strings.Count(ansi.Strip(card), i18n.T("sub.updating")))
+			}
 		})
 	}
 
