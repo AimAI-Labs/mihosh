@@ -226,8 +226,8 @@ func (s *CoreService) refreshNetworkTUN(ctx context.Context, root string) error 
 	}
 }
 func (s *CoreService) SetSystemProxy(ctx context.Context, enabled bool) error {
-	if runtime.GOOS != "linux" {
-		return errors.New("system proxy integration requires Linux/GNOME")
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		return errors.New("system proxy integration requires Linux/GNOME or macOS/networksetup")
 	}
 
 	value := "off"

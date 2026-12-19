@@ -185,7 +185,7 @@ func (s *UninstallService) Plan(ctx context.Context, keepConfig bool) (Uninstall
 		plan.ShellFiles = FindShellProxyStartupFiles(home)
 	}
 
-	if s.currentGOOS() == "linux" {
+	if s.currentGOOS() == "linux" || s.currentGOOS() == "darwin" {
 		manager := s.serviceManager(root)
 		statusCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		svcState, _ := manager.Status(statusCtx)
@@ -193,7 +193,7 @@ func (s *UninstallService) Plan(ctx context.Context, keepConfig bool) (Uninstall
 		if svcState.Installed {
 			plan.ServiceInstalled = true
 			plan.ServiceRunning = svcState.Running
-			plan.ServiceUnit = host.ServiceName(root) + ".service"
+			plan.ServiceUnit = host.ManagedServiceUnit(root)
 		}
 	}
 

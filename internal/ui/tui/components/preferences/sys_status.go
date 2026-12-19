@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
@@ -42,7 +43,7 @@ func FetchSysStatusCmd(generation uint64) tea.Cmd {
 }
 
 func FetchManagedSysStatusCmd() tea.Cmd {
-	if runtime.GOOS != "linux" {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		return nil
 	}
 	return func() tea.Msg {
@@ -53,6 +54,15 @@ func FetchManagedSysStatusCmd() tea.Cmd {
 		root, err := service.GetConfigDir()
 		if err != nil {
 			return nil
+		}
+		if runtime.GOOS == "darwin" {
+			unit := service.ManagedServiceUnit(root)
+			label := service.DarwinServiceLabel(root)
+			target := fmt.Sprintf("gui/%d/%s", os.Getuid(), label)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			out, err := exec.CommandContext(ctx, "launchctl", "print", target).CombinedOutput()
+			return messages.CoreServiceLogMsg{Unit: unit, Output: string(out), Err: err}
 		}
 		unit := service.ServiceName(root) + ".service"
 		out, err := systemctlStatus("1", "--user", "status", unit, "--no-pager", "--full", "--lines=10")

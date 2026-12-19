@@ -122,10 +122,13 @@ func (s State) switchUnavailable(action string) string {
 	if s.Status.Mode != "managed" {
 		return "core.switch.managed_only"
 	}
-	if runtime.GOOS != "linux" {
-		if action == "system-proxy" {
+	if action == "system-proxy" {
+		if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 			return "core.switch.gnome_only"
 		}
+		return ""
+	}
+	if runtime.GOOS != "linux" {
 		return "core.switch.linux_only"
 	}
 	return ""

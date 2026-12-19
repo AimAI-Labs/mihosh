@@ -103,11 +103,26 @@ func newServiceLogsCommand(opts *serviceOptions) *cobra.Command {
 			if err := validateSystemCommandFormat(opts.output); err != nil {
 				return err
 			}
-			if err := ensureLinuxSystemd(); err != nil {
-				return err
-			}
 			if opts.lines <= 0 {
 				return wrapParameterError(fmt.Errorf("%s", i18n.T("cli.service.logs.err_lines")))
+			}
+			if managedServiceTarget(cmd) && runtime.GOOS == "darwin" {
+				root, err := config.GetConfigDir()
+				if err != nil {
+					return err
+				}
+				tailArgs := []string{"-n", strconv.Itoa(opts.lines)}
+				if opts.follow {
+					tailArgs = append(tailArgs, "-f")
+				}
+				tailArgs = append(tailArgs, host.DarwinServiceLogPath(root))
+				if err := runSystemCommandFn("tail", tailArgs...); err != nil {
+					return wrapGeneralError(fmt.Errorf("tail failed: %w", err))
+				}
+				return nil
+			}
+			if err := ensureLinuxSystemd(); err != nil {
+				return err
 			}
 
 			unit := normalizeSystemdUnit(opts.unit)

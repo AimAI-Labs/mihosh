@@ -38,8 +38,8 @@ func (s *CoreService) ServiceAction(ctx context.Context, action string) (resultE
 	default:
 		return errors.New("unsupported service action")
 	}
-	if runtime.GOOS != "linux" {
-		return errors.New("managed background services require Linux/systemd")
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		return errors.New("managed background services require Linux/systemd or macOS/launchd")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()

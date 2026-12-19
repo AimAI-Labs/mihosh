@@ -87,7 +87,7 @@ func (s *CoreService) checkDoctorRuntime(ctx context.Context, cfg *config.Config
 	defer cancel()
 	checks := make([]DoctorCheck, 0, 3)
 	proxy := DoctorCheck{Name: "system_proxy", Status: DoctorStatusWarn, Hint: i18n.T("doctor.hint.system_proxy")}
-	if runtime.GOOS != "linux" {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		proxy.Message = i18n.T("doctor.platform_unavailable")
 	} else if current, err := s.network.ReadProxy(ctx); err != nil {
 		proxy.Message = i18n.T("doctor.desktop_unavailable")
@@ -107,7 +107,7 @@ func (s *CoreService) checkDoctorRuntime(ctx context.Context, cfg *config.Config
 	tun := DoctorCheck{Name: "tun", Status: DoctorStatusWarn, Hint: i18n.T("doctor.hint.tun")}
 	root, err := config.GetConfigDir()
 	switch {
-	case runtime.GOOS != "linux":
+	case runtime.GOOS != "linux" && runtime.GOOS != "darwin":
 		service.Message, tun.Message = i18n.T("doctor.platform_unavailable"), i18n.T("doctor.platform_unavailable")
 	case err != nil:
 		service.Message, tun.Message = i18n.T("cli.doctor.err_load_config"), i18n.T("cli.doctor.err_load_config")
@@ -126,13 +126,17 @@ func (s *CoreService) checkDoctorRuntime(ctx context.Context, cfg *config.Config
 		default:
 			service.Status, service.Message, service.Hint = DoctorStatusOK, i18n.T("doctor.session_mode"), ""
 		}
-		switch _, err := s.network.CaptureTUN(ctx, host.TUNIdentity(root)); {
-		case err == nil:
-			tun.Status, tun.Message, tun.Hint = DoctorStatusOK, i18n.T("doctor.on"), ""
-		case cfg.Core.TUN:
-			tun.Message = i18n.T("doctor.tun_missing")
-		default:
-			tun.Status, tun.Message, tun.Hint = DoctorStatusOK, i18n.T("doctor.off"), ""
+		if runtime.GOOS != "linux" {
+			tun.Message = i18n.T("doctor.platform_unavailable")
+		} else {
+			switch _, err := s.network.CaptureTUN(ctx, host.TUNIdentity(root)); {
+			case err == nil:
+				tun.Status, tun.Message, tun.Hint = DoctorStatusOK, i18n.T("doctor.on"), ""
+			case cfg.Core.TUN:
+				tun.Message = i18n.T("doctor.tun_missing")
+			default:
+				tun.Status, tun.Message, tun.Hint = DoctorStatusOK, i18n.T("doctor.off"), ""
+			}
 		}
 	}
 	return append(checks, service, tun)

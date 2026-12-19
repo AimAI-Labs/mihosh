@@ -108,8 +108,8 @@ func (s *CoreService) status(includeNodes bool) (CoreStatus, error) {
 	state.ShellProxy = cfg.ShellProxy
 	_, journalErr := os.Stat(filepath.Join(root, "runtime", "network-recovery.json"))
 	state.RecoveryPending = journalErr == nil
-	if state.Mode == "managed" && runtime.GOOS == "linux" {
-		state.ServiceUnit = host.ServiceName(root) + ".service"
+	if state.Mode == "managed" {
+		state.ServiceUnit = host.ManagedServiceUnit(root)
 	}
 
 	// Hold s.mu only for in-memory process reaping and service manager lookup;

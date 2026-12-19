@@ -115,7 +115,9 @@ func MixedPortToProxyURL(port int) string { return config.MixedPortToProxyURL(po
 
 func PreserveSubscriptionUsage() error { return config.PreserveSubscriptionUsage() }
 
-func ServiceName(root string) string { return host.ServiceName(root) }
+func ServiceName(root string) string        { return host.ServiceName(root) }
+func ManagedServiceUnit(root string) string { return host.ManagedServiceUnit(root) }
+func DarwinServiceLabel(root string) string { return host.DarwinServiceLabel(root) }
 
 func RedactDSN(dsn string) string { return syncinfra.RedactDSN(dsn) }
 
