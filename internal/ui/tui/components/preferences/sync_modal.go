@@ -314,25 +314,18 @@ func (s State) handleSyncModalScroll(up bool) State {
 
 func (s State) handleSyncModalClick(pageX, pageY, pageWidth, pageHeight int) (State, tea.Cmd) {
 	modal := buildSyncModal(s.ToPageState(s.Config), pageWidth, pageHeight)
-	left, top, right, bottom := modal.Bounds()
-	if pageY < top || pageY >= bottom || pageX < left || pageX >= right {
+	if modal.ClickOutside(pageX, pageY) {
 		if s.syncModal.Busy {
 			return s, nil
 		}
 		s.syncModal = SyncModalState{}
 		return s, nil
 	}
-	x, y := pageX-left-2, pageY-top
-	if x < 0 || x >= modal.innerWidth {
-		return s, nil
+	if key, ok := modal.HitHint(pageX, pageY); ok {
+		return s.handleSyncModalKey(key)
 	}
-	if row := y - modal.hintTop; row >= 0 && row < len(modal.hints) {
-		if hint, ok := common.InlineHintAt(modal.hints[row], x, modal.innerWidth); ok {
-			key, _ := hint.KeyMsg()
-			return s.handleSyncModalKey(key)
-		}
-	}
-	if s.syncModal.Busy {
+	x, y, inside := modal.Dialog.ContentCoords(pageX, pageY)
+	if !inside || x < 0 || x >= modal.InnerWidth || s.syncModal.Busy {
 		return s, nil
 	}
 	row := y - modal.bodyTop
@@ -345,7 +338,7 @@ func (s State) handleSyncModalClick(pageX, pageY, pageWidth, pageHeight int) (St
 		}
 	case syncModeExportPath, syncModeImportPath:
 		if row == 1 {
-			m.InputCursor = modalInputCursor(m.InputValue, x-1, m.InputCursor, modal.innerWidth)
+			m.InputCursor = modalInputCursor(m.InputValue, x-1, m.InputCursor, modal.InnerWidth)
 		}
 	case syncModePGConfig:
 		if row >= 0 && row < 4 {
@@ -360,7 +353,7 @@ func (s State) handleSyncModalClick(pageX, pageY, pageWidth, pageHeight int) (St
 			}
 			m.PGField, m.FormCursor = field, len([]rune(value))
 			if row%2 == 1 {
-				m.FormCursor = modalInputCursor(value, x-1, cursor, modal.innerWidth)
+				m.FormCursor = modalInputCursor(value, x-1, cursor, modal.InnerWidth)
 			}
 		}
 	}

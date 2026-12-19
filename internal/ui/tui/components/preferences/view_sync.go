@@ -2,7 +2,6 @@ package preferences
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
@@ -13,22 +12,20 @@ import (
 )
 
 type syncDialog struct {
-	dialog.Dialog
-	innerWidth, bodyTop  int
+	dialog.ModalLayout
+	bodyTop              int
 	menuStart, menuCount int
-	hintTop              int
-	hints                [][]common.InlineHelpHint
 }
 
 func buildSyncModal(state PageState, width, height int) syncDialog {
 	m := state.SyncModal
-	modalWidth := max(24, min(92, max(width-8, min(width, 40))))
-	innerWidth := modalWidth - 4
-	d := syncDialog{innerWidth: innerWidth}
+	const maxWidth = 92
+	innerWidth := dialog.PanelWidth(width, maxWidth) - 4
+	var d syncDialog
 
 	title := i18n.T("settings.sync.modal_title")
 	subtitle := common.DimStyle().Render(common.TruncateDisplay(i18n.T("settings.sync.modal_subtitle"), innerWidth))
-	separator := common.DimStyle().Render(strings.Repeat("─", innerWidth))
+	separator := dialog.Divider(innerWidth)
 	pgSummary := common.MutedStyle().Render(formatSyncSummaryLine(state.Config, innerWidth))
 
 	enter := common.InlineHelpHint{Key: "Enter", Desc: i18n.T("core.dialog.confirm")}
@@ -62,8 +59,7 @@ func buildSyncModal(state PageState, width, height int) syncDialog {
 	if m.Busy {
 		hints = []common.InlineHelpHint{{Key: "Esc", Desc: i18n.T("settings.sync.close")}}
 	}
-	d.hints = common.WrapInlineHints(hints, innerWidth)
-	available := height - 2 - len(d.hints)
+	available := height - 2 - len(common.WrapInlineHints(hints, innerWidth))
 	if status != "" {
 		available--
 	}
@@ -77,7 +73,7 @@ func buildSyncModal(state PageState, width, height int) syncDialog {
 	if available > bodyHeight+2 {
 		sections = append(sections, separator)
 	}
-	d.bodyTop = 1 + len(sections)
+	d.bodyTop = len(sections)
 
 	switch m.Mode {
 	case syncModeMenu:
@@ -147,12 +143,10 @@ func buildSyncModal(state PageState, width, height int) syncDialog {
 	if status != "" {
 		sections = append(sections, status)
 	}
-	d.hintTop = 1 + len(sections)
-	for _, row := range d.hints {
-		sections = append(sections, common.FormatInlineHintRow(row))
-	}
-
-	d.Dialog = dialog.Panel(title, strings.Join(sections, "\n"), modalWidth, width, height)
+	d.ModalLayout = dialog.Modal(dialog.ModalSpec{
+		Title: title, Body: sections, FooterHints: hints,
+		MaxWidth: maxWidth, Width: width, Height: height,
+	})
 	return d
 }
 

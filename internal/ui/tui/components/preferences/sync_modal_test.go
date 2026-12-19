@@ -36,8 +36,8 @@ func TestSyncImportDisplaysScrollableRestoreReport(t *testing.T) {
 	s = s.OpenSyncModal().CompleteSync(msg)
 	require.Equal(t, syncModeRestoreReport, s.syncModal.Mode)
 	modal := buildSyncModal(s.ToPageState(s.Config), 100, 24)
-	require.Contains(t, modal.View(), "first")
-	require.Contains(t, modal.View(), "last")
+	require.Contains(t, modal.Dialog.View(), "first")
+	require.Contains(t, modal.Dialog.View(), "last")
 	s, _ = s.handleSyncModalKey(tea.KeyMsg{Type: tea.KeyEnd})
 	require.Equal(t, 2, s.syncModal.ReportOffset)
 	s = s.handleSyncModalScroll(true)
@@ -180,4 +180,33 @@ func TestSettingsSyncModalMouseControls(t *testing.T) {
 	require.Equal(t, "mouse-device", s.Config.Sync.ProfileKey)
 	s, _ = click(s, 44, 8, "Esc Close")
 	require.False(t, s.syncModal.Open)
+}
+
+func TestSyncFooterAlignsAndClicksAtRightEdge(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	for _, language := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(language)
+		for _, width := range []int{32, 100} {
+			const height = 24
+			s := State{}.OpenSyncModal()
+			modal := buildSyncModal(s.ToPageState(nil), width, height)
+			left, top, right, bottom := modal.Dialog.Bounds()
+			lines := strings.Split(ansi.Strip(modal.Overlay("")), "\n")
+			require.NotEmpty(t, modal.Hints)
+			for y := top + 1 + modal.HintTop; y < bottom-1; y++ {
+				line := ansi.Cut(lines[y], left+2, right-2)
+				require.Equal(t, strings.TrimRight(line, " "), line)
+			}
+			last := ansi.Cut(lines[bottom-2], left+2, right-2)
+			require.True(t, strings.HasSuffix(last, "Esc "+i18n.T("settings.sync.close")))
+			if width == 100 {
+				next, cmd := s.handleSyncModalClick(left+2, bottom-2, width, height)
+				require.Nil(t, cmd)
+				require.Equal(t, s.syncModal, next.syncModal)
+			}
+			next, _ := s.handleSyncModalClick(right-3, bottom-2, width, height)
+			require.False(t, next.syncModal.Open)
+		}
+	}
 }

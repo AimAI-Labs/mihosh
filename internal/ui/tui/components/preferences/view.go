@@ -246,7 +246,7 @@ func renderSettingsPage(state PageState, width, height int, standalone bool) str
 		} else if state.ThemeModal.Open {
 			mainContent = buildThemeModal(state, width, height).Overlay(mainContent, true)
 		} else if state.SyncModal.Open {
-			mainContent = buildSyncModal(state, width, height).Overlay(mainContent, true)
+			mainContent = buildSyncModal(state, width, height).Overlay(mainContent)
 		}
 		return mainContent
 	}
