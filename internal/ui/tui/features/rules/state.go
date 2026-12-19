@@ -131,6 +131,19 @@ func (s State) SetConfigPath(path string) State {
 	return s
 }
 
+// OpenAddRuleWithTarget opens the custom rule add form prefilled with a domain or IP target.
+func (s State) OpenAddRuleWithTarget(target string) State {
+	if s.readOnly {
+		return s
+	}
+	ruleType := "DOMAIN"
+	payload := target
+	s.showAddForm = true
+	s.showEditForm = false
+	s.addForm = newFormWithRule(s.configPath, model.Rule{Type: ruleType, Payload: payload}, -1, false)
+	return s
+}
+
 // Update 处理规则页面按键
 func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -319,6 +332,15 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 
 		case msg.String() == "m":
 			s.matchModal = newRuleMatchModal()
+
+		case msg.String() == "T":
+			target := ""
+			if s.selectedRule >= 0 && s.selectedRule < len(s.filteredRuleIndices) {
+				if idx := s.filteredRuleIndices[s.selectedRule]; idx >= 0 && idx < len(s.rules) {
+					target = s.rules[idx].Payload
+				}
+			}
+			return s, func() tea.Msg { return messages.OpenTraceMsg{Target: target} }
 
 		case key.Matches(msg, common.Keys.Refresh):
 			return s, FetchRules(s.client)

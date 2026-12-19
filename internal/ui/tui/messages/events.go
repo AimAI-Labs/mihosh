@@ -50,6 +50,10 @@ type LogRouteMsg struct {
 	GroupName  string
 }
 
+type OpenTraceMsg struct {
+	Target string
+}
+
 type ControllersListedMsg struct {
 	ID      uint64
 	Entries []service.SavedController

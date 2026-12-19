@@ -24,6 +24,15 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.controllers, cmd = m.controllers.Key(msg)
 		return m, cmd
 	}
+	if m.trace.Open {
+		if msg.String() == "ctrl+c" {
+			m.onAppQuit()
+			return m, tea.Quit
+		}
+		var cmd tea.Cmd
+		m.trace, cmd = m.trace.Key(msg)
+		return m, cmd
+	}
 	if m.currentPage == layout.PageCore && msg.String() == "ctrl+c" {
 		m.onAppQuit()
 		return m, tea.Quit

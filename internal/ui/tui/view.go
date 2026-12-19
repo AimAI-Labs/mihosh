@@ -59,6 +59,9 @@ func (m Model) View() string {
 	if m.controllers.Open {
 		return m.controllers.Overlay(fullPage, m.width, m.height)
 	}
+	if m.trace.Open {
+		return m.trace.Overlay(fullPage, m.width, m.height)
+	}
 
 	// ── 报错弹窗叠加 ──
 	if m.notice.DetailsOpen {

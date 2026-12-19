@@ -12,6 +12,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/nodes"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/rules"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/sub"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/trace"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
@@ -94,6 +95,25 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 
 	case messages.LogRouteMsg:
 		return m.applyLogRoute(msg)
+
+	case messages.OpenTraceMsg:
+		var cmd tea.Cmd
+		m.trace, cmd = m.trace.Show(msg.Target)
+		return m, cmd
+
+	case trace.JumpGroupMsg:
+		m.onPageLeave()
+		m.currentPage = layout.PageNodes
+		if next, found := m.nodesState.FocusConnectionGroup(msg.Group); found {
+			m.nodesState = next
+		}
+		return m, m.onPageChange()
+
+	case trace.QuickRuleMsg:
+		m.onPageLeave()
+		m.currentPage = layout.PageRules
+		m.rulesState = m.rulesState.OpenAddRuleWithTarget(msg.Target)
+		return m, m.onPageChange()
 
 	case messages.ProviderResultMsg:
 		if msg.Kind == model.ProxyProvider {
@@ -313,6 +333,11 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 	if m.controllers.Editing() {
 		var cmd tea.Cmd
 		m.controllers, cmd = m.controllers.UpdateEditor(msg)
+		return m, cmd
+	}
+	if m.trace.Open {
+		var cmd tea.Cmd
+		m.trace, cmd = m.trace.Update(msg)
 		return m, cmd
 	}
 	return m, nil

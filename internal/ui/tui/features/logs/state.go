@@ -359,6 +359,13 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				return s.locateRoute(ParseLogPayload(entry.Payload), true)
 			}
 
+		case msg.String() == "T":
+			target := ""
+			if entry := s.selectedLogEntry(); entry != nil {
+				target = ParseLogPayload(entry.Payload).DestHost
+			}
+			return s, func() tea.Msg { return messages.OpenTraceMsg{Target: target} }
+
 		case msg.String() == "E":
 			return s, s.exportFilteredLogsCmd()
 

@@ -136,6 +136,11 @@ func (m *Model) updateCoreTarget(target service.MihomoTarget, update coreTargetA
 	m.connsState, _ = m.connsState.Update(changed)
 	m.nodesState, _ = m.nodesState.Update(changed)
 	m.logsState, _ = m.logsState.Update(changed)
+	timeout := 5000
+	if m.config != nil && m.config.Timeout > 0 {
+		timeout = m.config.Timeout
+	}
+	m.trace = m.trace.Configure(m.client, proxyURL, timeout, readOnly, remote)
 	if reset && m.chartData != nil {
 		*m.chartData = *model.NewChartData(common.ChartPoints)
 	}

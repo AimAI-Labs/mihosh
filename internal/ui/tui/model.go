@@ -14,6 +14,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/rules"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/settings"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/sub"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/trace"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
@@ -57,6 +58,7 @@ type Model struct {
 	notice      notice.State
 	statusMenu  statusMenuState
 	controllers controllers.State
+	trace       trace.State
 
 	// 内核未连接占位屏的像素动画帧
 	placeholderState placeholder.State
@@ -136,6 +138,7 @@ func NewModel(app *bootstrap.App) Model {
 		rulesState:           rules.NewState(client, app.ConfigSvc, app.CoreSvc).SetConfigPath(app.Target.ConfigPath),
 		subState:             sub.NewState(app.ProfileSvc).WithDiffOptions(cfg.FileDiffOptions).WithLifetime(wsCtx),
 		settingsState:        settings.NewState(app.ConfigSvc, client).SetCoreService(app.CoreSvc),
+		trace:                trace.NewState(client, service.EndpointProxyURL(app.Target.Endpoint), timeout),
 		autoRefreshRemaining: cfg.AutoRefreshInterval,
 		uiTickPending:        cfg.AutoRefreshInterval > 0,
 	}

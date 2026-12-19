@@ -103,6 +103,7 @@ func init() {
 	rootCmd.AddCommand(newLogsCommand())
 	rootCmd.AddCommand(newUnlockCommand())
 	rootCmd.AddCommand(newRunCommand())
+	rootCmd.AddCommand(newTraceCommand())
 	rootCmd.AddCommand(newUpdateCommand())
 	rootCmd.AddCommand(newUninstallCommand())
 }
@@ -236,6 +237,15 @@ func localizeCommands() {
 	}
 	if setup, _, err := rootCmd.Find([]string{"setup"}); err == nil {
 		setup.Short = i18n.T("cli.setup.short")
+	}
+	if tr, _, err := rootCmd.Find([]string{"trace"}); err == nil && tr != nil {
+		tr.Short = i18n.T("cli.trace.short")
+		tr.Long = i18n.T("cli.trace.long")
+		for _, flag := range []string{"type", "port", "process", "probe", "output"} {
+			if f := tr.Flags().Lookup(flag); f != nil {
+				f.Usage = i18n.T("cli.trace.flag_" + flag)
+			}
+		}
 	}
 	if dns, _, err := rootCmd.Find([]string{"dns"}); err == nil && dns != nil {
 		dns.Short = i18n.T("cli.dns.short")

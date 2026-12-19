@@ -712,6 +712,19 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		case msg.String() == "a":
 			return s.openQuickRule(s.selectedConnection(), s.connViewMode == ConnViewActive)
 
+		case msg.String() == "T":
+			target := ""
+			if conn := s.selectedConnection(); conn != nil {
+				if conn.Metadata.Host != "" {
+					target = conn.Metadata.Host
+				} else if conn.Metadata.SniffHost != "" {
+					target = conn.Metadata.SniffHost
+				} else {
+					target = conn.Metadata.DestinationIP
+				}
+			}
+			return s, func() tea.Msg { return messages.OpenTraceMsg{Target: target} }
+
 		case msg.String() == "x":
 			if !s.readOnly && s.connViewMode == ConnViewActive {
 				conn := s.selectedConnection()
