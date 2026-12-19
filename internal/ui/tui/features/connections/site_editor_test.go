@@ -106,47 +106,81 @@ func TestSiteEditorMouseInteractionAndNoLeak(t *testing.T) {
 
 func TestSiteEditorTableColumnAlignmentAndNarrowWidth(t *testing.T) {
 	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
 
-	s := NewState("", nil, nil, 5000, nil).SetCustomProbes([]model.SiteTestConfig{
-		{Name: "GH", URL: "https://github.com"},
-		{Name: "OpenAI API", URL: "https://api.openai.com"},
-		{Name: "谷歌测速", URL: "https://www.google.com/generate_204"},
-	}, nil)
-	s.openSiteEditor()
-	require.True(t, s.siteEditor.open)
-
-	lay := layoutSiteEditorDialog(s.siteEditor, 100, 30)
-	require.Equal(t, 2, lay.listStart)
-
-	rendered := ansi.Strip(lay.modal.Dialog.View())
-	viewLines := strings.Split(rendered, "\n")
-	for _, line := range viewLines {
-		require.LessOrEqual(t, lipgloss.Width(line), 100)
+	findRuneCols := func(line string, target rune) []int {
+		var cols []int
+		for idx, r := range line {
+			if r == target {
+				cols = append(cols, common.DisplayWidth(line[:idx]))
+			}
+		}
+		return cols
 	}
 
-	left, top, _, _ := lay.modal.Dialog.Bounds()
-	headerLine := viewLines[top+1]
-	urlLabel := i18n.T("conns.site_editor.url_label")
-	require.Contains(t, headerLine, i18n.T("conns.site_editor.name_label"))
-	require.Contains(t, headerLine, urlLabel)
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
 
-	urlCol := common.DisplayWidth(headerLine[:strings.Index(headerLine, urlLabel)])
-	for idx, expectedURL := range []string{"https://github.com", "https://api.openai.com", "https://www.google.com"} {
-		rowLine := viewLines[top+1+lay.listStart+idx]
-		pos := strings.Index(rowLine, expectedURL)
-		require.Greater(t, pos, 0, "expected URL %q on row %d: %q", expectedURL, idx, rowLine)
-		require.Equal(t, urlCol, common.DisplayWidth(rowLine[:pos]), "URL column misaligned on row %d: %q", idx, rowLine)
-	}
+		s := NewState("", nil, nil, 5000, nil).SetCustomProbes([]model.SiteTestConfig{
+			{Name: "GH", URL: "https://github.com"},
+			{Name: "OpenAI API", URL: "https://api.openai.com"},
+			{Name: "谷歌测速", URL: "https://www.google.com/generate_204"},
+		}, nil)
+		s.openSiteEditor()
+		require.True(t, s.siteEditor.open)
 
-	// Clicking the table header does not change cursor; clicking row 2 selects row 2.
-	s, _ = s.HandleMouseLeft(left+4, top+1, 100, 30)
-	assert.Equal(t, 0, s.siteEditor.cursor)
-	s, _ = s.HandleMouseLeft(left+4, top+1+lay.listStart+2, 100, 30)
-	assert.Equal(t, 2, s.siteEditor.cursor)
+		lay := layoutSiteEditorDialog(s.siteEditor, 100, 30)
+		require.Equal(t, 2, lay.listStart)
 
-	// Narrow viewport clips cleanly without wrapping any row past viewport width.
-	narrowLay := layoutSiteEditorDialog(s.siteEditor, 44, 24)
-	for _, line := range strings.Split(ansi.Strip(narrowLay.modal.Dialog.View()), "\n") {
-		require.LessOrEqual(t, lipgloss.Width(line), 44)
+		rendered := ansi.Strip(lay.modal.Dialog.View())
+		if lang == "zh-CN" {
+			t.Logf("zh-CN 100x30 site editor:\n%s", rendered)
+		}
+		viewLines := strings.Split(rendered, "\n")
+		for _, line := range viewLines {
+			require.LessOrEqual(t, lipgloss.Width(line), 100)
+		}
+
+		left, top, right, _ := lay.modal.Dialog.Bounds()
+		innerSlice := func(line string) string {
+			return ansi.Cut(line, left+2, right-2)
+		}
+		headerInner := innerSlice(viewLines[top+1])
+		ruleInner := innerSlice(viewLines[top+2])
+		urlLabel := i18n.T("conns.site_editor.url_label")
+		require.Contains(t, headerInner, i18n.T("conns.site_editor.name_label"))
+		require.Contains(t, headerInner, urlLabel)
+		require.Contains(t, headerInner, "1/3")
+
+		headerCols := findRuneCols(headerInner, '│')
+		ruleCols := findRuneCols(ruleInner, '┼')
+		require.Len(t, headerCols, 2, "expected 2 header separators in %q", headerInner)
+		require.Equal(t, headerCols, ruleCols, "header rule intersections misaligned: header=%q rule=%q", headerInner, ruleInner)
+
+		headerLine := viewLines[top+1]
+		urlCol := common.DisplayWidth(headerLine[:strings.Index(headerLine, urlLabel)])
+		for idx, expectedURL := range []string{"https://github.com", "https://api.openai.com", "https://www.google.com"} {
+			rowLine := viewLines[top+1+lay.listStart+idx]
+			rowInner := innerSlice(rowLine)
+			require.Equal(t, headerCols, findRuneCols(rowInner, '│'), "row %d separators misaligned: %q", idx, rowInner)
+			pos := strings.Index(rowLine, expectedURL)
+			require.Greater(t, pos, 0, "expected URL %q on row %d: %q", expectedURL, idx, rowLine)
+			require.Equal(t, urlCol, common.DisplayWidth(rowLine[:pos]), "URL column misaligned on row %d: %q", idx, rowLine)
+		}
+
+		// Clicking the table header does not change cursor; clicking row 2 selects row 2 and updates position indicator.
+		s, _ = s.HandleMouseLeft(left+4, top+1, 100, 30)
+		assert.Equal(t, 0, s.siteEditor.cursor)
+		s, _ = s.HandleMouseLeft(left+4, top+1+lay.listStart+2, 100, 30)
+		assert.Equal(t, 2, s.siteEditor.cursor)
+		updatedLay := layoutSiteEditorDialog(s.siteEditor, 100, 30)
+		updatedHeader := innerSlice(strings.Split(ansi.Strip(updatedLay.modal.Dialog.View()), "\n")[top+1])
+		require.Contains(t, updatedHeader, "3/3")
+
+		// Narrow viewport clips cleanly without wrapping any row past viewport width.
+		narrowLay := layoutSiteEditorDialog(s.siteEditor, 44, 24)
+		for _, line := range strings.Split(ansi.Strip(narrowLay.modal.Dialog.View()), "\n") {
+			require.LessOrEqual(t, lipgloss.Width(line), 44)
+		}
 	}
 }

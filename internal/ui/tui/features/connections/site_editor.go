@@ -199,7 +199,8 @@ func layoutSiteEditorDialog(ed siteEditorState, width, height int) siteEditorLay
 
 	title := i18n.T("conns.site_editor.title")
 	labelStyle := common.TokyoCyanStyle()
-	headerStyle := common.TokyoHeaderStyle()
+	headerStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoBlue())).Bold(true)
+	borderStyle := common.TableBorderStyle()
 	normalStyle := common.TokyoTextStyle()
 	selectedStyle := lipgloss.NewStyle().
 		Background(theme.Resolve(common.TokyoSelected())).
@@ -231,6 +232,7 @@ func layoutSiteEditorDialog(ed siteEditorState, width, height int) siteEditorLay
 			lay.listStart = len(lines)
 			lines = append(lines, mutedStyle.Render(i18n.T("conns.site_editor.empty")))
 		} else {
+			const sepW = 3 // " │ "
 			prefixW := common.DisplayWidth(common.SymbolSelectActive)
 			blankPrefix := strings.Repeat(" ", prefixW)
 			idxW := max(1, len(fmt.Sprintf("%d", len(ed.items))))
@@ -241,16 +243,31 @@ func layoutSiteEditorDialog(ed siteEditorState, width, height int) siteEditorLay
 			for _, item := range ed.items {
 				nameW = max(nameW, common.DisplayWidth(item.Name))
 			}
-			maxNameW := max(8, min(20, (innerW-prefixW-idxW-4)/3))
+			maxNameW := max(6, min(20, (innerW-prefixW-idxW-sepW*2)/3))
 			nameW = min(nameW, maxNameW)
-			urlW := max(1, innerW-prefixW-idxW-2-nameW-2)
+			nameW = max(1, min(nameW, max(1, innerW-prefixW-idxW-sepW*2-1)))
+			urlW := max(1, innerW-prefixW-idxW-sepW-nameW-sepW)
 
-			headerRow := blankPrefix +
-				fmt.Sprintf("%*s", idxW, "#") + "  " +
-				common.PadString(ansi.Truncate(nameLabel, nameW, "…"), nameW) + "  " +
-				ansi.Truncate(urlLabel, urlW, "…")
-			lines = append(lines, headerStyle.Render(headerRow))
-			lines = append(lines, dialog.Divider(innerW))
+			sep := borderStyle.Render(" │ ")
+			idxHeader := headerStyle.Render(fmt.Sprintf("%*s", idxW, "#"))
+			nameHeader := headerStyle.Render(common.PadString(ansi.Truncate(nameLabel, nameW, "…"), nameW))
+			urlLabelCell := ansi.Truncate(urlLabel, urlW, "…")
+			curPos := max(0, min(ed.cursor, len(ed.items)-1)) + 1
+			posText := fmt.Sprintf("%d/%d", curPos, len(ed.items))
+			urlHeader := headerStyle.Render(urlLabelCell)
+			if pad := urlW - common.DisplayWidth(urlLabelCell) - len(posText); pad >= 2 {
+				urlHeader += strings.Repeat(" ", pad) + mutedStyle.Render(posText)
+			}
+			headerRow := blankPrefix + idxHeader + sep + nameHeader + sep + urlHeader
+			lines = append(lines, headerRow)
+
+			leftSeg := prefixW + idxW + 1
+			midSeg := nameW + 2
+			rightSeg := max(0, innerW-leftSeg-1-midSeg-1)
+			headerRule := borderStyle.Render(
+				strings.Repeat("─", leftSeg) + "┼" + strings.Repeat("─", midSeg) + "┼" + strings.Repeat("─", rightSeg),
+			)
+			lines = append(lines, headerRule)
 			lay.listStart = len(lines)
 
 			maxRows := min(10, len(ed.items))
@@ -264,11 +281,11 @@ func layoutSiteEditorDialog(ed siteEditorState, width, height int) siteEditorLay
 				nameCell := common.PadString(ansi.Truncate(item.Name, nameW, "…"), nameW)
 				urlCell := ansi.Truncate(item.URL, urlW, "…")
 				if i == ed.cursor {
-					rowText := common.SymbolSelectActive + idxCell + "  " + nameCell + "  " + urlCell
+					rowText := common.SymbolSelectActive + idxCell + " │ " + nameCell + " │ " + urlCell
 					lines = append(lines, selectedStyle.Render(common.PadString(rowText, innerW)))
 					continue
 				}
-				lines = append(lines, blankPrefix+mutedStyle.Render(idxCell)+"  "+normalStyle.Render(nameCell)+"  "+mutedStyle.Render(urlCell))
+				lines = append(lines, blankPrefix+mutedStyle.Render(idxCell)+sep+normalStyle.Render(nameCell)+sep+mutedStyle.Render(urlCell))
 			}
 		}
 		if ed.errText != "" {
