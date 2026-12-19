@@ -114,9 +114,16 @@ func renderSubCardFrame(p service.Profile, active, updating, selected bool, widt
 	if action != "" {
 		headingMax = max(0, inner-lipgloss.Width(action)-1)
 	}
-	title := formatSubscriptionTitle(p.Name, titleColor, badges, headingMax)
 	muted := common.MutedStyle()
-	if lipgloss.Width(title+" "+kind) <= headingMax {
+	// 待应用时优先为类型和状态留位，窄卡仍保留名称、状态和刷新按钮。
+	waiting := subscriptionApplyStatus(p, active) == service.ProfileApplyWaiting
+	if p.Source.Kind == service.SourceRemote && waiting && !updating && badges != "" &&
+		lipgloss.Width(kind+" "+badges)+1+min(4, lipgloss.Width(p.Name)) <= headingMax {
+		badges = muted.Render(kind) + " " + badges
+		kind = ""
+	}
+	title := formatSubscriptionTitle(p.Name, titleColor, badges, headingMax)
+	if kind != "" && lipgloss.Width(title+" "+kind) <= headingMax {
 		title += " " + muted.Render(kind)
 	} else if source == "" {
 		source = kind
@@ -273,6 +280,13 @@ func formatSubscriptionTitle(name string, titleColor lipgloss.Color, badges stri
 	return titleStyle.Render(ansi.Truncate(cleanName, minNameW, "…")) + " " + ansi.Truncate(badges, availBadgeW, "…")
 }
 
+func subscriptionApplyStatus(p service.Profile, active bool) string {
+	if !active && p.Update.Apply == service.ProfileApplyApplied {
+		return service.ProfileApplyWaiting
+	}
+	return p.Update.Apply
+}
+
 func subscriptionStatusBadges(p service.Profile, active bool) string {
 	palette := theme.Current()
 	renderBadge := func(label string, color lipgloss.Color) string {
@@ -291,10 +305,7 @@ func subscriptionStatusBadges(p service.Profile, active bool) string {
 	if p.Update.Fetch != service.ProfileFetchPending && hasPending {
 		badges = append(badges, renderBadge(i18n.T("sub.update.pending"), palette.Warning))
 	}
-	apply := p.Update.Apply
-	if !active && apply == service.ProfileApplyApplied {
-		apply = service.ProfileApplyWaiting
-	}
+	apply := subscriptionApplyStatus(p, active)
 	if apply != "" && (apply != service.ProfileApplyWaiting || !hasPending) {
 		color := palette.Danger
 		switch apply {

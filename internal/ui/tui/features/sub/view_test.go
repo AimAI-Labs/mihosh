@@ -262,7 +262,7 @@ func renderSingleSubRow(p service.Profile, active, updating bool, width, frame i
 	return renderList(state, layoutSubList(state))
 }
 
-func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
+func TestSubscriptionStatusBadgePlacement(t *testing.T) {
 	i18n.Init()
 	colorProfile := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -278,6 +278,7 @@ func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
 		key    string
 	}{
 		{"waiting", false, profile.UpdateState{Fetch: profile.FetchReady, Apply: profile.ApplyWaiting}, "sub.apply.waiting"},
+		{"inactive", false, profile.UpdateState{Fetch: profile.FetchReady, Apply: profile.ApplyApplied}, "sub.apply.waiting"},
 		{"applied", true, profile.UpdateState{Fetch: profile.FetchReady, Apply: profile.ApplyApplied}, "sub.apply.applied"},
 		{"apply_failed", true, profile.UpdateState{Fetch: profile.FetchReady, Apply: profile.ApplyFailed}, "sub.apply.failed"},
 		{"pending", false, profile.UpdateState{Fetch: profile.FetchPending}, "sub.update.pending"},
@@ -302,7 +303,11 @@ func TestSubscriptionStatusBadgesRenderRightAfterName(t *testing.T) {
 				cardLines := strings.Split(ansi.Strip(rawCard), "\n")
 				require.Greater(t, len(cardLines), 2)
 				assert.Contains(t, cardLines[1], p.Name)
-				assert.Contains(t, cardLines[1], "["+label+"]")
+				if tc.key == "sub.apply.waiting" {
+					assert.Contains(t, cardLines[1], p.Name+" "+i18n.T("sub.card.remote")+" ["+label+"]")
+				} else {
+					assert.Contains(t, cardLines[1], p.Name+" ["+label+"]")
+				}
 				assert.Less(t, strings.Index(cardLines[1], p.Name), strings.Index(cardLines[1], "["+label+"]"))
 				assert.Contains(t, cardLines[1], "[↻] [⇄]")
 
