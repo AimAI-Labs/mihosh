@@ -114,3 +114,39 @@ func TestVersionHelpContainsMovedDetailsAndCanScrollToEveryNote(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpModalKeepsTitleAndHintsFixed(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
+		for _, width := range []int{36, 120} {
+			const height = 12
+			ctx := HelpContext{CurrentPage: PageNodes}
+			first, limit := renderScrollablePopup(width, height, ctx)
+			if limit <= 0 {
+				t.Fatal("short help should scroll")
+			}
+			ctx.ScrollOffset = limit
+			last, _ := renderScrollablePopup(width, height, ctx)
+			left, top, right, bottom := first.Dialog.Bounds()
+			start := strings.Split(ansi.Strip(first.Overlay("")), "\n")
+			end := strings.Split(ansi.Strip(last.Overlay("")), "\n")
+			if !strings.Contains(start[top], i18n.T("help.popup_title")) || start[top] != end[top] {
+				t.Fatalf("title missing from top border: %q", start[top])
+			}
+			if start[top+1] == end[top+1] {
+				t.Fatal("scrolling should move the help content")
+			}
+			for y := top + 1 + first.HintTop; y < bottom-1; y++ {
+				line := ansi.Cut(start[y], left+2, right-2)
+				if strings.HasSuffix(line, " ") || start[y] != end[y] {
+					t.Fatalf("footer moved or lost right alignment: %q", line)
+				}
+			}
+			if !strings.Contains(end[bottom-2], i18n.T("help.close_hint")) {
+				t.Fatal("close hint missing from the last content row")
+			}
+		}
+	}
+}

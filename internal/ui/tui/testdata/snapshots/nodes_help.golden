@@ -1,24 +1,24 @@
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Nodes │ Conns │ Logs │ Rules │ Sub │ Settings │ Core                  Auto 5s│
-└────┌────────────────────────────────────────────────────────────────────┐────┘
-┌────│                                                                    │────┐
-│ Rul│  Mihosh Keybindings Help                       ? / Esc / q  Close  ││ ◫ │
-└────│  ────────────────────────────────────────────────────────────────  │────┘
-     │                                                                    │ginal
-  Loa│  Global                         Node Management                    │
-     │    ?           Show/Hide Help     ↑/↓  k/j    Select               │
-     │    Tab /       Switch Page        ←/→  h/l    Group                │
-     │    Shift+Tab                      ↵           Switch               │
-     │    r           Refresh Page       t           Test                 │
-     │    q / Ctrl+C  Quit Program       a           Test All             │
+└────┌─ Mihosh Keybindings Help ──────────────────────────────────────────┐────┘
+┌────│ Global                          Node Management                    │────┐
+│ Rul│   ?           Show/Hide Help      ↑/↓  k/j    Select               ││ ◫ │
+└────│   Tab /       Switch Page         ←/→  h/l    Group                │────┘
+     │   Shift+Tab                       ↵           Switch               │ginal
+  Loa│   r           Refresh Page        t           Test                 │
+     │   q / Ctrl+C  Quit Program        a           Test All             │
      │                                   m           Mode                 │
-     │  Latency Colors                   v           Toggle Layout        │
-     │    ● < 100ms      ● 100 - 200ms   g           Locate Active        │
-     │    ● 200 - 400ms  ● 400 - 800ms               Node                 │
-     │    ● >= 800ms                     c           Configure Proxy      │
-     │                                               Chain                │
-     │  ↑↓ / PgUp PgDn / wheel to scroll                                  │
-     │                                                                    │yout
+     │ Latency Colors                    v           Toggle Layout        │
+     │   ● < 100ms      ● 100 - 200ms    g           Locate Active Node   │
+     │   ● 200 - 400ms  ● 400 - 800ms    c           Configure Proxy      │
+     │   ● >= 800ms                                  Chain                │
+     │                                   s           Sort                 │
+     │ Status bar                        /           Search               │
+     │   Alt+C       Controllers &       f           Result               │
+     │               Instance Switch                                      │
+     │   Alt+M       Proxy mode                                           │
+     │ ────────────────────────────────────────────────────────────────── │
+     │              ↑↓ / PgUp PgDn or wheel to scroll · ? / Esc / q Close │yout
  g Lo└────────────────────────────────────────────────────────────────────┘More
 ────────────────────────────────────────────────────────────────────────────────
 Local │ --                                      │ ↑-- ↓-- │ Σ ↑-- ↓-- │ MEM -- ◷

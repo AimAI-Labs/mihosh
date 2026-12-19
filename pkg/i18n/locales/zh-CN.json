@@ -815,7 +815,7 @@
   "settings.mihomo.dirty_hint": "有未保存的修改。点击覆写或按 Ctrl+S 应用",
 
   "help.popup_title": "Mihosh 快捷键帮助",
-  "help.close_hint": "? / Esc / q  关闭",
+  "help.close_hint": "关闭",
   "help.more_hint": "↓ 更多内容...",
 
   "help.section.global": "全局",
@@ -1643,7 +1643,7 @@
   "core.catalog.cached": "本地版本",
   "core.catalog.asset": "下载文件",
   "core.catalog.help.instructions": "版本操作说明",
-  "help.scroll_hint": "↑↓ / PgUp PgDn / 滚轮 浏览",
+  "help.scroll_hint": "或滚轮浏览",
   "core.config_path": "配置路径",
   "core.controller_address": "管理接口",
   "core.form.invalid_proxy_port": "请输入 1 到 65535 之间的代理端口。",

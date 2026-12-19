@@ -815,7 +815,7 @@
   "settings.mihomo.dirty_hint": "Unsaved changes. Click Override or press Ctrl+S to apply",
 
   "help.popup_title": "Mihosh Keybindings Help",
-  "help.close_hint": "? / Esc / q  Close",
+  "help.close_hint": "Close",
   "help.more_hint": "↓ More content...",
 
   "help.section.global": "Global",
@@ -1643,7 +1643,7 @@
   "core.catalog.cached": "Cached versions",
   "core.catalog.asset": "Download file",
   "core.catalog.help.instructions": "Version operations",
-  "help.scroll_hint": "↑↓ / PgUp PgDn / wheel to scroll",
+  "help.scroll_hint": "or wheel to scroll",
   "core.config_path": "Config path",
   "core.controller_address": "Controller",
   "core.form.invalid_proxy_port": "Enter a proxy port between 1 and 65535.",

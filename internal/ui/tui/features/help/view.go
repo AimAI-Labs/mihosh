@@ -562,28 +562,20 @@ func buildSubSections(ctx HelpContext) []section {
 	}
 }
 
-// ── 颜色访问——使用 common 包函数，支持主题热切换 ──
-
-// OverlayHelpPopup 将帮助弹窗居中叠加在 base 页面之上。
-//
-// 步骤：
-//  1. 对 base 每行整体套 Faint，让背景内容降亮但不消失
-//  2. 渲染弹窗本体，并计算居中偏移量
-//  3. 逐行用 ansi.Cut 截取底层的左侧和右侧，将弹窗内容嵌入中间
+// OverlayHelpPopup 将帮助弹窗居中叠加在当前页面上。
 func OverlayHelpPopup(base string, width, height int, ctx HelpContext) string {
-	popup := renderPopup(width, height, ctx)
-	return dialog.New(popup, width, height).Clipped().Overlay(base, true)
+	popup, _ := renderScrollablePopup(width, height, ctx)
+	return popup.Overlay(base)
 }
 
-// renderPopup 渲染帮助弹窗（无背景色，使用终端默认背景）
-func renderPopup(termWidth, termHeight int, ctx HelpContext) string {
-	popup, _ := renderScrollablePopup(termWidth, termHeight, ctx)
-	return popup
+func renderPopup(width, height int, ctx HelpContext) string {
+	popup, _ := renderScrollablePopup(width, height, ctx)
+	return popup.Dialog.View()
 }
 
-func renderScrollablePopup(termWidth, termHeight int, ctx HelpContext) (string, int) {
+func renderScrollablePopup(termWidth, termHeight int, ctx HelpContext) (dialog.ModalLayout, int) {
 	if termWidth <= 0 || termHeight <= 0 {
-		return "", 0
+		return dialog.ModalLayout{}, 0
 	}
 	// ── 动态构建帮助分区 ──
 	helpSections := buildHelpSections(ctx)
@@ -591,27 +583,9 @@ func renderScrollablePopup(termWidth, termHeight int, ctx HelpContext) (string, 
 	// Measure the rendered cards, including wrapped descriptions and notes.
 	sectionHeights := make([]int, len(helpSections))
 
-	// ── 弹窗尺寸 ──
-	popupWidth := termWidth * 88 / 100
-	if popupWidth > 112 {
-		popupWidth = 112
-	}
-	if popupWidth < 60 {
-		popupWidth = 60
-	}
-	popupWidth = min(popupWidth, termWidth)
-
-	popupHeight := termHeight * 85 / 100
-	if popupHeight > 42 {
-		popupHeight = 42
-	}
-	if popupHeight < 20 {
-		popupHeight = 20
-	}
-	popupHeight = min(popupHeight, termHeight)
-
-	// 内容区宽度 = 弹窗宽度 - 边框(2) - 内边距(左右各2=4)
-	innerWidth := max(1, popupWidth-6)
+	maxWidth := min(112, max(60, termWidth*88/100))
+	popupHeight := min(termHeight, 42, max(20, termHeight*85/100))
+	innerWidth := dialog.PanelWidth(termWidth, maxWidth) - 4
 
 	// ── 智能列数：根据 section 数量和可用宽度决定 ──
 	maxCols := 3
@@ -628,17 +602,6 @@ func renderScrollablePopup(termWidth, termHeight int, ctx HelpContext) (string, 
 	if cols < 1 {
 		cols = 1
 	}
-
-	// ── 标题行 ──
-	title := lipgloss.NewStyle().Bold(true).Foreground(common.TokyoForeground()).Render(i18n.T("help.popup_title"))
-	closeHint := lipgloss.NewStyle().Foreground(common.TokyoMuted()).Render(i18n.T("help.close_hint"))
-	gap := innerWidth - lipgloss.Width(title) - lipgloss.Width(closeHint)
-	if gap < 1 {
-		gap = 1
-	}
-	titleLine := ansi.Truncate(title+strings.Repeat(" ", gap)+closeHint, innerWidth, "")
-
-	divider := lipgloss.NewStyle().Foreground(common.TokyoMuted()).Render(strings.Repeat("─", innerWidth))
 
 	// ── 各分区卡片 ──
 	colW := max(1, innerWidth/cols-1)
@@ -659,32 +622,28 @@ func renderScrollablePopup(termWidth, termHeight int, ctx HelpContext) (string, 
 		body = lipgloss.JoinHorizontal(lipgloss.Top, colContents...)
 	}
 
-	// Keep the title and hint fixed while scrolling all explanatory content.
+	// 为公共弹窗的上下边框、分隔线和换行后的提示预留空间。
+	scroll := common.InlineHelpHint{Key: "↑↓ / PgUp PgDn", Desc: i18n.T("help.scroll_hint")}
+	if lipgloss.Width(scroll.Key+" "+scroll.Desc) > innerWidth {
+		scroll.Key, scroll.Desc = "↑↓", i18n.T("core.inline.scroll")
+	}
+	closeHint := common.InlineHelpHint{Key: "? / Esc / q", Desc: i18n.T("help.close_hint"), Action: "esc", Tone: common.InlineHelpToneWarning}
+	if lipgloss.Width(closeHint.Key+" "+closeHint.Desc) > innerWidth {
+		closeHint.Key = "Esc"
+	}
+	hints := []common.InlineHelpHint{scroll, closeHint}
+	budget := max(1, popupHeight-3-len(common.WrapInlineHints(hints, innerWidth)))
 	bodyLines := strings.Split(body, "\n")
-	budget := max(1, popupHeight-8)
 	limit := max(0, len(bodyLines)-budget)
 	offset := max(0, min(ctx.ScrollOffset, limit))
 	bodyLines = bodyLines[offset:min(len(bodyLines), offset+budget)]
 	for len(bodyLines) < budget {
 		bodyLines = append(bodyLines, "")
 	}
-	hint := ansi.Truncate(i18n.T("help.scroll_hint"), innerWidth, "")
-	content := lipgloss.JoinVertical(lipgloss.Left, titleLine, divider, "", strings.Join(bodyLines, "\n"),
-		lipgloss.NewStyle().Foreground(common.TokyoMuted()).Render(hint))
-
-	// ── 弹窗外壳：圆角边框，无背景色 ──
-	popupStyle := lipgloss.NewStyle().
-		Border(theme.Frame()).
-		BorderForeground(common.TokyoBlue()).
-		Padding(1, 2).
-		Width(max(1, popupWidth-2))
-
-	lines := strings.Split(popupStyle.Render(content), "\n")
-	lines = lines[:min(len(lines), termHeight)]
-	for i := range lines {
-		lines[i] = ansi.Truncate(lines[i], termWidth, "")
-	}
-	return strings.Join(lines, "\n"), limit
+	return dialog.Modal(dialog.ModalSpec{
+		Title: i18n.T("help.popup_title"), Body: bodyLines, FooterHints: hints,
+		MaxWidth: maxWidth, Width: termWidth, Height: termHeight,
+	}), limit
 }
 
 // distributeCardsToColumns 将卡片按高度贪心分配到指定列数，每列固定宽度并左对齐
