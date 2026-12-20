@@ -2054,5 +2054,6 @@
   "update.cli.brew_unchanged": "brew upgrade mihosh 已执行，但 Cellar 链接目标未变化（tap 中的 Formula 可能尚未同步新版本）。",
   "update.cli.sudo_required_hint": "更新 %s 需要目标目录写权限；执行 mihosh update 时将自动尝试 sudo。",
   "update.cli.err_manual_required": "未找到可校验的自动更新包，请前往 %s 手动下载。",
-  "update.cli.warning": "警告：%s"
+  "update.cli.warning": "警告：%s",
+  "cli.select.flag_no_disconnect": "跳过 auto_disconnect_on_switch 自动断开旧连接"
 }

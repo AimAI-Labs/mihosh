@@ -404,6 +404,12 @@ func localizeCommands() {
 	if f := selectCmd.Flags().Lookup("unfix"); f != nil {
 		f.Usage = i18n.T("cli.select.flag_unfix")
 	}
+	if f := selectCmd.Flags().Lookup("no-disconnect"); f != nil {
+		f.Usage = i18n.T("cli.select.flag_no_disconnect")
+	}
+	if f := modeCmd.Flags().Lookup("no-disconnect"); f != nil {
+		f.Usage = i18n.T("cli.select.flag_no_disconnect")
+	}
 	if f := statusCmd.Flags().Lookup("output"); f != nil {
 		f.Usage = i18n.T("cli.status.flag_output")
 	}

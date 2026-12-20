@@ -462,7 +462,7 @@ func (m Model) changeStatusMenu(direction int) (tea.Model, tea.Cmd) {
 			mode := statusModes[s.focus]
 			m.closeStatusMenu(true)
 			if m.connectionReady && !strings.EqualFold(mode, m.nodesState.Mode) {
-				return m, nodes.UpdateConfigMode(m.client, mode)
+				return m, nodes.UpdateConfigModeWithDisconnect(m.client, mode, currentAutoDisconnectLabel(m.config))
 			}
 		}
 	case statusMenuMetrics:

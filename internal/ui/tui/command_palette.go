@@ -178,7 +178,7 @@ func (m Model) executePaletteCommand(id string) (tea.Model, tea.Cmd) {
 	case strings.HasPrefix(id, "mode:"):
 		mode := strings.TrimPrefix(id, "mode:")
 		if m.connectionReady && m.client != nil && !m.controllerReadOnly() && !strings.EqualFold(mode, m.nodesState.Mode) {
-			return m, nodes.UpdateConfigMode(m.client, mode)
+			return m, nodes.UpdateConfigModeWithDisconnect(m.client, mode, currentAutoDisconnectLabel(m.config))
 		}
 		return m, nil
 

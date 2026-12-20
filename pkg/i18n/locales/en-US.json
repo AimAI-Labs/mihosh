@@ -2054,5 +2054,6 @@
   "update.cli.brew_unchanged": "brew upgrade mihosh finished without changing the linked Cellar binary (the tap formula may not have updated yet).",
   "update.cli.sudo_required_hint": "Updating %s requires write permission to its directory; mihosh update will use sudo if available.",
   "update.cli.err_manual_required": "no verified automatic update archive available; download manually from %s",
-  "update.cli.warning": "Warning: %s"
+  "update.cli.warning": "Warning: %s",
+  "cli.select.flag_no_disconnect": "Skip auto_disconnect_on_switch connection closing"
 }

@@ -2,8 +2,10 @@ package cli
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/spf13/cobra"
@@ -13,6 +15,7 @@ var modeCmd = newModeCommand()
 
 func newModeCommand() *cobra.Command {
 	var output string
+	var noDisconnect bool
 	cmd := &cobra.Command{
 		Use:  "mode [rule|global|direct]",
 		Args: cobra.MaximumNArgs(1),
@@ -52,10 +55,17 @@ func newModeCommand() *cobra.Command {
 				return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.mode.err_set"), err))
 			}
 
-			return writeFieldResult(cmd.OutOrStdout(), format, i18n.Tf("cli.mode.switched", mode),
-				outputField{"mode", mode})
+			fields := []outputField{{"mode", mode}}
+			if !noDisconnect && cfg.AutoDisconnect == "all" {
+				if closed := service.CloseConnectionsForPolicy(client, "all", ""); closed > 0 {
+					fields = append(fields, outputField{"closed", strconv.Itoa(closed)})
+				}
+			}
+
+			return writeFieldResult(cmd.OutOrStdout(), format, i18n.Tf("cli.mode.switched", mode), fields...)
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "plain", "plain|table|json")
+	cmd.Flags().BoolVar(&noDisconnect, "no-disconnect", false, "")
 	return cmd
 }

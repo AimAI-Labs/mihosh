@@ -1,0 +1,88 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+
+	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestBatch2SelectModeDisconnectAndFastest(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("en-US")
+	t.Cleanup(func() { i18n.SetLanguageOverride("auto") })
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+
+	var closedAll, closedOne atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/proxies":
+			_, _ = w.Write([]byte(`{"proxies":{
+				"Proxy":{"name":"Proxy","type":"Selector","all":["Slow","Fast"],"now":"Slow"},
+				"Slow":{"name":"Slow","type":"Shadowsocks","history":[{"delay":240}]},
+				"Fast":{"name":"Fast","type":"Shadowsocks","history":[{"delay":35}]}
+			}}`))
+		case r.Method == http.MethodPut && r.URL.Path == "/proxies/Proxy":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPatch && r.URL.Path == "/configs":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodGet && r.URL.Path == "/connections":
+			_, _ = w.Write([]byte(`{"connections":[
+				{"id":"c1","chains":["Proxy","Slow"],"metadata":{"network":"tcp","process":"curl","sourceIP":"127.0.0.1"}},
+				{"id":"c2","chains":["DIRECT"],"metadata":{"network":"udp","process":"dns","sourceIP":"10.0.0.2"}}
+			]}`))
+		case r.Method == http.MethodDelete && r.URL.Path == "/connections":
+			closedAll.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodDelete && r.URL.Path == "/connections/c1":
+			closedOne.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	cfg := config.DefaultConfig
+	cfg.Core.ExternalController = srv.URL
+	cfg.AutoDisconnect = "group"
+	require.NoError(t, config.Save(&cfg))
+
+	// select picks Fast and closes matching group connection c1
+	var out bytes.Buffer
+	cmd := newSelectCommand()
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"Proxy", "Fast", "-o", "json"})
+	require.NoError(t, cmd.Execute())
+	var sel map[string]string
+	require.NoError(t, json.Unmarshal(out.Bytes(), &sel))
+	assert.Equal(t, "Fast", sel["proxy"])
+	assert.Equal(t, "1", sel["closed"])
+	assert.Equal(t, int32(1), closedOne.Load())
+
+	// --no-disconnect skips closing
+	closedOne.Store(0)
+	cmd = newSelectCommand()
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--no-disconnect", "Proxy", "Fast"})
+	require.NoError(t, cmd.Execute())
+	assert.Equal(t, int32(0), closedOne.Load())
+
+	// mode with auto_disconnect=all closes all
+	cfg.AutoDisconnect = "all"
+	require.NoError(t, config.Save(&cfg))
+	out.Reset()
+	cmd = newModeCommand()
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"global", "-o", "json"})
+	require.NoError(t, cmd.Execute())
+	assert.Equal(t, int32(1), closedAll.Load())
+	assert.Contains(t, out.String(), `"closed": "2"`)
+}
