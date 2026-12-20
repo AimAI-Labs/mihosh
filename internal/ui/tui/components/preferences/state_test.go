@@ -643,7 +643,7 @@ func TestBorderStyleSwitchUpdatesFrameAndPersists(t *testing.T) {
 	theme.SetBorderStyle("rounded")
 	t.Cleanup(func() { theme.SetBorderStyle("rounded") })
 	configSvc, cfg := setupTestConfig(t, nil)
-	s := State{Config: cfg, configSvc: configSvc, selectedSetting: len(MihoshSettingKeys) - 1}
+	s := State{Config: cfg, configSvc: configSvc, selectedSetting: 5}
 	for _, expected := range []struct{ style, corner string }{{"square", "┌"}, {"rounded", "╭"}} {
 		s, _ = s.Update(tea.KeyMsg{Type: tea.KeyEnter})
 		stored, err := configSvc.LoadConfig()

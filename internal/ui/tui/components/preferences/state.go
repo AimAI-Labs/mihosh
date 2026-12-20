@@ -62,9 +62,10 @@ type State struct {
 	IsConfigReloading bool
 	IsGeoUpdating     bool
 
-	syncModal      SyncModalState
-	themeModal     ThemeModalState
-	uninstallModal UninstallModalState
+	syncModal        SyncModalState
+	themeModal       ThemeModalState
+	uninstallModal   UninstallModalState
+	deviceAliasModal DeviceAliasModalState
 
 	configSvc    *service.ConfigService
 	coreSvc      *service.CoreService
@@ -174,25 +175,26 @@ func (s *State) SetLatestVersion(version string) {
 // ToPageState 转换为渲染层所需的 PageState
 func (s State) ToPageState(cfg *service.Config) PageState {
 	return PageState{
-		Config:          cfg,
-		SelectedSetting: s.selectedSetting,
-		EditMode:        s.editMode,
-		EditValue:       s.editValue,
-		EditCursor:      s.editCursor,
-		ActiveTab:       s.activeTab,
-		MihomoConfig:    s.mihomoConfig,
-		MihomoOverrides: cloneOverridesMap(s.draftOverrides),
-		MihomoDirty:     s.HasUnsavedOverrides(),
-		MihomoSaving:    s.overridesSaving,
-		MihomoLoaded:    s.mihomoLoaded,
-		MihomoLoadErr:   s.mihomoLoadErr,
-		MihomoFromFile:  s.mihomoFromFile,
-		SyncModal:       s.syncModal,
-		ThemeModal:      s.themeModal,
-		UninstallModal:  s.uninstallModal,
-		latestVersion:   s.latestVersion,
-		brandingFrame:   s.brandingFrame,
-		brandingRipples: s.brandingRipples,
+		Config:           cfg,
+		SelectedSetting:  s.selectedSetting,
+		EditMode:         s.editMode,
+		EditValue:        s.editValue,
+		EditCursor:       s.editCursor,
+		ActiveTab:        s.activeTab,
+		MihomoConfig:     s.mihomoConfig,
+		MihomoOverrides:  cloneOverridesMap(s.draftOverrides),
+		MihomoDirty:      s.HasUnsavedOverrides(),
+		MihomoSaving:     s.overridesSaving,
+		MihomoLoaded:     s.mihomoLoaded,
+		MihomoLoadErr:    s.mihomoLoadErr,
+		MihomoFromFile:   s.mihomoFromFile,
+		SyncModal:        s.syncModal,
+		ThemeModal:       s.themeModal,
+		UninstallModal:   s.uninstallModal,
+		DeviceAliasModal: s.deviceAliasModal,
+		latestVersion:    s.latestVersion,
+		brandingFrame:    s.brandingFrame,
+		brandingRipples:  s.brandingRipples,
 	}
 }
 
@@ -206,6 +208,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		if s.uninstallModal.Open {
 			return s, nil
 		}
+		if s.deviceAliasModal.Open {
+			return s.handleDeviceAliasScroll(msg.Up), nil
+		}
 		if s.themeModal.Open {
 			return s.handleThemeModalScroll(msg.Up), nil
 		}
@@ -216,6 +221,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	case messages.PageMouseClickMsg:
 		if s.uninstallModal.Open {
 			return s.handleUninstallModalClick(msg.X, msg.Y, msg.Width, msg.Height)
+		}
+		if s.deviceAliasModal.Open {
+			return s.handleDeviceAliasClick(msg.X, msg.Y, msg.Width, msg.Height)
 		}
 		if s.themeModal.Open {
 			return s.handleThemeModalClick(msg.X, msg.Y, msg.Width, msg.Height)
@@ -228,6 +236,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 	case tea.KeyMsg:
 		if s.uninstallModal.Open {
 			return s.handleUninstallModalKey(msg)
+		}
+		if s.deviceAliasModal.Open {
+			return s.handleDeviceAliasKey(msg)
 		}
 		if s.themeModal.Open {
 			return s.handleThemeModalKey(msg)
@@ -283,6 +294,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			}
 			if s.activeTab == 0 && s.activeKeys()[s.selectedSetting] == "theme" {
 				return s.OpenThemeModal(), nil
+			}
+			if s.activeTab == 0 && s.activeKeys()[s.selectedSetting] == "device-alias" {
+				return s.OpenDeviceAliasModal(), nil
 			}
 			s.editMode = true
 			s.editValue = s.getEditValue(s.Config, s.activeKeys()[s.selectedSetting])
@@ -369,6 +383,9 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 			feedback = noticeCmd(i18n.T("settings.toast.save_failed"), messages.NoticeError)
 		}
 	}
+	if s.activeTab == 0 && s.activeKeys()[settingIdx] == "device-alias" {
+		return s.OpenDeviceAliasModal(), nil
+	}
 	if s.activeTab == 0 && settingIdx == ThemeSettingIndex() {
 		valueStartX := settingsContainerLeft + 2 + settingsRowPaddingLeft + settingLabelWidth(pageWidth)
 		if pageX >= valueStartX {
@@ -378,6 +395,9 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 
 	now := time.Now()
 	if s.doubleClickDetector.IsDoubleClick(struct{}{}, settingIdx, now) {
+		if s.activeTab == 0 && s.activeKeys()[settingIdx] == "device-alias" {
+			return s.OpenDeviceAliasModal(), nil
+		}
 		if s.activeTab == 0 && settingIdx == ThemeSettingIndex() {
 			return s.OpenThemeModal(), nil
 		}
@@ -1086,11 +1106,12 @@ func (s State) ClearActionStates() State {
 // InputCapture declares which input belongs to the current page mode.
 func (s State) InputCapture() common.InputCapture {
 	syncInput := s.syncModal.Mode == syncModeExportPath || s.syncModal.Mode == syncModeImportPath || s.syncModal.Mode == syncModePullRevision || s.syncModal.Mode == syncModePGConfig
-	textInput := s.editMode || (s.syncModal.Open && syncInput)
+	aliasInput := s.deviceAliasModal.Open && s.deviceAliasModal.Mode == aliasModeForm
+	textInput := s.editMode || (s.syncModal.Open && syncInput) || aliasInput
 	return common.InputCapture{
-		Active:    s.editMode || s.syncModal.Open || s.themeModal.Open || s.uninstallModal.Open,
-		Modal:     s.syncModal.Open || s.themeModal.Open || s.uninstallModal.Open,
-		Help:      textInput || s.uninstallModal.Open,
+		Active:    s.editMode || s.syncModal.Open || s.themeModal.Open || s.uninstallModal.Open || s.deviceAliasModal.Open,
+		Modal:     s.syncModal.Open || s.themeModal.Open || s.uninstallModal.Open || s.deviceAliasModal.Open,
+		Help:      textInput || s.uninstallModal.Open || s.deviceAliasModal.Open,
 		Interrupt: (textInput && !s.syncModal.Busy) || s.uninstallModal.Busy,
 	}
 }

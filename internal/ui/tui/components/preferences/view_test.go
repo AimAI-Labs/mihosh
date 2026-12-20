@@ -26,8 +26,8 @@ func TestRenderSettingsPagePreservesLayout(t *testing.T) {
 	}, 80, 20))
 
 	lines := strings.Split(rendered, "\n")
-	if len(MihoshSettingKeys) != 6 || MihoshSettingKeys[5] != "border-style" {
-		t.Fatalf("expected six setting keys ending in border-style, got %v", MihoshSettingKeys)
+	if len(MihoshSettingKeys) != 8 || MihoshSettingKeys[5] != "border-style" || MihoshSettingKeys[6] != "proxy-bypass" || MihoshSettingKeys[7] != "device-alias" {
+		t.Fatalf("expected eight setting keys ending in border-style/proxy-bypass/device-alias, got %v", MihoshSettingKeys)
 	}
 	if MihoshSettingKeys[3] != "auto-refresh-interval" {
 		t.Fatalf("expected auto-refresh-interval setting key, got %q", MihoshSettingKeys[3])
@@ -54,7 +54,7 @@ func TestSettingsLogoUsesAvailableSpace(t *testing.T) {
 	}{
 		{"wide", 80, 32, asciiLastLine, "https://github.com/AimAI-Labs/mihosh"},
 		{"narrow", 36, 32, "mihosh", "github.com/AimAI-Lab~"},
-		{"short", 80, 18, "mihosh", "https://github.com/AimAI-Labs/mihosh"},
+		{"short", 80, 22, "mihosh", "https://github.com/AimAI-Labs/mihosh"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			view := RenderSettingsPage(state, tc.width, tc.height)
@@ -100,7 +100,7 @@ func TestSettingsUpdateReminderPulsesWithoutMoving(t *testing.T) {
 
 func TestSettingsBrandingBackdrop(t *testing.T) {
 	state := PageState{Config: &config.Config{}}
-	for _, size := range [][2]int{{80, 32}, {36, 32}, {80, 18}, {24, 18}, {160, 32}} {
+	for _, size := range [][2]int{{80, 32}, {36, 32}, {80, 22}, {24, 22}, {160, 32}} {
 		width, height := size[0], size[1]
 		state.brandingFrame = 0
 		static := strings.Split(ansi.Strip(RenderSettingsPage(state, width, height)), "\n")

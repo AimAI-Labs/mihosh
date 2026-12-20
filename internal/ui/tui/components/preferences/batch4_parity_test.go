@@ -7,6 +7,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestBatch4SyncModalRedactAndPullRevision(t *testing.T) {
@@ -32,4 +33,26 @@ func TestBatch4SyncModalRedactAndPullRevision(t *testing.T) {
 	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	assert.True(t, s.syncModal.StatusErr)
 	assert.Equal(t, syncModePullRevision, s.syncModal.Mode)
+}
+
+func TestBatch4DeviceAliasModalAndUpdateCheckKey(t *testing.T) {
+	i18n.Init()
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	cfgSvc := service.NewConfigService()
+	s := NewState(cfgSvc, nil)
+
+	// Open device alias modal, add 192.168.1.10 -> Laptop, then delete
+	s = s.OpenDeviceAliasModal()
+	assert.True(t, s.InputCapture().Modal)
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	assert.Equal(t, aliasModeForm, s.deviceAliasModal.Mode)
+	s.deviceAliasModal.IPValue = "192.168.1.10"
+	s.deviceAliasModal.AliasValue = "Laptop"
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	assert.Equal(t, aliasModeList, s.deviceAliasModal.Mode)
+	require.NotNil(t, s.Config)
+	assert.Equal(t, "Laptop", s.Config.DeviceAliases["192.168.1.10"])
+
+	s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	assert.Empty(t, s.Config.DeviceAliases)
 }

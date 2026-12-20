@@ -304,6 +304,7 @@ func (m Model) dispatchToPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.nodesState = m.nodesState.UpdateTestConfig(newCfg.TestURL, newCfg.Timeout)
 				m.connsState = m.connsState.UpdateTimeout(newCfg.Timeout)
 			}
+			m.connsState = m.connsState.SetDeviceAliases(newCfg.DeviceAliases)
 		}
 	}
 	return m, cmd

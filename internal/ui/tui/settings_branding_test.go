@@ -42,7 +42,7 @@ func TestSettingsBrandingTicksOnlyOnSettingsPage(t *testing.T) {
 
 func TestClickCurrentVersionChecksForUpdates(t *testing.T) {
 	i18n.Init()
-	m := Model{currentPage: layout.PageSettings, config: &config.Config{}, width: 36, height: 25}
+	m := Model{currentPage: layout.PageSettings, config: &config.Config{}, width: 36, height: 28}
 	m.onPageChange()
 	for y, line := range strings.Split(ansi.Strip(m.View()), "\n") {
 		if at := strings.Index(line, "Mihosh "+model.Version); at >= 0 {

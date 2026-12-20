@@ -2199,5 +2199,20 @@
   "settings.sync.redact_on": "脱敏: 开",
   "settings.sync.redact_off": "脱敏: 关",
   "settings.sync.toggle_redact": "切换脱敏",
-  "settings.sync.revision_label": "历史版本号（留空拉取最新）"
+  "settings.sync.revision_label": "历史版本号（留空拉取最新）",
+  "settings.label.proxy-bypass": "代理白名单",
+  "settings.label.device-alias": "设备别名",
+  "settings.desc.proxy_bypass": "逗号分隔的 NO_PROXY 主机/网段（留空恢复默认）",
+  "settings.desc.device_alias": "将局域网源 IP 映射为 TopN 可读设备名",
+  "settings.alias.title": "设备别名",
+  "settings.alias.count_empty": "未配置",
+  "settings.alias.count": "%d 条别名",
+  "settings.alias.empty": "暂未配置任何设备别名",
+  "settings.alias.ip_label": "源 IP",
+  "settings.alias.name_label": "别名",
+  "settings.alias.add": "新增",
+  "settings.alias.edit": "编辑",
+  "settings.alias.delete": "删除",
+  "settings.alias.saved": "已保存 %s 的设备别名",
+  "settings.alias.deleted": "已删除 %s 的设备别名"
 }

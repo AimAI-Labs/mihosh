@@ -27,7 +27,7 @@ const mihoshLogo = ` __  __  ___  _   _   ___   ____  _   _
 | |  | | | | |  _  || |_| | ___) |  _  |
 |_|  |_||___||_| |_| \___/ |____/|_| |_|`
 
-var MihoshSettingKeys = []string{"test-url", "timeout", "language", "auto-refresh-interval", "theme", "border-style"}
+var MihoshSettingKeys = []string{"test-url", "timeout", "language", "auto-refresh-interval", "theme", "border-style", "proxy-bypass", "device-alias"}
 var MihomoSettingKeys = []string{"external-controller", "secret", "mixed-port", "allow-lan", "log-level"}
 
 func GetSettingLabel(key string) string {
@@ -48,6 +48,10 @@ func GetSettingLabel(key string) string {
 		return i18n.T("settings.label.theme")
 	case "border-style":
 		return i18n.T("settings.label.border-style")
+	case "proxy-bypass":
+		return i18n.T("settings.label.proxy-bypass")
+	case "device-alias":
+		return i18n.T("settings.label.device-alias")
 	case "mixed-port":
 		return i18n.T("settings.label.mixed-port")
 	case "allow-lan":
@@ -70,20 +74,21 @@ type PageState struct {
 	EditValue       string
 	EditCursor      int
 
-	ActiveTab       int
-	MihomoConfig    *model.MihomoConfig
-	MihomoOverrides map[string]string
-	MihomoDirty     bool
-	MihomoSaving    bool
-	MihomoLoaded    bool
-	MihomoLoadErr   error
-	MihomoFromFile  bool // API 不可达时从 YAML 文件降级读取
-	SyncModal       SyncModalState
-	ThemeModal      ThemeModalState
-	UninstallModal  UninstallModalState
-	latestVersion   string
-	brandingFrame   int
-	brandingRipples brandingRipples
+	ActiveTab        int
+	MihomoConfig     *model.MihomoConfig
+	MihomoOverrides  map[string]string
+	MihomoDirty      bool
+	MihomoSaving     bool
+	MihomoLoaded     bool
+	MihomoLoadErr    error
+	MihomoFromFile   bool // API 不可达时从 YAML 文件降级读取
+	SyncModal        SyncModalState
+	ThemeModal       ThemeModalState
+	UninstallModal   UninstallModalState
+	DeviceAliasModal DeviceAliasModalState
+	latestVersion    string
+	brandingFrame    int
+	brandingRipples  brandingRipples
 }
 
 func (p PageState) activeKeys() []string {
@@ -118,6 +123,13 @@ func GetSettingValue(state PageState, key string) string {
 				return "square"
 			}
 			return "rounded"
+		case "proxy-bypass":
+			return strings.Join(state.Config.ProxyBypass, ",")
+		case "device-alias":
+			if len(state.Config.DeviceAliases) == 0 {
+				return i18n.T("settings.alias.count_empty")
+			}
+			return i18n.Tf("settings.alias.count", len(state.Config.DeviceAliases))
 		}
 	} else if state.ActiveTab == 1 {
 		if state.MihomoOverrides != nil {
@@ -243,6 +255,8 @@ func renderSettingsPage(state PageState, width, height int, standalone bool) str
 	if standalone {
 		if state.UninstallModal.Open {
 			mainContent = buildUninstallModal(state, width, height).Overlay(mainContent, true)
+		} else if state.DeviceAliasModal.Open {
+			mainContent = buildDeviceAliasModal(state, width, height).Overlay(mainContent)
 		} else if state.ThemeModal.Open {
 			mainContent = buildThemeModal(state, width, height).Overlay(mainContent, true)
 		} else if state.SyncModal.Open {
@@ -255,7 +269,7 @@ func renderSettingsPage(state PageState, width, height int, standalone bool) str
 
 func (s State) InlineHelpHints() []common.InlineHelpHint {
 	return buildSettingsInlineHelpHints(PageState{
-		ActiveTab: s.activeTab, SelectedSetting: s.selectedSetting, EditMode: s.editMode, SyncModal: s.syncModal, ThemeModal: s.themeModal, UninstallModal: s.uninstallModal,
+		ActiveTab: s.activeTab, SelectedSetting: s.selectedSetting, EditMode: s.editMode, SyncModal: s.syncModal, ThemeModal: s.themeModal, UninstallModal: s.uninstallModal, DeviceAliasModal: s.deviceAliasModal,
 	})
 }
 
@@ -354,7 +368,7 @@ func renderMihoshBranding(latestVersion string, width, height, frame int, ripple
 
 // buildSettingsInlineHelpHints 根据设置页上下文构建内联帮助条目
 func buildSettingsInlineHelpHints(state PageState) []common.InlineHelpHint {
-	if state.SyncModal.Open || state.ThemeModal.Open || state.UninstallModal.Open {
+	if state.SyncModal.Open || state.ThemeModal.Open || state.UninstallModal.Open || state.DeviceAliasModal.Open {
 		return nil
 	}
 	// 编辑模式：根据是否语言项分流

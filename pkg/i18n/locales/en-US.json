@@ -2199,5 +2199,20 @@
   "settings.sync.redact_on": "Redact: ON",
   "settings.sync.redact_off": "Redact: OFF",
   "settings.sync.toggle_redact": "Toggle Redact",
-  "settings.sync.revision_label": "Revision number (blank = latest)"
+  "settings.sync.revision_label": "Revision number (blank = latest)",
+  "settings.label.proxy-bypass": "Proxy Bypass",
+  "settings.label.device-alias": "Device Aliases",
+  "settings.desc.proxy_bypass": "Comma-separated NO_PROXY hosts/CIDRs (blank resets to defaults)",
+  "settings.desc.device_alias": "Map LAN source IPs to friendly names in TopN views",
+  "settings.alias.title": "Device Aliases",
+  "settings.alias.count_empty": "None",
+  "settings.alias.count": "%d aliases",
+  "settings.alias.empty": "No device aliases configured yet",
+  "settings.alias.ip_label": "Source IP",
+  "settings.alias.name_label": "Alias",
+  "settings.alias.add": "Add",
+  "settings.alias.edit": "Edit",
+  "settings.alias.delete": "Delete",
+  "settings.alias.saved": "Saved alias for %s",
+  "settings.alias.deleted": "Deleted alias for %s"
 }
