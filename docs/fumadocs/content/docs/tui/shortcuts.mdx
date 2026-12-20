@@ -25,6 +25,7 @@ Mihosh provides a set of global and local shortcuts to ensure you can operate ef
 | Shortcut | Function |
 | --- | --- |
 | `b` | Select fastest tested node in the current group |
+| `u` | Clear a fixed node on the selected automatic group |
 | `P` / `H` | Pin or hide the selected policy group |
 | `Ctrl+H` | Toggle showing hidden policy groups |
 | `i` | Open Node Detail Inspector (protocol metadata & latency history) |
@@ -36,6 +37,7 @@ Mihosh provides a set of global and local shortcuts to ensure you can operate ef
 | Shortcut | Function |
 | --- | --- |
 | `a` | Create a custom routing rule from the selected connection |
+| `T` | Open Route X-Ray Trace for the selected connection |
 | `g` | Cycle Top-N aggregation dimension (Traffic tab) |
 | `e` | Open custom site latency test editor (Traffic tab) |
 | `U` / `D` | Open unlock probe dialog (`U`) or DNS query dialog (`D`) |
@@ -47,7 +49,27 @@ Mihosh provides a set of global and local shortcuts to ensure you can operate ef
 | --- | --- |
 | `x` | Toggle runtime disable state for the selected rule |
 | `m` | Open Rule Match Simulator |
+| `T` | Open Route X-Ray Trace for the selected rule payload |
 | `p` | View rule providers |
 | `n` / `d` | Add rule (`n`) or delete selected rule (`d`) |
+
+### Logs
+
+| Shortcut | Function |
+| --- | --- |
+| `p` / `Space` | Pause or resume live log stream |
+| `[` / `]` | Decrease or increase log level |
+| `a` | Create a custom routing rule from the selected log |
+| `r` / `g` | Jump to matched rule (`r`) or policy group (`g`) |
+| `T` | Open Route X-Ray Trace for the selected log |
+| `E` | Export filtered logs (`0600`) to `<configDir>/exports/` |
+
+### Subscriptions
+
+| Shortcut | Function |
+| --- | --- |
+| `n` / `T` | Add URL/local file/share URI (`n`) or create from starter template (`T`) |
+| `u` / `U` | Update selected (`u`) or batch update all remote subscriptions (`U`) |
+| `m` / `c` / `H` | Edit `merge.yaml` (`m`), view file/diff (`c`), or snapshot history (`H`) |
 
 Each page may also have specific contextual shortcut operations at the bottom level (like pressing keys to close a connection on the connections page). You can view these in the help bar at the bottom or by pressing `?` to invoke the shortcut reference overlay.

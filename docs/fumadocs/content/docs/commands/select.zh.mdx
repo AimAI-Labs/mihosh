@@ -3,12 +3,13 @@ title: mihosh select
 description: 切换代理组中的活跃节点。
 ---
 
-`mihosh select` 命令用于在指定代理组中切换活跃节点。
+`mihosh select` 命令用于在指定代理组中切换活跃节点，或配合 `--unfix` 解除自动策略组（`URLTest` / `Fallback`）上的手动固定节点。
 
 ## 用法
 
 ```bash
-mihosh select <group> <node>
+mihosh select <group> <node> [flags]
+mihosh select --unfix <group> [flags]
 ```
 
 ## 参数
@@ -16,7 +17,14 @@ mihosh select <group> <node>
 | 参数 | 说明 |
 | --- | --- |
 | `<group>` | 代理组名称，例如 `Proxy`、`Auto` 等 |
-| `<node>` | 目标节点名称，需为该代理组中的有效节点 |
+| `<node>` | 目标节点名称，需为该代理组中的有效节点（使用 `--unfix` 时省略） |
+
+## 选项
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--unfix` | | `false` | 调用 `DELETE /proxies/{group}` 解除自动策略组的固定节点，恢复自动选择 |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
 ## 示例
 
@@ -46,6 +54,13 @@ mihosh list
 mihosh select "节点选择" "日本 01"
 ```
 
+### 解除自动策略组的固定节点
+
+```bash
+mihosh select --unfix Auto
+mihosh select --unfix Auto -o json
+```
+
 <Callout type="warn">
-如果指定的代理组不存在或节点名称不在该组中，命令将返回错误提示。
+如果指定的代理组不存在或节点名称不在该组中，命令将返回错误提示。解除固定需要内核支持 `DELETE /proxies/{group}`，旧版内核会返回不支持提示。已保存的远端控制器在 `runtime-control` 权限下也支持执行 `--unfix`。
 </Callout>

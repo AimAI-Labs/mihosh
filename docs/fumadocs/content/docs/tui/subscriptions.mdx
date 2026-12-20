@@ -7,13 +7,16 @@ description: Manage remote proxy subscriptions
 
 | Shortcut | Description |
 | --- | --- |
-| `↑` / `↓` | Move selection up or down in the subscription or rule-set list |
-| `u` | Immediately pull and update the currently selected subscription or rule-set |
-| `m` | Open override settings |
-| `c` | View configuration file |
-| `n` | Add a new rule |
-| `e` | Edit rule |
-| `d` | Delete rule |
+| `↑` / `↓` | Move selection up or down in the subscription list |
+| `u` / `U` | Refresh selected subscription (`u`) or batch update all remote subscriptions (`U`) |
+| `m` | Open override settings (`merge.yaml`) |
+| `c` | View source/activated configuration file or diff |
+| `H` | Open snapshot history and rollback |
+| `n` | Add subscription (HTTP(S) URL, local file path, or proxy share URIs) |
+| `T` | Create a new local profile from the built-in Mihomo starter template |
+| `e` | Edit selected subscription |
+| `d` | Delete selected subscription |
+| `v` | Toggle card and list views |
 | `/` | Search for a specific subscription name |
 
 ## Updating and applying
@@ -21,6 +24,12 @@ description: Manage remote proxy subscriptions
 Refresh downloads the source and validates the generated configuration when a local Mihomo binary is available. An invalid update keeps the last usable source and running configuration. If validation is unavailable, the new download stays in a separate candidate and shows **Awaiting validation**. Press `Enter` on the subscription to apply it. A candidate replaces the source after Mihomo accepts it, and previous sources remain available in the subscription history.
 
 The Subscriptions page stays available while the core is disconnected. Cards show the latest attempt, last successful download, apply status, and **subscription health alerts** (highlighting `expiring_soon`, `expired`, `quota_low`, or `quota_exhausted` states from subscription headers). Completed updates report a **diff summary** with added, removed, and total proxy and rule counts. Open the batch notice for per-subscription failures.
+
+## Direct URI import & starter templates
+
+When adding a subscription (`n`), you can paste plaintext single- or multi-line proxy share URIs directly into the source field—supporting `vmess://`, `vless://`, `trojan://`, `ss://` (SIP002, plain, and legacy full-base64 with basic plugin options), `hysteria2://` / `hy2://`, and `tuic://`. Fragment names are URL-decoded and duplicate node names are automatically suffixed (`name-2`, `name-3`, ...).
+
+Press `T` to create a local profile directly from the built-in Mihomo starter YAML template without creating a file on disk first, then edit it with `m` or `e`. Both flows integrate with validation, snapshots, and diff previews.
 
 ## Local files and previews
 

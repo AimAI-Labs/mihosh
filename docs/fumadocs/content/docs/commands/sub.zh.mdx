@@ -12,7 +12,15 @@ mihosh sub activate Work --output json
 mihosh sub list --output table
 ```
 
-本地配置可用 `mihosh sub add Work /path/to/profile.yaml` 添加。需要指定订阅时可使用名称或 UID。旧配置包含同名订阅时，请指定 UID。
+本地配置可用 `mihosh sub add Work /path/to/profile.yaml` 添加。如需直接基于内置 Mihomo 最小分流模板创建本地配置（无需预先创建磁盘文件），可传入 `--template`（与 `[source]` 及 `--stdin` 互斥）：
+
+```bash
+mihosh sub add Starter --template --output json
+```
+
+也支持直接传入明文单行/多行代理分享 URI 或 base64 订阅（覆盖 `vmess://`、`vless://`、`trojan://`、`ss://`（SIP002 / plain / legacy 及基础 plugin 参数）、`hysteria2://`/`hy2://`、`tuic://`）；`#fragment` 节点名会自动 URL 解码并对重名追加序号去重（如 `name`、`name-2`）。
+
+需要指定订阅时可使用名称或 UID。旧配置包含同名订阅时，请指定 UID。
 
 `mihosh sub update --all` 更新所有远程订阅，任何一项失败都会返回非零退出码。JSON 输出包含各订阅的 UID、更新阶段、**变更摘要**（节点与规则的新增、移除及总数）与**健康状态**。当订阅响应头包含流量或过期信息时，`mihosh sub list` 与 `update` 还会展示健康状态标识（`ok`、`expiring_soon`、`expired`、`quota_low`、`quota_exhausted`）。`pending` 表示待验证，可显式应用。列表中的上次成功时间和最近尝试时间均使用 Unix 秒。托管内核停止时，`activate` 返回的 `waiting` 表示配置已保存，等待内核启动。
 

@@ -5,16 +5,27 @@ description: Monitor Mihomo core logs in real-time
 
 ## Shortcuts
 
-To quickly locate issues within massive logs, you can use the following shortcuts:
+To quickly locate, inspect, and act on issues within real-time logs, you can use the following shortcuts:
 
 | Shortcut | Description |
 | --- | --- |
-| `↑` / `↓` | Scroll the log list |
-| `Enter` | Pop up full JSON details for the currently selected log (supports mouse scrolling) |
-| `c` | Clear all historical logs from the screen |
-| `/` | Open the keyword search/filter box to highlight log lines containing specific text |
+| `↑` / `↓` | Scroll the log list (or scroll inside Log Details) |
+| `←` / `→` | Scroll long log lines horizontally |
+| `[` / `]` | Decrease or increase minimum log level (`debug` / `info` / `warning` / `error` / `silent`) |
+| `p` / `Space` | Pause or resume live log streaming |
+| `Enter` | Open the structured **Log Details** modal (clickable footer actions) |
+| `a` | Open the quick-rule builder prefilled from the selected log's destination host/IP |
+| `r` | Jump to the matched rule (and open the Rule Provider for `RULE-SET` matches) |
+| `g` | Jump to the matched policy group on the Nodes page |
+| `T` | Open **Route X-Ray Trace** prefilled with the selected log's destination host/IP |
+| `E` | Export currently filtered/frozen logs atomically (`0600`) to `<configDir>/exports/` |
+| `c` | Clear logs in list view, or copy raw log payload inside Log Details |
+| `/` | Open the keyword/regex/fuzzy search box |
 
 ## Interface Features
 
-- **Color Coding**: Different log levels (e.g., Info, Warning, Error) are highlighted with different colors for quick visual localization.
-- **JSON Details View**: Many logs contain deeply nested structural data. Pressing `Enter` brings up a modal that elegantly presents complex internal information.
+- **Color Coding**: Different log levels (`debug`, `info`, `warning`, `error`, `silent`) are highlighted with semantic theme colors for quick scanning.
+- **IPv4 & IPv6 Parsing**: Routing logs with both IPv4 (`172.18.0.6:39412`) and bracketed IPv6 (`[::1]:54321`, `[2606:4700::1]:443`) endpoints are parsed into protocol, source address/app, destination, normalized rule, and proxy chain.
+- **Structured Log Details**: Pressing `Enter` displays parsed fields above the timestamped raw payload, with clickable footer hints for `a` (Add Rule), `r` (Rule), `g` (Group), `c` (Copy), and `Esc` (Close).
+- **Safe Log Export (`E`)**: Exports only filtered runtime log entries with owner-only `0600` permissions and excludes controller secrets.
+- **Read-Only & Remote Guards**: Quick-rule creation (`a`) is automatically disabled on read-only or remote controllers with a clear warning notice.

@@ -1,0 +1,56 @@
+---
+title: mihosh trace
+description: 执行全链路路由 X 光诊断，串联 DNS、规则命中、策略链、延迟与可选主动探测。
+---
+
+`mihosh trace` 命令可一次性诊断目标域名、URL 或 IP 在 Mihomo 中的完整路由路径——串联 DNS 解析、顺序规则评估、递归策略链与链式代理（`dialer-proxy`）、叶子节点历史延迟以及可选的主动代理 HTTP/TLS 探测。
+
+默认情况下，`trace` 仅执行只读控制器查询，**不会向目标地址发起主动外网 HTTP 请求**；只有显式传入 `--probe` 时才会执行探测。
+
+## 用法
+
+```bash
+mihosh trace <target> [flags]
+```
+
+## 参数
+
+| 参数 | 说明 |
+| --- | --- |
+| `<target>` | 目标域名、URL（如 `https://api.github.com/v1`）、`host:port` 或 IP 地址 |
+
+## 选项
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--type` | | `A` | DNS 查询记录类型（如 `A`、`AAAA`） |
+| `--port` | | | 覆盖目标端口用于 `DST-PORT` 规则匹配 |
+| `--process` | | | 指定进程名用于 `PROCESS-NAME` 规则匹配 |
+| `--probe` | | `false` | 显式通过 Mihomo 代理发起一次 HTTP/TLS 与出口 IP 探测 |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+同时支持全局 `--controller` / `-c` 选项，用于诊断已保存或显式指定的远端控制器。
+
+## 诊断阶段
+
+1. **DNS**：当目标包含域名时调用 Mihomo `/dns/query`（标记 Fake-IP、内网或回环地址，并将解析出的 IP 自动带入后续 `IP-CIDR` 匹配）。
+2. **规则命中**：按运行时规则顺序模拟评估，输出首条命中规则。若命中项前存在未展开的动态规则（`RULE-SET`、`GEOSITE`、`GEOIP`），会明确给出预警提示。
+3. **策略链与链式代理**：递归展开策略组直至叶子节点，标注被手动固定的自动组 `[FIXED]`，内置环路保护，并在本机实例下附带已配置的 `dialer-proxy` 链路。
+4. **延迟统计**：汇总叶子节点的历史测速样本（`latest`、`min`、`avg`、`max`、样本数与超时次数）。
+5. **主动探测（`--probe`）**：经 Mihomo 混合端口发起一次 HTTP `HEAD` 请求与出口 IP 查询，输出状态码、TLS 版本、耗时及出口归属地。
+
+## 示例
+
+```bash
+# 只读全链路诊断
+mihosh trace api.github.com
+
+# 指定 AAAA 记录并以表格格式输出
+mihosh trace https://api.example.com/v1 --type AAAA -o table
+
+# 显式开启主动代理探测并输出 JSON
+mihosh trace https://api.github.com --probe -o json
+
+# 诊断已保存的远端控制器
+mihosh trace example.com -c prod-server
+```

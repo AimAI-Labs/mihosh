@@ -1,0 +1,56 @@
+---
+title: "mihosh trace"
+description: Run a full-path routing X-ray trace covering DNS, rules, policy chain, latency, and optional proxy probe.
+---
+
+The `mihosh trace` command diagnoses how Mihomo routes a target domain, URL, or IP in a single pass—combining DNS lookup, sequential rule evaluation, recursive policy/dialer-proxy chain resolution, leaf latency statistics, and an optional active proxied HTTP/TLS probe.
+
+By default, `trace` performs read-only controller queries and **never sends external HTTP requests to the target** unless `--probe` is explicitly supplied.
+
+## Usage
+
+```bash
+mihosh trace <target> [flags]
+```
+
+## Parameters
+
+| Parameter | Description |
+| --- | --- |
+| `<target>` | Target domain, URL (e.g., `https://api.github.com/v1`), `host:port`, or IP address |
+
+## Options
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--type` | | `A` | DNS query record type (e.g., `A`, `AAAA`) |
+| `--port` | | | Override destination port for `DST-PORT` rule matching |
+| `--process` | | | Specify process name for `PROCESS-NAME` rule matching |
+| `--probe` | | `false` | Explicitly run one active proxied HTTP/TLS and exit IP probe |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+Global `--controller` / `-c` is supported to trace through saved or explicit remote controllers.
+
+## Diagnostic Stages
+
+1. **DNS**: Queries Mihomo `/dns/query` when the target contains a hostname (flags Fake-IP, private, or loopback answers and feeds resolved IPs into downstream `IP-CIDR` matching).
+2. **Rule Match**: Evaluates runtime rules top-down and reports the first matching rule. Preceding unexpanded dynamic rules (`RULE-SET`, `GEOSITE`, `GEOIP`) are surfaced as explicit warnings because they may match first inside the core.
+3. **Policy & Dialer Chain**: Recursively resolves the matched policy group to the leaf node, highlights `[FIXED]` automatic groups, guards against cycles, and appends configured local `dialer-proxy` chains (when tracing the local instance).
+4. **Latency Stats**: Summarizes the leaf node's recorded delay history (`latest`, `min`, `avg`, `max`, sample count, timeouts).
+5. **Active Probe (`--probe`)**: Runs a single proxied HTTP `HEAD` request and exit IP lookup through Mihomo's mixed port to report status code, TLS version, duration, and exit IP geolocation.
+
+## Examples
+
+```bash
+# Read-only full-path trace
+mihosh trace api.github.com
+
+# Trace a URL with AAAA lookup in table format
+mihosh trace https://api.example.com/v1 --type AAAA -o table
+
+# Trace with an explicit active proxied HTTP/TLS probe in JSON format
+mihosh trace https://api.github.com --probe -o json
+
+# Trace against a saved remote controller
+mihosh trace example.com -c prod-server
+```

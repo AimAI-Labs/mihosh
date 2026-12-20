@@ -15,6 +15,8 @@ description: 诊断 Mihosh 配置、Mihomo API、代理端口与 WebSocket 连�
 6. `mihomo_api`：Mihomo HTTP API 是否可达
 7. `websocket`：Mihomo `/traffic` WebSocket 握手是否正常
 
+在托管模式下，TUI Core 诊断还会检查 `system_proxy` 与 `managed_service`（同时支持 Linux `systemd`/GNOME 与 macOS `launchd`/`networksetup`），以及 Linux 下的 `tun` 状态。
+
 ## 用法
 
 ```bash

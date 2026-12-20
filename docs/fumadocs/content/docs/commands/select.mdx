@@ -3,12 +3,13 @@ title: "mihosh select"
 description: Switch the active node in a proxy group.
 ---
 
-The `mihosh select` command switches the active node within a specified proxy group.
+The `mihosh select` command switches the active node within a specified proxy group, or clears a manually pinned node on an automatic policy group (`URLTest` / `Fallback`) with `--unfix`.
 
 ## Usage
 
 ```bash
-mihosh select <group> <node>
+mihosh select <group> <node> [flags]
+mihosh select --unfix <group> [flags]
 ```
 
 ## Parameters
@@ -16,7 +17,14 @@ mihosh select <group> <node>
 | Parameter | Description |
 | --- | --- |
 | `<group>` | Proxy group name, e.g., `Proxy`, `Auto`, etc. |
-| `<node>` | Target node name, must be a valid node within the group |
+| `<node>` | Target node name, must be a valid node within the group (omitted with `--unfix`) |
+
+## Options
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--unfix` | | `false` | Clear a fixed node on an automatic policy group via `DELETE /proxies/{group}` |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
 ## Examples
 
@@ -46,6 +54,13 @@ mihosh list
 mihosh select "Node Select" "Japan 01"
 ```
 
+### Clear a Fixed Node on an Automatic Group
+
+```bash
+mihosh select --unfix Auto
+mihosh select --unfix Auto -o json
+```
+
 <Callout type="warn">
-If the specified proxy group does not exist or the node name is not in that group, the command will return an error.
+If the specified proxy group does not exist or the node name is not in that group, the command will return an error. Clearing a fixed node requires a Mihomo core supporting `DELETE /proxies/{group}`; older cores return an unsupported error. On saved remote controllers, `--unfix` is allowed when access is set to `runtime-control`.
 </Callout>

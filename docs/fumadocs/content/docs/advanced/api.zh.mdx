@@ -14,6 +14,7 @@ Mihosh 作为 Mihomo 的客户端，依赖其 RESTful API 进行交互。以下�
 | `/proxies` | GET | 获取所有代理组和节点 |
 | `/proxies/:group` | GET | 获取特定代理组信息 |
 | `/proxies/:group` | PUT | 选择代理节点 |
+| `/proxies/:group` | DELETE | 解除自动策略组的固定节点，恢复自动选择 |
 | `/proxies/:group/delay` | GET | 测试节点延迟 |
 | `/group/:group/delay` | GET | 测试组内所有节点 |
 | `/providers/proxies` | GET | 获取代理集合（proxy provider）列表 |

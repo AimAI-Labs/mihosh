@@ -62,6 +62,10 @@ You can switch between different pages using:
 
 Press `Ctrl+K` or `:` from any page (outside text input fields) to open the fuzzy command palette. Type to search across TUI pages, proxy modes (`rule` / `global` / `direct`), policy groups and nodes, latency tests, and quick settings actions such as cycling `auto_disconnect_on_switch`. Use `↑` / `↓` and `Enter` to execute an entry, or `Esc` to dismiss.
 
+## Route X-Ray Trace
+
+Open **Route X-Ray Trace** from the Command Palette (`Ctrl+K` → **Route X-Ray Trace**) or press `T` in Connections, Rules, or Logs to prefill the selected host/IP/payload. It performs a read-only pass across DNS (`/dns/query`), sequential rule matching (warning on preceding unexpanded `RULE-SET`/`GEOSITE`/`GEOIP` rules), recursive policy/dialer-proxy chains, and recorded leaf latency. Press `/` to edit the target, `p` to opt into one active proxied HTTP/TLS and exit IP probe, `g` to jump to the matched policy group, `u` to unfix a `[FIXED]` auto-group, or `a` to open quick-rule creation.
+
 ## Connection diagnostics
 
 Press `d` on the Core runtime page or on a disconnected page. The diagnostics check the Mihomo controller, WebSocket and proxy port and show the next step for each problem. On supported systems they also check the managed service, system proxy and TUN. Press `Enter` to send a single HTTP request through the proxy to the address shown, or `c` to copy a report with private details removed.
@@ -73,7 +77,7 @@ Press `Alt+C` or click the instance label on the left of the bottom status bar t
 Mihosh verifies reachability and authentication before switching to a remote controller; if authentication fails or the controller is unreachable, the active instance remains unchanged. Each saved controller configures an `"access"` level (`read-only` by default, or `runtime-control` toggled in the edit modal):
 
 - **`read-only`**: View status, nodes, rules, connections, and logs with mutating actions disabled.
-- **`runtime-control`**: Enables safe remote runtime actions (switching nodes/modes, running latency tests, closing connections, disabling rules at runtime, and refreshing providers) while keeping local managed-core, service, and config-file mutations disabled.
+- **`runtime-control`**: Enables safe remote runtime actions (switching nodes/modes, unfixing auto-groups via `DELETE /proxies/{group}`, running latency tests, closing connections, disabling rules at runtime, and refreshing providers) while keeping local managed-core, service, and config-file mutations disabled.
 
 ## Auto-refresh
 

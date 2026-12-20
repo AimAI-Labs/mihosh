@@ -1,14 +1,16 @@
 ---
 title: mihosh service
-description: 在 Linux 上管理 Mihomo 的 systemd 服务并查看日志。
+description: 管理 Mihosh 托管后台服务（Linux systemd / macOS launchd）并查看日志。
 ---
 
 ## 说明
 
-`mihosh service` 命令用于在 Linux 系统上管理 Mihomo 的 systemd 服务和查看服务日志。
+`mihosh service` 命令用于在 Linux 和 macOS 上管理 Mihomo 后台服务与查看服务日志。
 
-- 当 Mihosh 处于**托管模式**且未显式传入 `--unit` 时，命令会自动指向 Mihosh 托管的 `systemd --user` 用户服务（`logs` 自动使用 `journalctl --user`）。
-- 显式传入 `--unit`（或处于外部内核模式）时，命令通过 `systemctl` / `journalctl` 管理指定的系统服务（默认 `mihomo.service`）。
+- 当 Mihosh 处于**托管模式**且未显式传入 `--unit` 时：
+  - **Linux**：自动指向 Mihosh 托管的 `systemd --user` 用户服务（`logs` 自动使用 `journalctl --user`）。
+  - **macOS**：自动指向 Mihosh 托管的用户级 LaunchAgent（`~/Library/LaunchAgents/io.mihosh.<service>.plist`，经由 `launchctl` 管理），`logs` 自动读取或跟踪 `<configDir>/runtime/service.log`。
+- 显式传入 `--unit`（或处于外部内核模式）时，命令仅在 Linux 上通过 `systemctl` / `journalctl` 管理指定的系统服务（默认 `mihomo.service`）。
 
 ## 子命令
 
@@ -20,7 +22,7 @@ description: 在 Linux 上管理 Mihomo 的 systemd 服务并查看日志。
 | `restart` | 重启服务 |
 | `enable` | 开启自动启动 |
 | `disable` | 关闭自动启动 |
-| `logs` | 查看 systemd journal 日志 |
+| `logs` | 查看托管服务日志（Linux 使用 `journalctl --user`，macOS 读取 `runtime/service.log`）或外部 systemd journal 日志 |
 
 ## 选项
 

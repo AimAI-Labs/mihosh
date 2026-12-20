@@ -107,7 +107,9 @@ mihosh core service uninstall --output json
 
 Linux uses a systemd **user service**. `enable` starts it now and on login. `boot` starts it now and additionally invokes `loginctl enable-linger`, which may require authorization. Uninstall removes only the owned unit and retains data; it leaves user lingering unchanged to protect other services. Restart attempts are bounded. Core logs go to the user journal, available through `mihosh service logs`.
 
-After updating Mihosh itself, stop and reinstall the stable service entry. Legacy `mihosh service` commands resolve the managed target when no `--unit` is supplied; explicit units retain their external systemd semantics.
+macOS uses a user-level **LaunchAgent** (`~/Library/LaunchAgents/io.mihosh.<service>.plist`) managed with `launchctl bootstrap/bootout/kickstart/print`. `enable` and `boot` set `RunAtLoad` to `true`; `disable` sets it to `false`. Uninstall boots out and removes only the Mihosh-owned plist while retaining user data. Core logs are written to `<configDir>/runtime/service.log`, available through `mihosh service logs`.
+
+After updating Mihosh itself, stop and reinstall the stable service entry. Legacy `mihosh service` commands resolve the managed target when no `--unit` is supplied; explicit units retain their external systemd semantics on Linux.
 
 ## System proxy, TUN and recovery
 
@@ -123,7 +125,7 @@ mihosh core network-recover --output json
 
 These commands share Core's `y` / `n` / `c` actions and support `--output plain|table|json`. Switches record desired settings; a stopped core does not imply active traffic capture. Running TUN changes validate a candidate and restart under control, restoring the old configuration and preference on failure. Download proxies, shell `on/off`, system proxies and TUN remain separate facilities.
 
-These managed network actions target Linux only. System proxy requires a **managed** Core and uses GNOME GSettings with the logged-in user's D-Bus session; it does not support an external Core or silently elevate with `sudo`. Run it from the desktop user's session, not a root shell without that user's D-Bus environment. Other desktop backends are not supported by this integration. Prior values are saved and restored only for fields still matching Mihosh's applied values, preserving intervening user changes.
+Managed system proxy actions support **Linux** (GNOME GSettings with the logged-in user's D-Bus session) and **macOS** (`networksetup` across active non-disabled network services, updating HTTP/HTTPS/SOCKS proxies and bypass domains with four-key recovery snapshots for rollback). It requires a **managed** Core and does not silently elevate with `sudo`. On Linux, run it from the desktop user's session rather than a root shell without that user's D-Bus environment. Prior values are saved and restored only for fields still matching Mihosh's applied values, preserving intervening user changes. Managed **TUN** mode currently remains Linux-only.
 
 Linux TUN requires `/dev/net/tun`, `iproute2`, and `CAP_NET_ADMIN` on **Mihosh itself** (to pass capabilities to `mihomo`, run the recovery guard, and clean up TUN routes/interfaces on exit), not only on the `mihomo` kernel binary. Grant the recommended file capabilities to the Mihosh binary you actually run:
 
@@ -146,7 +148,8 @@ Managed TUN reserves its own interface name, routing table and rule range after 
 ### Platform limits
 
 - **Windows:** managed Core process support exists, but Mihosh's `system-proxy` and `tun` actions are Linux-only and do not modify Windows proxy settings or create a Windows TUN device. Configure the Windows proxy or Mihomo's own TUN support separately.
-- **macOS and other non-Linux systems:** Mihosh has no system-proxy or TUN host backend. The current managed Core runtime is implemented for Linux and Windows; use an external controller or application-level proxy instead of these managed actions.
+- **macOS:** managed background service (`launchd` user LaunchAgent) and managed `system-proxy` (`networksetup`) are supported. Managed **TUN** mode currently requires Linux; use Mihomo's own TUN support or shell proxy if needed.
+- **Other non-Linux/non-macOS systems:** Mihosh has no system-proxy or TUN host backend. Use an external controller or application-level proxy instead of these managed actions.
 - **No TUN privilege:** `mihosh activate bash` / `mihosh activate zsh` plus `mihosh proxy on` changes only the current shell's proxy environment. It is a no-privilege fallback, not full-system traffic capture.
 
 ## Native verification

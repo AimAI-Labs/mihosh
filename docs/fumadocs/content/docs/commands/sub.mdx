@@ -12,7 +12,15 @@ mihosh sub activate Work --output json
 mihosh sub list --output table
 ```
 
-For a local profile, use `mihosh sub add Work /path/to/profile.yaml`. Commands that take a subscription accept its name or UID. Use the UID when older profiles share a name.
+For a local profile, use `mihosh sub add Work /path/to/profile.yaml`. To create a local profile from the built-in Mihomo starter template without creating a file first, pass `--template` (mutually exclusive with `[source]` and `--stdin`):
+
+```bash
+mihosh sub add Starter --template --output json
+```
+
+You can also pass plaintext single/multi-line proxy share URIs or base64 subscriptions (`vmess://`, `vless://`, `trojan://`, `ss://` SIP002/plain/legacy with basic plugin options, `hysteria2://`/`hy2://`, and `tuic://`). Names are URL-decoded from `#fragment` and deduplicated automatically (`name`, `name-2`, ...).
+
+Commands that take a subscription accept its name or UID. Use the UID when older profiles share a name.
 
 `mihosh sub update --all` refreshes remote subscriptions and returns a nonzero exit code if any update fails. JSON output includes each UID, update stage, **diff summary** (added, removed, and total proxy/rule counts), and **health status**. `mihosh sub list` reports subscription health flags (`ok`, `expiring_soon`, `expired`, `quota_low`, `quota_exhausted`) alongside remaining traffic/expiry metadata when provided by the subscription headers. A `pending` update awaits validation and can be applied explicitly. The list includes the active selection and the last successful download and attempt times as Unix seconds. An activation stage of `waiting` means the configuration was saved for a stopped managed core.
 

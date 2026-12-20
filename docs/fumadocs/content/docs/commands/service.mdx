@@ -1,14 +1,16 @@
 ---
 title: "mihosh service"
-description: Manage Mihomo systemd service and inspect logs on Linux.
+description: Manage Mihosh managed background service (Linux systemd / macOS launchd) and inspect logs.
 ---
 
 ## Description
 
-The `mihosh service` command manages the Mihomo systemd service and views service logs on Linux.
+The `mihosh service` command manages the Mihomo background service and views service logs on Linux and macOS.
 
-- When Mihosh runs in **managed mode** and `--unit` is not explicitly specified, `mihosh service` automatically targets Mihosh's managed `systemd --user` service (and reads logs with `journalctl --user`).
-- When `--unit` is explicitly specified (or in external mode), `mihosh service` manages the specified system unit via `systemctl` / `journalctl` (default: `mihomo.service`).
+- When Mihosh runs in **managed mode** and `--unit` is not explicitly specified:
+  - **Linux**: automatically targets Mihosh's managed `systemd --user` service (and reads logs with `journalctl --user`).
+  - **macOS**: automatically targets Mihosh's managed user LaunchAgent (`~/Library/LaunchAgents/io.mihosh.<service>.plist` via `launchctl`), and `mihosh service logs` reads/tails `<configDir>/runtime/service.log`.
+- When `--unit` is explicitly specified (or in external mode), `mihosh service` manages the specified Linux system unit via `systemctl` / `journalctl` (default: `mihomo.service`).
 
 ## Subcommands
 
@@ -20,7 +22,7 @@ The `mihosh service` command manages the Mihomo systemd service and views servic
 | `restart` | Restart the service |
 | `enable` | Enable the service on startup |
 | `disable` | Disable the service on startup |
-| `logs` | View systemd journal logs |
+| `logs` | View managed service logs (`journalctl --user` on Linux, `runtime/service.log` on macOS) or external systemd journal logs |
 
 ## Options
 
