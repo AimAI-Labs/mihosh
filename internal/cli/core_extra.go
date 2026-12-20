@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -355,5 +356,115 @@ func newCoreExtraCommands(output *string) []*cobra.Command {
 		},
 	})
 
-	return []*cobra.Command{delCmd, extCmd, basicCmd, geoCmd, netCmd}
+	// C16: core config show | set | clear
+	cfgCmd := &cobra.Command{Use: "config"}
+	cfgCmd.AddCommand(&cobra.Command{
+		Use:  "show",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := parseOutputFormat(*output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			overrides, err := service.NewConfigService().ReadMihomoOverrides()
+			if err != nil {
+				return wrapConfigError(err)
+			}
+			masked := make(map[string]string, len(overrides))
+			for k, v := range overrides {
+				if k == "secret" && v != "" {
+					masked[k] = "***"
+				} else {
+					masked[k] = v
+				}
+			}
+			out := cmdOut(cmd)
+			if format == outputFormatJSON {
+				return writeJSON(out, map[string]any{"overrides": masked})
+			}
+			keys := make([]string, 0, len(masked))
+			for k := range masked {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			if len(keys) == 0 {
+				_, err = fmt.Fprintln(out, i18n.T("cli.core.config_empty"))
+				return err
+			}
+			if format == outputFormatTable {
+				tw := newTabWriter(out)
+				_, _ = fmt.Fprintln(tw, "KEY\tVALUE")
+				for _, k := range keys {
+					_, _ = fmt.Fprintf(tw, "%s\t%s\n", k, masked[k])
+				}
+				return tw.Flush()
+			}
+			for _, k := range keys {
+				_, _ = fmt.Fprintf(out, "%s=%s\n", k, masked[k])
+			}
+			return nil
+		},
+	})
+	cfgCmd.AddCommand(&cobra.Command{
+		Use:  "set <key> <value>",
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return applyCoreConfigOverride(cmd, *output, args[0], args[1], false)
+		},
+	})
+	cfgCmd.AddCommand(&cobra.Command{
+		Use:  "clear <key>",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return applyCoreConfigOverride(cmd, *output, args[0], "", true)
+		},
+	})
+
+	return []*cobra.Command{delCmd, extCmd, basicCmd, geoCmd, netCmd, cfgCmd}
+}
+
+func applyCoreConfigOverride(cmd *cobra.Command, output, key, val string, clear bool) error {
+	format, err := parseOutputFormat(output)
+	if err != nil {
+		return wrapParameterError(err)
+	}
+	key = strings.TrimSpace(key)
+	if !clear {
+		if err := service.ValidateMihomoOverride(key, val); err != nil {
+			return wrapParameterError(err)
+		}
+	}
+	cfgSvc := service.NewConfigService()
+	overrides, err := cfgSvc.ReadMihomoOverrides()
+	if err != nil {
+		return wrapConfigError(err)
+	}
+	if overrides == nil {
+		overrides = map[string]string{}
+	}
+	if clear {
+		delete(overrides, key)
+	} else {
+		overrides[key] = val
+	}
+	cfg, err := loadConfigOrDefault()
+	if err != nil {
+		return wrapConfigError(err)
+	}
+	client, err := loadClientWithError(cfg)
+	if err != nil {
+		return wrapParameterError(err)
+	}
+	coreSvc := service.NewCoreService()
+	defer coreSvc.Close()
+	res := cfgSvc.ApplyMihomoOverrides(cmd.Context(), coreSvc, client, overrides)
+	if res.Err != nil {
+		return wrapGeneralError(res.Err)
+	}
+	displayVal := val
+	if key == "secret" && displayVal != "" {
+		displayVal = "***"
+	}
+	return writeFieldResult(cmdOut(cmd), format, i18n.Tf("cli.core.config_done", key),
+		outputField{"key", key}, outputField{"value", displayVal}, outputField{"applied", strconv.FormatBool(res.Applied)})
 }

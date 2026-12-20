@@ -62,6 +62,10 @@ func TestBatch3CoreMaintenanceAndDNSFlush(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, `"enabled": "false"`)
 
+	out, err = runCore("config", "show", "-o", "json")
+	require.NoError(t, err)
+	assert.Contains(t, out, "overrides")
+
 	// core delete without --version returns parameter error
 	_, err = runCore("delete")
 	require.Equal(t, exitCodeParameter, exitCodeForError(err))
