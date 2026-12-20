@@ -3,12 +3,15 @@ title: mihosh select
 description: 切换代理组中的活跃节点。
 ---
 
-`mihosh select` 命令用于在指定代理组中切换活跃节点，或配合 `--unfix` 解除自动策略组（`URLTest` / `Fallback`）上的手动固定节点。
+`mihosh select` 命令用于在指定代理组中切换活跃节点、配合 `--fastest` 自动选择最低延迟节点，或配合 `--unfix` 解除自动策略组（`URLTest` / `Fallback`）上的手动固定节点。
+
+默认情况下，`mihosh select` 会遵守 `auto_disconnect_on_switch`（`none` / `group` / `all`）策略，并在关闭旧连接时返回 `closed` 数量。传入 `--no-disconnect` 可在本次命令中跳过自动断连。
 
 ## 用法
 
 ```bash
 mihosh select <group> <node> [flags]
+mihosh select --fastest <group> [flags]
 mihosh select --unfix <group> [flags]
 ```
 
@@ -17,13 +20,16 @@ mihosh select --unfix <group> [flags]
 | 参数 | 说明 |
 | --- | --- |
 | `<group>` | 代理组名称，例如 `Proxy`、`Auto` 等 |
-| `<node>` | 目标节点名称，需为该代理组中的有效节点（使用 `--unfix` 时省略） |
+| `<node>` | 目标节点名称，需为该代理组中的有效节点（使用 `--unfix` 或 `--fastest` 时省略） |
 
 ## 选项
 
 | 选项 | 简写 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `--unfix` | | `false` | 调用 `DELETE /proxies/{group}` 解除自动策略组的固定节点，恢复自动选择 |
+| `--unfix` | | `false` | 调用 `DELETE /proxies/{group}` 解除自动策略组的固定节点，恢复自动选择（与 `--fastest` 互斥） |
+| `--fastest` | | `false` | 自动选择 `<group>` 中延迟最低的有效节点；若无有效缓存延迟则自动先测速 |
+| `--retest` | | `false` | 在 `--fastest` 选择前强制重新测速整个策略组（遵循 `group_test_urls`） |
+| `--no-disconnect` | | `false` | 本次命令跳过 `auto_disconnect_on_switch` 自动断连策略 |
 | `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
 ## 示例
@@ -32,6 +38,7 @@ mihosh select --unfix <group> [flags]
 
 ```bash
 mihosh select Proxy "香港 01"
+mihosh select Proxy "香港 01" --no-disconnect
 ```
 
 ### 节点名称包含空格
@@ -52,6 +59,13 @@ mihosh list
 
 # 切换到目标节点
 mihosh select "节点选择" "日本 01"
+```
+
+### 自动选择最快节点
+
+```bash
+mihosh select --fastest Proxy
+mihosh select --fastest Proxy --retest -o json
 ```
 
 ### 解除自动策略组的固定节点

@@ -21,6 +21,8 @@ mihosh logs [flags]
 | --- | --- | --- | --- |
 | `--level` | | `info` | Log level filter: `debug`, `info`, `warning`, or `error` |
 | `--lines` | | `0` | Number of log entries to print before exiting (`0` streams continuously) |
+| `--filter` | | | Case-insensitive substring filter matched against log payloads |
+| `--export` | | *(disabled)* | Export captured matching logs on exit (`0600` permissions; retains at most `max(--lines, 1000)` entries). Omit value or pass `auto` for a timestamped file under `<configDir>/exports/`, or pass a directory or file path. Prints the saved path to stderr |
 | `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
 ## Examples
@@ -28,5 +30,8 @@ mihosh logs [flags]
 ```bash
 mihosh logs
 mihosh logs --level debug --lines 20
+mihosh logs --filter github --lines 50
+mihosh logs --filter timeout --lines 100 --export
+mihosh logs --lines 200 --export ./mihomo.log
 mihosh logs -o json --lines 50 | jq '.payload'
 ```

@@ -21,6 +21,8 @@ mihosh logs [flags]
 | --- | --- | --- | --- |
 | `--level` | | `info` | 日志级别过滤：`debug`、`info`、`warning` 或 `error` |
 | `--lines` | | `0` | 输出指定条数后退出（`0` 表示持续实时监听） |
+| `--filter` | | | 对日志内容按忽略大小写的子串过滤 |
+| `--export` | | *（未启用）* | 退出时导出已捕获的匹配日志（`0600` 权限，最多保留 `max(--lines, 1000)` 条）。省略值或传 `auto` 将写入 `<configDir>/exports/` 下的时间戳文件，也可传入目录或文件路径；导出路径输出至 stderr |
 | `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
 ## 示例
@@ -28,5 +30,8 @@ mihosh logs [flags]
 ```bash
 mihosh logs
 mihosh logs --level debug --lines 20
+mihosh logs --filter github --lines 50
+mihosh logs --filter timeout --lines 100 --export
+mihosh logs --lines 200 --export ./mihomo.log
 mihosh logs -o json --lines 50 | jq '.payload'
 ```

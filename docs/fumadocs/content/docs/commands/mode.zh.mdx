@@ -10,8 +10,15 @@ description: 查询或切换 Mihomo 代理模式。
 ## 用法
 
 ```bash
-mihosh mode [rule|global|direct]
+mihosh mode [rule|global|direct] [flags]
 ```
+
+## 选项
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--no-disconnect` | | `false` | 当 `auto_disconnect_on_switch` 为 `all` 时跳过自动关闭所有活跃连接 |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
 ## 支持的模式
 
@@ -24,9 +31,10 @@ mihosh mode [rule|global|direct]
 ```bash
 # 查看当前代理模式
 mihosh mode
+mihosh mode -o json
 
 # 切换代理模式
 mihosh mode rule
-mihosh mode global
-mihosh mode direct
+mihosh mode global --no-disconnect
+mihosh mode direct -o table
 ```

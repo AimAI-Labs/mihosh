@@ -10,8 +10,15 @@ The `mihosh mode` command displays the current proxy mode when called without ar
 ## Usage
 
 ```bash
-mihosh mode [rule|global|direct]
+mihosh mode [rule|global|direct] [flags]
 ```
+
+## Options
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--no-disconnect` | | `false` | Skip closing all active connections when `auto_disconnect_on_switch` is `all` |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
 ## Supported Modes
 
@@ -24,9 +31,10 @@ mihosh mode [rule|global|direct]
 ```bash
 # Show current mode
 mihosh mode
+mihosh mode -o json
 
 # Switch proxy mode
 mihosh mode rule
-mihosh mode global
-mihosh mode direct
+mihosh mode global --no-disconnect
+mihosh mode direct -o table
 ```

@@ -1,16 +1,17 @@
 ---
 title: mihosh connections
-description: 查看当前活跃连接与累计流量。
+description: 查看当前活跃连接、累计流量，并支持关闭连接。
 ---
 
 ## 说明
 
-`mihosh connections` 命令用于列出当前所有活跃连接，以及累计上传与下载流量。
+`mihosh connections` 命令用于列出当前所有活跃连接与累计上传下载流量，并提供 `close` 子命令按 ID、筛选条件或全部关闭连接。
 
 ## 用法
 
 ```bash
 mihosh connections [flags]
+mihosh connections close [id] [flags]
 ```
 
 ## 选项
@@ -19,10 +20,37 @@ mihosh connections [flags]
 | --- | --- | --- | --- |
 | `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
+## 子命令
+
+### `close [id]`
+
+通过以下三种互斥模式之一关闭活跃连接：单个连接 `<id>`、全部连接（`--all`）或组合 AND 筛选条件（`--process`、`--src`、`--proto`、`--chain`）。其中 `--process`、`--src` 与 `--chain` 按不区分大小写的子串匹配。
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--all` | | `false` | 关闭全部活跃连接 |
+| `--process` | | | 按进程名筛选（忽略大小写子串） |
+| `--src` | | | 按源 IP 筛选（忽略大小写子串） |
+| `--proto` | | | 按协议筛选：`tcp` 或 `udp` |
+| `--chain` | | | 按出站代理链成员筛选（忽略大小写子串） |
+| `--output` | `-o` | `plain` | 输出格式：`plain`、`table` 或 `json` |
+
+按条件关闭时，JSON 输出包含 `matched`、`closed` 与 `failed`。
+
 ## 示例
 
 ```bash
 mihosh connections
 mihosh connections -o table
 mihosh connections -o json
+
+# 按 ID 关闭单条连接
+mihosh connections close <id>
+
+# 按组合条件关闭连接
+mihosh connections close --process chrome --proto tcp -o json
+mihosh connections close --src 192.168.1.25 --chain HK
+
+# 关闭所有活跃连接
+mihosh connections close --all
 ```

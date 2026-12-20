@@ -3,12 +3,15 @@ title: "mihosh select"
 description: Switch the active node in a proxy group.
 ---
 
-The `mihosh select` command switches the active node within a specified proxy group, or clears a manually pinned node on an automatic policy group (`URLTest` / `Fallback`) with `--unfix`.
+The `mihosh select` command switches the active node within a specified proxy group, selects the lowest-latency node with `--fastest`, or clears a manually pinned node on an automatic policy group (`URLTest` / `Fallback`) with `--unfix`.
+
+By default, `mihosh select` honors `auto_disconnect_on_switch` (`none` / `group` / `all`) and reports `closed` when existing connections are closed. Pass `--no-disconnect` to skip automatic disconnection for this call.
 
 ## Usage
 
 ```bash
 mihosh select <group> <node> [flags]
+mihosh select --fastest <group> [flags]
 mihosh select --unfix <group> [flags]
 ```
 
@@ -17,13 +20,16 @@ mihosh select --unfix <group> [flags]
 | Parameter | Description |
 | --- | --- |
 | `<group>` | Proxy group name, e.g., `Proxy`, `Auto`, etc. |
-| `<node>` | Target node name, must be a valid node within the group (omitted with `--unfix`) |
+| `<node>` | Target node name, must be a valid node within the group (omitted with `--unfix` or `--fastest`) |
 
 ## Options
 
 | Option | Shorthand | Default | Description |
 | --- | --- | --- | --- |
-| `--unfix` | | `false` | Clear a fixed node on an automatic policy group via `DELETE /proxies/{group}` |
+| `--unfix` | | `false` | Clear a fixed node on an automatic policy group via `DELETE /proxies/{group}` (mutually exclusive with `--fastest`) |
+| `--fastest` | | `false` | Select the lowest-latency valid member in `<group>`; tests the group automatically if no cached positive latency exists |
+| `--retest` | | `false` | Force a fresh group latency test before picking `--fastest` (honors `group_test_urls`) |
+| `--no-disconnect` | | `false` | Skip the `auto_disconnect_on_switch` policy for this invocation |
 | `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
 ## Examples
@@ -32,6 +38,7 @@ mihosh select --unfix <group> [flags]
 
 ```bash
 mihosh select Proxy "Hong Kong 01"
+mihosh select Proxy "Hong Kong 01" --no-disconnect
 ```
 
 ### Node Name with Spaces
@@ -52,6 +59,13 @@ mihosh list
 
 # Switch to the target node
 mihosh select "Node Select" "Japan 01"
+```
+
+### Select the Fastest Node
+
+```bash
+mihosh select --fastest Proxy
+mihosh select --fastest Proxy --retest -o json
 ```
 
 ### Clear a Fixed Node on an Automatic Group

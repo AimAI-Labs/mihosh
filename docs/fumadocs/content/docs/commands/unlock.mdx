@@ -7,7 +7,7 @@ description: Check streaming and AI service unlock status through the Mihomo pro
 
 `mihosh unlock` probes streaming media and AI services through Mihomo's proxy port to inspect regional availability and latency.
 
-In addition to built-in unlock checks, `mihosh unlock` executes any custom endpoints defined under `custom_unlock_probes` in `~/.mihosh/config.yaml`.
+In addition to built-in unlock checks, `mihosh unlock` executes any custom endpoints defined under `custom_unlock_probes` in `~/.mihosh/config.yaml` (for both single-exit checks and multi-node batch checks).
 
 ## Usage
 
@@ -20,6 +20,8 @@ mihosh unlock [flags]
 | Option | Shorthand | Default | Description |
 | --- | --- | --- | --- |
 | `--service` | | | Filter checks by service name (case-insensitive match) |
+| `--list-nodes` | | `false` | List available proxy nodes eligible for multi-node batch unlock testing |
+| `--nodes` | | | Comma-separated node names (or `all`) to test a multi-node unlock matrix (capped at 32 nodes per run; requires a local Mihomo core) |
 | `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
 ## Examples
@@ -28,4 +30,9 @@ mihosh unlock [flags]
 mihosh unlock
 mihosh unlock -o table
 mihosh unlock --service Netflix -o json
+
+# Multi-node unlock matrix (local Mihomo core required)
+mihosh unlock --list-nodes -o table
+mihosh unlock --nodes "HK 01,JP 01" --service Netflix -o json
+mihosh unlock --nodes all -o table
 ```

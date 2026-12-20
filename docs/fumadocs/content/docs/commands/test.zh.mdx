@@ -61,5 +61,5 @@ mihosh test -o json
 ```
 
 <Callout type="info">
-测速目标 URL 和超时时间可通过 `mihosh config set test_url <url>` 和 `mihosh config set timeout <ms>` 修改。
+测速目标 URL 和超时时间可通过 `mihosh config set test_url <url>` 和 `mihosh config set timeout <ms>` 修改。执行策略组测速（`mihosh test group <策略组名>`）时，会优先使用通过 `mihosh group test-url`（或 TUI 节点页 `U`）设置的按组自定义 URL，未设置时回退到全局 `test_url`。
 </Callout>

@@ -1,16 +1,17 @@
 ---
 title: "mihosh connections"
-description: View active proxy connections and total traffic.
+description: View active proxy connections, total traffic, and close connections.
 ---
 
 ## Description
 
-The `mihosh connections` command lists all currently active connections together with total upload and download traffic.
+The `mihosh connections` command lists all currently active connections together with total upload and download traffic, and provides the `close` subcommand to close connections by ID, filter, or all at once.
 
 ## Usage
 
 ```bash
 mihosh connections [flags]
+mihosh connections close [id] [flags]
 ```
 
 ## Options
@@ -19,10 +20,37 @@ mihosh connections [flags]
 | --- | --- | --- | --- |
 | `--output` | `-o` | `plain` | Output format, supports `plain`, `table`, `json` |
 
+## Subcommands
+
+### `close [id]`
+
+Close active connections using one of three mutually exclusive modes: a single connection `<id>`, all connections (`--all`), or combined AND filters (`--process`, `--src`, `--proto`, `--chain`). `--process`, `--src`, and `--chain` use case-insensitive substring matching.
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--all` | | `false` | Close all active connections |
+| `--process` | | | Filter by process name (case-insensitive substring) |
+| `--src` | | | Filter by source IP (case-insensitive substring) |
+| `--proto` | | | Filter by protocol: `tcp` or `udp` |
+| `--chain` | | | Filter by outbound chain entry (case-insensitive substring) |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+Filtered close JSON output reports `matched`, `closed`, and `failed`.
+
 ## Examples
 
 ```bash
 mihosh connections
 mihosh connections -o table
 mihosh connections -o json
+
+# Close a single connection by ID
+mihosh connections close <id>
+
+# Close matching connections (AND filters)
+mihosh connections close --process chrome --proto tcp -o json
+mihosh connections close --src 192.168.1.25 --chain HK
+
+# Close all active connections
+mihosh connections close --all
 ```

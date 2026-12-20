@@ -7,7 +7,7 @@ description: 通过 Mihomo 代理检测流媒体与 AI 服务解锁状态。
 
 `mihosh unlock` 通过当前 Mihomo 代理端口探测流媒体与 AI 服务的区域解锁情况和响应延迟。
 
-除内置探测项外，如果在 `~/.mihosh/config.yaml` 中配置了 `custom_unlock_probes`，自定义探测端点也会一并执行并汇总显示。
+除内置探测项外，如果在 `~/.mihosh/config.yaml` 中配置了 `custom_unlock_probes`，自定义探测端点也会一并执行并汇总显示（单出口检测与多节点批量检测均支持）。
 
 ## 用法
 
@@ -20,6 +20,8 @@ mihosh unlock [flags]
 | 选项 | 简写 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `--service` | | | 按服务名称过滤检测项（不区分大小写） |
+| `--list-nodes` | | `false` | 列出可用于多节点批量解锁检测的代理节点 |
+| `--nodes` | | | 逗号分隔的节点名（或 `all`），并发执行多节点解锁矩阵（单次最多 32 个节点；需本机 Mihomo 核心） |
 | `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
 ## 示例
@@ -28,4 +30,9 @@ mihosh unlock [flags]
 mihosh unlock
 mihosh unlock -o table
 mihosh unlock --service Netflix -o json
+
+# 多节点批量解锁矩阵（需本机 Mihomo 核心）
+mihosh unlock --list-nodes -o table
+mihosh unlock --nodes "HK 01,JP 01" --service Netflix -o json
+mihosh unlock --nodes all -o table
 ```

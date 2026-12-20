@@ -15,7 +15,9 @@ The `mihosh doctor` command runs a health check across Mihosh and Mihomo and exi
 6. `mihomo_api`: Whether Mihomo's HTTP API responds
 7. `websocket`: Whether Mihomo's `/traffic` WebSocket handshake succeeds
 
-In managed mode, the runtime checks in the TUI Core diagnostics also verify `system_proxy` and `managed_service` on both Linux (`systemd` / GNOME) and macOS (`launchd` / `networksetup`), plus `tun` on Linux.
+In local mode, `mihosh doctor` also runs runtime checks: `system_proxy`, plus `managed_service` (Linux `systemd` / macOS `launchd`) and Linux `tun` in managed mode.
+
+When targeting a saved or explicit remote controller via the global `-c` / `--controller` flag, local filesystem config checks and host runtime checks (`system_proxy`, `managed_service`, `tun`) are skipped. Only controller API, WebSocket, proxy port, and optional `--probe` checks are run.
 
 ## Usage
 
@@ -27,12 +29,15 @@ mihosh doctor [flags]
 
 | Option | Shorthand | Default | Description |
 | --- | --- | --- | --- |
+| `--probe` | | `false` | Run an active HTTP egress probe to `https://www.gstatic.com/generate_204` through Mihomo's proxy (reported as `proxy_http`) |
 | `--output` | `-o` | `plain` | Output format, supports `plain`, `table`, `json` |
 
 ## Examples
 
 ```bash
 mihosh doctor
+mihosh doctor --probe
+mihosh doctor -c prod-server --probe -o json
 mihosh doctor -o table
 mihosh doctor -o json
 ```

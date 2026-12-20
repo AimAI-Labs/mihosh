@@ -61,5 +61,5 @@ mihosh test -o json
 ```
 
 <Callout type="info">
-The latency test URL and timeout can be configured via `mihosh config set test_url <url>` and `mihosh config set timeout <ms>`.
+The latency test URL and timeout can be configured via `mihosh config set test_url <url>` and `mihosh config set timeout <ms>`. When testing a group (`mihosh test group <name>`), Mihosh first uses any per-group custom URL configured via `mihosh group test-url` (or `U` on the TUI Nodes page) before falling back to the global `test_url`.
 </Callout>
