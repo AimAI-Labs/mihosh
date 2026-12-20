@@ -107,6 +107,7 @@ func init() {
 	rootCmd.AddCommand(newGroupCommand())
 	rootCmd.AddCommand(newChainCommand())
 	rootCmd.AddCommand(newSiteCommand())
+	rootCmd.AddCommand(newControllerCommand())
 	rootCmd.AddCommand(newUpdateCommand())
 	rootCmd.AddCommand(newUninstallCommand())
 }
@@ -325,6 +326,19 @@ func localizeCommands() {
 				}
 				if f := sub.Flags().Lookup("no-redact"); f != nil {
 					f.Usage = i18n.T("cli.sync.flag_no_redact")
+				}
+			}
+		}
+	}
+	if ctrlCmd, _, err := rootCmd.Find([]string{"controller"}); err == nil && ctrlCmd != nil {
+		ctrlCmd.Short = i18n.T("cli.controller.short")
+		for _, sub := range ctrlCmd.Commands() {
+			if key := "cli.controller." + sub.Name() + ".short"; i18n.T(key) != key {
+				sub.Short = i18n.T(key)
+			}
+			for _, flagName := range []string{"secret", "access", "new-name", "address"} {
+				if f := sub.Flags().Lookup(flagName); f != nil {
+					f.Usage = i18n.T("cli.controller.flag_" + strings.ReplaceAll(flagName, "-", "_"))
 				}
 			}
 		}

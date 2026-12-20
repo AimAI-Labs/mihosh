@@ -2175,5 +2175,22 @@
   "core.service.quick.status": "Status",
   "core.service.logs_title": "Service Logs (read-only)",
   "core.service.logs_loading": "Loading service logs…",
-  "core.service.logs_hint": "Press L to view journalctl service logs (read-only)"
+  "core.service.logs_hint": "Press L to view journalctl service logs (read-only)",
+  "cli.controller.short": "Manage saved remote Mihomo controllers",
+  "cli.controller.list.short": "List saved controllers (secrets hidden)",
+  "cli.controller.add.short": "Add a saved remote controller",
+  "cli.controller.edit.short": "Edit a saved remote controller",
+  "cli.controller.delete.short": "Delete a saved remote controller",
+  "cli.controller.access.short": "Set access mode (read-only|runtime-control)",
+  "cli.controller.check.short": "Verify reachability and version of a saved controller",
+  "cli.controller.flag_secret": "Controller secret token",
+  "cli.controller.flag_access": "Access mode: read-only|runtime-control",
+  "cli.controller.flag_new_name": "New controller alias name",
+  "cli.controller.flag_address": "Controller HTTP(S) address",
+  "cli.controller.empty": "No saved controllers",
+  "cli.controller.saved": "Saved controller %s",
+  "cli.controller.deleted": "Deleted controller %s",
+  "cli.controller.access_done": "Set controller %s access to %s",
+  "cli.controller.check_ok": "Controller %s is reachable (Mihomo %s)",
+  "cli.controller.err_edit_empty": "Specify at least one field (--new-name, --address, --secret, or --access)"
 }

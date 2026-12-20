@@ -2175,5 +2175,22 @@
   "core.service.quick.status": "状态",
   "core.service.logs_title": "服务日志（只读）",
   "core.service.logs_loading": "正在读取服务日志…",
-  "core.service.logs_hint": "按 L 查看 journalctl 服务日志（只读）"
+  "core.service.logs_hint": "按 L 查看 journalctl 服务日志（只读）",
+  "cli.controller.short": "管理已保存的远程 Mihomo 控制器",
+  "cli.controller.list.short": "列出已保存的控制器（隐藏密钥）",
+  "cli.controller.add.short": "新增远程控制器",
+  "cli.controller.edit.short": "编辑已保存的远程控制器",
+  "cli.controller.delete.short": "删除已保存的远程控制器",
+  "cli.controller.access.short": "设置访问权限（read-only|runtime-control）",
+  "cli.controller.check.short": "检测已保存控制器的连通性与版本",
+  "cli.controller.flag_secret": "控制器密钥",
+  "cli.controller.flag_access": "访问权限：read-only|runtime-control",
+  "cli.controller.flag_new_name": "新的控制器别名",
+  "cli.controller.flag_address": "控制器 HTTP(S) 地址",
+  "cli.controller.empty": "暂未保存任何远程控制器",
+  "cli.controller.saved": "已保存控制器 %s",
+  "cli.controller.deleted": "已删除控制器 %s",
+  "cli.controller.access_done": "已将控制器 %s 权限设为 %s",
+  "cli.controller.check_ok": "控制器 %s 可达（Mihomo %s）",
+  "cli.controller.err_edit_empty": "请至少指定一个要修改的字段（--new-name、--address、--secret 或 --access）"
 }
