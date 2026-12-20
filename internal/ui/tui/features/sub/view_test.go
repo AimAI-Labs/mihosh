@@ -40,8 +40,10 @@ func TestRenderedSubscriptionRowsMatchClicksAfterResize(t *testing.T) {
 					ps := state.ToPageState(width, height)
 					grid := layoutSubList(ps)
 					require.Len(t, grid.Widths, viewport.columns)
+					require.Equal(t, width-subScrollWidth, grid.Width)
+					require.Equal(t, -1, grid.ItemAt(width-1, 0))
 					if viewport.columns == 2 {
-						require.Equal(t, grid.Widths[0], grid.Widths[1])
+						require.InDelta(t, grid.Widths[0], grid.Widths[1], 1)
 					}
 					found := 0
 					for y, line := range strings.Split(ansi.Strip(RenderSubPage(ps)), "\n") {
@@ -65,6 +67,24 @@ func TestRenderedSubscriptionRowsMatchClicksAfterResize(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestSubscriptionCardsAlignWithHeader(t *testing.T) {
+	subs := append(sampleSubs(), profile.Profile{UID: "d4", Name: "订阅D"})
+	for _, width := range []int{72, 99, 100, 101, 149, 150, 151, 152} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			page := State{}.ApplySubs(subs, "").ToPageState(width, 48)
+			grid := layoutSubList(page)
+			lines := strings.Split(ansi.Strip(RenderSubPage(page)), "\n")
+			right := lipgloss.Width(lines[0]) - 1
+			require.Equal(t, width-1, right)
+			for _, line := range lines[subFixedLines : subFixedLines+subCardHeight] {
+				require.Equal(t, width, lipgloss.Width(strings.TrimRight(line, " ")), line)
+			}
+			require.Equal(t, len(grid.Widths)-1, grid.ItemAt(right, 0))
+			require.Equal(t, -1, grid.ItemAt(right+1, 0))
+		})
 	}
 }
 

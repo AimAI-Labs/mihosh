@@ -17,17 +17,13 @@ func subCardColumns(width int) int {
 
 func subCardWidths(width int) []int {
 	columns := subCardColumns(width)
-	available := max(1, width-subScrollWidth-common.CardGap*(columns-1))
-	switch columns {
-	case 3:
-		column := available / 3
-		return []int{column, column, available - 2*column}
-	case 2:
-		column := available / 2
-		return []int{column, column}
-	default:
-		return []int{available}
+	available := max(1, width-common.CardGap*(columns-1))
+	widths := make([]int, columns)
+	// 余数从右侧分配，显示滚动条时再从最右列扣除一格。
+	for i := range widths {
+		widths[i] = (available + i) / columns
 	}
+	return widths
 }
 
 func layoutSubList(state PageState) common.CardGrid {
@@ -39,5 +35,10 @@ func subListGrid(total, selected, scrollTop, width, height int, list bool) commo
 	if list {
 		return common.LayoutCardGrid(total, selected, scrollTop, available, 1, max(1, width-subScrollWidth))
 	}
-	return common.LayoutCardGrid(total, selected, scrollTop, available, subCardHeight, subCardWidths(width)...)
+	grid := common.LayoutCardGrid(total, selected, scrollTop, available, subCardHeight, subCardWidths(width)...)
+	if grid.TotalRows > grid.Rows.End-grid.Rows.Start && grid.Width > subScrollWidth {
+		grid.Widths[len(grid.Widths)-1] -= subScrollWidth
+		grid.Width -= subScrollWidth
+	}
+	return grid
 }
