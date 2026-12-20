@@ -1438,6 +1438,10 @@
   "sub.merge_saved_toast": "已保存覆写",
   "sub.merge_applied_toast": "覆写已保存并重载核心",
   "sub.merge_applied_warn_toast": "覆写已保存但语法错误，已忽略覆写并重载",
+  "sub.merge_choice.title": "编辑覆写配置 (merge.yaml)",
+  "sub.merge_choice.global": "全局覆写 (merge.yaml)",
+  "sub.merge_choice.profile": "当前订阅: %s",
+  "sub.merge_choice.edit": "编辑",
 
   "help.section.sub": "订阅管理",
   "help.section.sub_search": "订阅搜索",

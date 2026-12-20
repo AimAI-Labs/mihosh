@@ -144,6 +144,10 @@ func ReadMerge() ([]byte, error) { return profile.ReadMerge() }
 
 func WriteMerge(data []byte) error { return profile.WriteMerge(data) }
 
+func ReadProfileMerge(uid string) ([]byte, error) { return profile.ReadProfileMerge(uid) }
+
+func WriteProfileMerge(uid string, data []byte) error { return profile.WriteProfileMerge(uid, data) }
+
 func ReadMihomoOverridesFrom(data []byte) (map[string]string, error) {
 	return profile.ReadMihomoOverridesFrom(data)
 }
@@ -158,6 +162,10 @@ func ClearedOverrideKeys(before, after map[string]string) []string {
 
 func GenerateSourcePreview(data []byte) (GeneratedConfig, error) {
 	return profile.GenerateSourcePreview(data)
+}
+
+func GenerateSourcePreviewForUID(uid string, data []byte) (GeneratedConfig, error) {
+	return profile.GenerateSourcePreviewForUID(uid, data)
 }
 
 func DiffFiles(before, after string, options FileDiffOptions) []FileDiffRow {

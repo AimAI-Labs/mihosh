@@ -38,7 +38,7 @@ func (v *vimPreview) Run() error {
 	name := "source.yaml"
 	var mergeWarning error
 	if v.activated {
-		generated, err := service.GenerateSourcePreview(data)
+		generated, err := service.GenerateSourcePreviewForUID(v.uid, data)
 		if err != nil {
 			return err
 		}

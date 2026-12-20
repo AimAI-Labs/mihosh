@@ -48,6 +48,7 @@ type State struct {
 	editUID      string
 	editForm     *addForm
 	template     templateModal
+	mergeChoice  mergeChoiceModal
 	deleteUID    string
 	deleting     bool
 	file         fileView
@@ -119,6 +120,7 @@ func (s State) ToPageState(width, height int) PageState {
 		ShowEditForm:    s.showEditForm,
 		EditForm:        editFormVal,
 		Template:        s.template,
+		MergeChoice:     s.mergeChoice,
 		DeleteUID:       s.deleteUID,
 		UpdatingUIDs:    updating,
 		BatchUpdating:   s.batchUpdating,
@@ -147,7 +149,7 @@ func (s State) Mode() int {
 
 // Querying 是否处于输入捕获模式（供主 Model 的 isInputCapturing 判断）。
 func (s State) Querying() bool {
-	return s.filterMode || s.showAddForm || s.showEditForm || s.template.open || s.deleteUID != "" || s.file.mode != fileClosed || s.history.mode != historyClosed
+	return s.filterMode || s.showAddForm || s.showEditForm || s.template.open || s.mergeChoice.open || s.deleteUID != "" || s.file.mode != fileClosed || s.history.mode != historyClosed
 }
 
 // ApplySubs 应用加载的订阅列表与激活 UID，并重建过滤缓存。
@@ -268,6 +270,14 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			s.file.scroll(delta, msg.Width, msg.Height)
 			return s, nil
 		}
+		if s.mergeChoice.open {
+			if msg.Up {
+				s.mergeChoice.selected = 0
+			} else {
+				s.mergeChoice.selected = 1
+			}
+			return s, nil
+		}
 		if s.showAddForm || s.showEditForm {
 			return s.scrollForm(msg)
 		}
@@ -290,6 +300,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		}
 		if s.deleteUID != "" {
 			return s.handleDeleteKey(msg)
+		}
+		if s.mergeChoice.open {
+			return s.handleMergeChoiceKey(msg)
 		}
 		if s.template.open {
 			return s.handleTemplateKey(msg)
@@ -330,7 +343,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		case msg.String() == "U":
 			return s.updateAllRemote()
 		case msg.String() == "m":
-			return s.openMergeExternalEditor()
+			return s.openMergeChoiceModal()
 		case msg.String() == "c":
 			return s.openFileMenu(), nil
 		case msg.String() == "H":
@@ -603,6 +616,9 @@ func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, 
 	if s.deleteUID != "" {
 		return s.clickDeleteConfirm(pageX, pageY)
 	}
+	if s.mergeChoice.open {
+		return s.clickMergeChoice(pageX, pageY, pageWidth, pageHeight)
+	}
 	if s.template.open {
 		return s.clickTemplateModal(pageX, pageY, pageWidth, pageHeight)
 	}
@@ -723,8 +739,8 @@ func (s *State) updateFiltered() {
 func (s State) InputCapture() common.InputCapture {
 	return common.InputCapture{
 		Active:    s.Querying(),
-		Modal:     s.deleteUID != "" || s.template.open,
-		Help:      s.filterMode || s.showAddForm || s.showEditForm || s.template.open,
+		Modal:     s.deleteUID != "" || s.template.open || s.mergeChoice.open,
+		Help:      s.filterMode || s.showAddForm || s.showEditForm || s.template.open || s.mergeChoice.open,
 		Interrupt: s.Querying(),
 	}
 }

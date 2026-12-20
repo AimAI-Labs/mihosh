@@ -302,11 +302,49 @@ func TestDeleteConfirmKeyboardAndOutsideClick(t *testing.T) {
 }
 
 func TestUpdate_MKeyOpensMergeEditor(t *testing.T) {
-	// 按 m 应返回非 nil 命令（tea.ExecProcess 启动外部编辑器）。
+	// 有选中项时按 m 打开全局/当前订阅 merge 选择弹窗；选 1 或 2 启动对应外部编辑器。
 	s := State{}.ApplySubs(sampleSubs(), "")
 	s.selected = 0
-	_, cmd := s.Update(newRuneKey("m"))
-	require.NotNil(t, cmd, "m 应发出打开外部编辑器的命令")
+	s, cmd := s.Update(newRuneKey("m"))
+	require.Nil(t, cmd)
+	require.True(t, s.mergeChoice.open)
+	assert.Equal(t, "a1", s.mergeChoice.uid)
+
+	sGlobal, cmdGlobal := s.Update(newRuneKey("1"))
+	assert.False(t, sGlobal.mergeChoice.open)
+	require.NotNil(t, cmdGlobal, "选择全局覆写应发出打开外部编辑器的命令")
+
+	s, _ = s.Update(newRuneKey("m"))
+	require.True(t, s.mergeChoice.open)
+	sProfile, cmdProfile := s.Update(newRuneKey("2"))
+	assert.False(t, sProfile.mergeChoice.open)
+	require.NotNil(t, cmdProfile, "选择订阅独立覆写应发出打开外部编辑器的命令")
+
+	// 空列表按 m 直接打开全局覆写编辑器。
+	empty := State{}.ApplySubs(nil, "")
+	empty, cmdEmpty := empty.Update(newRuneKey("m"))
+	assert.False(t, empty.mergeChoice.open)
+	require.NotNil(t, cmdEmpty)
+}
+
+func TestMergeEditorTargetProfileWritesPerProfileMerge(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	svc := service.NewProfileService(nil)
+	p, err := svc.AddProfileFromTemplate("MergeProfile")
+	require.NoError(t, err)
+
+	ed := &mergeEditor{
+		command:   []string{"sh", "-c", `printf 'log-level: debug\n' > "$1"`, "sh"},
+		targetUID: p.UID,
+	}
+	require.NoError(t, ed.Run())
+	assert.True(t, ed.changed)
+	got, err := svc.ReadProfileMerge(p.UID)
+	require.NoError(t, err)
+	assert.Equal(t, "log-level: debug\n", string(got))
+	global, err := svc.LoadMerge()
+	require.NoError(t, err)
+	assert.Empty(t, global)
 }
 
 func TestOpenMergeExternalEditor_NoSelection(t *testing.T) {

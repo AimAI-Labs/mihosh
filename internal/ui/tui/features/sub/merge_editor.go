@@ -16,21 +16,26 @@ import (
 )
 
 func (s State) openMergeExternalEditor() (State, tea.Cmd) {
+	return s.openMergeExternalEditorFor("")
+}
+
+func (s State) openMergeExternalEditorFor(targetUID string) (State, tea.Cmd) {
 	command := utils.SplitEditorCommand(utils.ResolveEditor())
 	if len(command) == 0 {
 		return s, func() tea.Msg {
-			return messages.MergeEditFinishedMsg{Err: errors.New(i18n.T("sub.merge_editor.no_editor"))}
+			return messages.MergeEditFinishedMsg{UID: targetUID, Err: errors.New(i18n.T("sub.merge_editor.no_editor"))}
 		}
 	}
-	cmd := &mergeEditor{command: command, activeUID: s.activeUID}
+	cmd := &mergeEditor{command: command, activeUID: s.activeUID, targetUID: targetUID}
 	return s, tea.Exec(cmd, func(err error) tea.Msg {
-		return messages.MergeEditFinishedMsg{Err: err, Changed: cmd.changed, ClearedOverrides: cmd.cleared}
+		return messages.MergeEditFinishedMsg{UID: cmd.targetUID, Err: err, Changed: cmd.changed, ClearedOverrides: cmd.cleared}
 	})
 }
 
 type mergeEditor struct {
 	command        []string
 	activeUID      string
+	targetUID      string
 	changed        bool
 	cleared        []string
 	stdin          io.Reader
@@ -41,16 +46,33 @@ func (e *mergeEditor) SetStdin(r io.Reader)  { e.stdin = r }
 func (e *mergeEditor) SetStdout(w io.Writer) { e.stdout = w }
 func (e *mergeEditor) SetStderr(w io.Writer) { e.stderr = w }
 
+func (e *mergeEditor) read() ([]byte, error) {
+	if e.targetUID != "" {
+		return service.ReadProfileMerge(e.targetUID)
+	}
+	return service.ReadMerge()
+}
+
+func (e *mergeEditor) write(data []byte) error {
+	if e.targetUID != "" {
+		return service.WriteProfileMerge(e.targetUID, data)
+	}
+	return service.WriteMerge(data)
+}
+
 func (e *mergeEditor) Run() error {
 	e.changed, e.cleared = false, nil
-	original, err := service.ReadMerge()
+	original, err := e.read()
 	if err != nil {
 		return err
 	}
-	draft, draftErr := service.NormalizeMergeDraft(original, e.activeUID)
-	if draftErr != nil {
-		// Open the original so the user can repair invalid YAML or convert a legacy file manually.
-		draft = original
+	draft := original
+	if e.targetUID == "" {
+		normalized, draftErr := service.NormalizeMergeDraft(original, e.activeUID)
+		if draftErr == nil {
+			// Open the original when normalization fails so the user can repair it manually.
+			draft = normalized
+		}
 	}
 	dir, err := os.MkdirTemp("", "mihosh-merge-")
 	if err != nil {
@@ -74,7 +96,7 @@ func (e *mergeEditor) Run() error {
 	if bytes.Equal(draft, updated) || bytes.Equal(original, updated) {
 		return nil
 	}
-	current, err := service.ReadMerge()
+	current, err := e.read()
 	if err != nil {
 		return err
 	}
@@ -86,7 +108,7 @@ func (e *mergeEditor) Run() error {
 	if err != nil {
 		return err
 	}
-	if err := service.WriteMerge(updated); err != nil {
+	if err := e.write(updated); err != nil {
 		return err
 	}
 	e.changed = true

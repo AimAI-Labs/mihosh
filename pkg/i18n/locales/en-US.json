@@ -1438,6 +1438,10 @@
   "sub.merge_saved_toast": "Override saved",
   "sub.merge_applied_toast": "Override saved and core reloaded",
   "sub.merge_applied_warn_toast": "Override saved but had syntax error, ignored override and reloaded",
+  "sub.merge_choice.title": "Edit Merge Overrides",
+  "sub.merge_choice.global": "Global overrides (merge.yaml)",
+  "sub.merge_choice.profile": "Selected subscription: %s",
+  "sub.merge_choice.edit": "Edit",
 
   "help.section.sub": "Subscriptions",
   "help.section.sub_search": "Sub Search",

@@ -199,10 +199,10 @@ func (m Model) applySubEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 			return m, reenableMouse, true
 		}
 		m.clearErrorNotice()
-		// 如果有激活的订阅，则立即应用这份全局覆写并热重载
-		if m.subState.ActiveUID() != "" {
+		activeUID := m.subState.ActiveUID()
+		if activeUID != "" && (msg.UID == "" || msg.UID == activeUID) {
 			m.publishNotice(i18n.T("settings.toast.mihomo_override_applying"), messages.NoticeInfo)
-			return m, tea.Batch(reenableMouse, sub.ApplyActiveMergeCmd(m.profileSvc, m.subState.ActiveUID(), msg.ClearedOverrides)), true
+			return m, tea.Batch(reenableMouse, sub.ApplyActiveMergeCmd(m.profileSvc, activeUID, msg.ClearedOverrides)), true
 		}
 		m.publishNotice(i18n.T("sub.merge_saved_toast"), messages.NoticeSuccess)
 		return m, tea.Batch(reenableMouse, preferences.FetchMihomoOverrides(m.configSvc)), true

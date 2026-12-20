@@ -44,6 +44,7 @@ type PageState struct {
 	ShowEditForm    bool
 	EditForm        addForm
 	Template        templateModal
+	MergeChoice     mergeChoiceModal
 	DeleteUID       string
 	UpdatingUIDs    map[string]bool
 	BatchUpdating   bool
@@ -83,6 +84,9 @@ func RenderSubPage(state PageState) string {
 	}
 	if state.DeleteUID != "" {
 		return state.deleteLayout().popup.Overlay(result, true)
+	}
+	if state.MergeChoice.open {
+		return layoutMergeChoiceModal(state.MergeChoice, state.Width, state.Height).Overlay(result)
 	}
 	if state.Template.open {
 		return layoutTemplateModal(state.Template, state.Width, state.Height).Dialog.Overlay(result, true)
@@ -146,6 +150,13 @@ func relativeTime(ts int64) string {
 func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 	if s.file.mode != fileClosed || s.history.mode != historyClosed {
 		return nil
+	}
+	if s.mergeChoice.open {
+		return []common.InlineHelpHint{
+			{Key: "↑↓", Desc: i18n.T("help.sub.select")},
+			{Key: "Enter", Desc: i18n.T("sub.merge_choice.edit"), Tone: common.InlineHelpTonePrimary},
+			{Key: "Esc", Desc: i18n.T("core.dialog.cancel"), Tone: common.InlineHelpToneWarning},
+		}
 	}
 	if s.template.open {
 		return []common.InlineHelpHint{
