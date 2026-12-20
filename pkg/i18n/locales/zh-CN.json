@@ -2055,5 +2055,12 @@
   "update.cli.sudo_required_hint": "更新 %s 需要目标目录写权限；执行 mihosh update 时将自动尝试 sudo。",
   "update.cli.err_manual_required": "未找到可校验的自动更新包，请前往 %s 手动下载。",
   "update.cli.warning": "警告：%s",
-  "cli.select.flag_no_disconnect": "跳过 auto_disconnect_on_switch 自动断开旧连接"
+  "cli.select.flag_fastest": "自动选择当前组中延迟最低的可用节点",
+  "cli.select.flag_retest": "使用 --fastest 前强制重新测速当前组",
+  "cli.select.flag_no_disconnect": "跳过 auto_disconnect_on_switch 自动断开旧连接",
+  "cli.select.err_mode_conflict": "不能同时使用 --unfix 和 --fastest",
+  "cli.select.err_fastest_args": "使用 --fastest 时请提供且仅提供一个 <group> 参数",
+  "cli.select.err_fastest": "获取策略组延迟信息失败",
+  "cli.select.err_no_fastest": "策略组 %s 中未找到有效正延迟节点",
+  "cli.select.fastest_success": "已将 %s 切换至最快节点 %s（%dms）"
 }

@@ -55,15 +55,16 @@ func TestBatch2SelectModeDisconnectAndFastest(t *testing.T) {
 	cfg.AutoDisconnect = "group"
 	require.NoError(t, config.Save(&cfg))
 
-	// select picks Fast and closes matching group connection c1
+	// select --fastest picks Fast (35ms) and closes matching group connection c1
 	var out bytes.Buffer
 	cmd := newSelectCommand()
 	cmd.SetOut(&out)
-	cmd.SetArgs([]string{"Proxy", "Fast", "-o", "json"})
+	cmd.SetArgs([]string{"--fastest", "Proxy", "-o", "json"})
 	require.NoError(t, cmd.Execute())
 	var sel map[string]string
 	require.NoError(t, json.Unmarshal(out.Bytes(), &sel))
 	assert.Equal(t, "Fast", sel["proxy"])
+	assert.Equal(t, "35", sel["delay"])
 	assert.Equal(t, "1", sel["closed"])
 	assert.Equal(t, int32(1), closedOne.Load())
 

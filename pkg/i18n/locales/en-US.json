@@ -2055,5 +2055,12 @@
   "update.cli.sudo_required_hint": "Updating %s requires write permission to its directory; mihosh update will use sudo if available.",
   "update.cli.err_manual_required": "no verified automatic update archive available; download manually from %s",
   "update.cli.warning": "Warning: %s",
-  "cli.select.flag_no_disconnect": "Skip auto_disconnect_on_switch connection closing"
+  "cli.select.flag_fastest": "Select the lowest-latency node in the group",
+  "cli.select.flag_retest": "Force re-testing the group before choosing --fastest",
+  "cli.select.flag_no_disconnect": "Skip auto_disconnect_on_switch connection closing",
+  "cli.select.err_mode_conflict": "Cannot combine --unfix and --fastest",
+  "cli.select.err_fastest_args": "Expected exactly one <group> argument with --fastest",
+  "cli.select.err_fastest": "Failed to fetch group latency data",
+  "cli.select.err_no_fastest": "No node with valid positive latency found in group %s",
+  "cli.select.fastest_success": "Switched %s to fastest node %s (%dms)"
 }
