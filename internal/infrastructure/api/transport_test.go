@@ -48,7 +48,12 @@ func TestParseAndNormalizeControllerAddress(t *testing.T) {
 }
 
 func TestUnixSocketHTTPAndWSClient(t *testing.T) {
-	sockPath := filepath.Join(t.TempDir(), "mihomo.sock")
+	// Avoid the test name in t.TempDir(): macOS runners already have a long
+	// TMPDIR and Unix socket paths must fit in sockaddr_un.sun_path.
+	dir, err := os.MkdirTemp("", "ms-")
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, os.RemoveAll(dir)) })
+	sockPath := filepath.Join(dir, "mihomo.sock")
 	ln, err := net.Listen("unix", sockPath)
 	require.NoError(t, err)
 	defer func() { _ = ln.Close() }()
