@@ -1,0 +1,142 @@
+---
+title: 订阅合并机制
+description: 用一份 DNS 配置看懂全局覆写、单订阅例外和内核实际生效的配置。
+---
+
+假设你希望所有订阅都使用同一组 DNS 服务器，只有工作订阅 `Work` 需要使用另一组，同时还想继续接收服务商更新的节点和规则。把公共设置写进全局覆写，把例外写进 `Work` 的独立覆写，保留订阅提供的节点和规则即可。
+
+Mihosh 每次以**一份订阅原件**为基础生成配置。更新订阅时，原件可以换新，本地覆写单独保存。切换订阅时，全局设置继续适用，只有所选订阅的独立覆写参与合并。这个过程不会把多个订阅的节点汇总到一起。
+
+## 先决定改在哪里
+
+| 你的目标 | 操作 | 影响范围 |
+| --- | --- | --- |
+| 为所有订阅设置默认值 | 在[订阅管理](/docs/tui/subscriptions)按 `m` 编辑全局 `merge.yaml` | 所有订阅，保存改动后尝试重新应用当前激活的订阅 |
+| 只给 `Work` 设置例外 | 用 [`mihosh sub merge`](/docs/commands/sub) 保存独立覆写 | 仅 `Work`，不会改动其他订阅的覆写 |
+| 在服务商的规则里加一条例外 | 在[规则管理](/docs/tui/rules)新增规则 | 在合并后的规则列表上应用保存的编辑 |
+| 自己维护整张规则表 | 在对应层的覆写中写入完整的 `rules` 列表 | 替换该层以下的整张规则表，之后仍会应用规则页的编辑 |
+
+## 用 Work 看懂三层优先级
+
+对于 Mihomo 原生字段，优先级从高到低为 **单订阅覆写 → 全局覆写 → 订阅原件**。Mihosh 先把单订阅覆写合并到全局覆写，再将结果应用到原件的副本上。下面只展示相关字段。
+
+### 1. 订阅原件
+
+`Work` 的 `raw.yaml` 提供 DNS 设置和规则。保持原件不变。
+
+```yaml
+dns:
+  enable: true
+  enhanced-mode: redir-host
+  nameserver:
+    - 223.5.5.5
+rules:
+  - DOMAIN,example.org,DIRECT
+  - MATCH,REJECT
+```
+
+### 2. 全局默认值
+
+在订阅页按 `m`，如果出现范围选择，按 `1` 选择「全局覆写」。将以下字段并入现有配置，已有同名键时修改原值。
+
+```yaml
+unified-delay: true
+tcp-concurrent: true
+dns:
+  nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+```
+
+### 3. Work 的例外
+
+将下面的内容保存为本地文件 `work-merge.yaml`。这里为 `Work` 关闭统一延迟，并指定一个 DNS 服务器。
+
+```yaml
+unified-delay: false
+dns:
+  nameserver:
+    - 9.9.9.9
+```
+
+如果按 `m` 后有「当前订阅」选项，也可选中 `Work` 后按 `m`、`2` 直接编辑。通过界面保存时，若 `Work` 已激活，Mihosh 会尝试重新应用它。
+
+使用命令行时，先查看已有覆写，再导入文件。`--file` 会替换这份订阅的**整个独立覆写文件**，如需保留旧设置，请先把它们一并写入文件。`--show` 只显示该层原文，可能包含敏感信息。
+
+```bash
+mihosh sub merge Work --show
+mihosh sub merge Work --file ./work-merge.yaml
+```
+
+### 4. 对照合并结果
+
+此时 `Work` 的合并预览如下，假设没有额外的规则或代理链编辑。
+
+```yaml
+dns:
+  enable: true
+  enhanced-mode: redir-host
+  nameserver:
+    - 9.9.9.9
+rules:
+  - DOMAIN,example.org,DIRECT
+  - MATCH,REJECT
+unified-delay: false
+tcp-concurrent: true
+```
+
+| 字段类型 | 合并方式 | 在示例中的结果 |
+| --- | --- | --- |
+| 布尔值、字符串、数字 | 高优先级的值覆盖低优先级的值 | `false` 明确覆盖 `true`，`tcp-concurrent` 继承全局值 |
+| 两边都是映射 | 逐个子键递归合并 | 只改 `dns.nameserver`，保留原件的 `enable` 和 `enhanced-mode` |
+| 列表 | 整个列表替换 | 最终只有 `9.9.9.9`，其余三个地址都不会追加 |
+| 未指定的字段 | 保留下层内容 | 两条原始规则及其顺序都保留 |
+
+如果两个值类型不同，优先级高的值会整体替换原值，生成的配置仍需通过内核校验。想恢复继承时，删除对应的键。写入 `[]` 会把列表清空。
+
+<Callout type="warn">
+  `proxies`、`proxy-groups` 和 `rules` 都是列表。仅写一个同名节点或代理组也会替换整张列表。Mihosh 不会按名称逐项合并或去重。替换后请检查其他代理组和规则引用的名称是否仍然存在。
+</Callout>
+
+## 从预览到生效
+
+1. 在订阅页选中 `Work`，按 `c` 选择「差异」。该视图对比原件与包含两层覆写的预览。如果命令行支持 `sub diff`，也可运行 `mihosh sub diff Work`。旧版 Vim「激活文件」预览可能缺少单订阅覆写。
+2. 上例中的 `--file` 默认只保存覆写。确认差异后，返回订阅列表按 `Enter` 激活 `Work`，或执行下方命令。激活会切换当前订阅。
+3. 查看返回结果。`core_applied: true` 表示内核已应用配置。`waiting` 表示仍待应用，`needs_restart` 表示需要重启。若 `merge_warning` 为 `true`，某层覆写可能已被跳过，请检查文件和差异。
+
+```bash
+mihosh sub activate Work --output json
+```
+
+## 为什么运行配置可能与预览不同
+
+差异视图展示 Mihosh 对订阅原件做了哪些修改。激活时还要结合现有内核配置和托管设置。
+
+- **预览包含已保存的编辑。** Mihosh 在 YAML 合并后应用 `rule-edits.yaml`，再根据 `chain-edits.yaml` 为匹配的节点设置 `dialer-proxy`。新增规则按保存的位置插入，修改或删除找不到原规则时会跳过。订阅更新后应检查例外是否仍排在宽泛规则和 `MATCH` 之前。
+- **现有内核设置**可能被保留。在本机激活订阅时，若没有显式覆写，Mihosh 可沿用已有配置中的 `external-controller`、`secret`、`mixed-port`、`allow-lan` 和 `log-level`。
+- **托管模式**会按[内核设置](/docs/commands/core)重新生成 `tun`，并移除 `dns.listen` 等监听设置。启用托管 TUN 时还会开启 DNS。要控制托管 TUN，请使用内核设置。
+
+## 更新、撤销与文件位置
+
+如果服务商下次更新时新增一条规则并更换 DNS，示例中的 `Work` 会继承新规则，DNS 仍使用 `9.9.9.9`。要让它重新使用全局的两个地址，可从独立覆写中移除 `dns.nameserver` 并重新导入。若要撤销 **Work 的全部例外**，执行以下命令。
+
+```bash
+mihosh sub merge Work --clear
+mihosh sub activate Work --output json
+```
+
+清除后，`unified-delay` 也会恢复为全局的 `true`。如果还想使用服务商的 DNS，需同时删除全局的 `dns.nameserver`，这会影响其他继承该设置的订阅。
+
+以下路径相对于 `~/.mihosh/`，也可通过 `MIHOSH_CONFIG_DIR` 指定配置根目录的绝对路径。
+
+| 文件 | 内容 |
+| --- | --- |
+| `raw/<uid>/raw.yaml` | 该订阅上次保存的原件 |
+| `merge.yaml` | 所有订阅共用的覆写 |
+| `raw/<uid>/merge.yaml` | 该订阅的可选覆写，与原件同目录 |
+| `rule-edits.yaml`、`chain-edits.yaml` | 单独保存的规则和代理链编辑 |
+| `runtime/config.yaml` | 托管内核使用的生成结果，重新生成时可能被覆盖 |
+
+已有 `profiles/<uid>/raw.yaml` 的旧订阅继续使用原目录。订阅页按 `H` 可查看和回滚订阅原件及全局覆写的历史快照。单订阅覆写不在这两类快照中，请保留导入的文件。
+
+新写全局覆写时使用 Mihomo 原生字段。旧文件中的 `prepend-*` 和 `append-*` 属于兼容语法。通过 `m` 编辑并保存迁移后的全局文件时，旧规则操作会转入规则编辑记录，旧节点和代理组操作会按当前来源转换成完整列表。迁移后请检查这些列表是否仍需由自己维护。

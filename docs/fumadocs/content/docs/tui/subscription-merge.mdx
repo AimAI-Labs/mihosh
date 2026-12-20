@@ -1,0 +1,142 @@
+---
+title: How subscription merging works
+description: Follow a DNS override from the subscription source through global defaults and local exceptions to the running core.
+---
+
+Suppose you want the same DNS servers for every subscription except `Work`, while still receiving proxy and rule updates from each provider. Put the shared DNS settings in the global override, give `Work` its own exception, and leave the proxy and rule lists to the providers.
+
+Mihosh builds each configuration from **one subscription snapshot**. Refreshing a subscription can replace its snapshot while keeping your overrides in separate files. When you switch subscriptions, the global settings still apply. Only the selected subscription contributes its own overrides. Proxies from other subscriptions stay separate.
+
+## Choose where to make a change
+
+| Goal | Action | Scope |
+| --- | --- | --- |
+| Set defaults for all subscriptions | Press `m` in [Subscriptions](/docs/tui/subscriptions) to edit the global `merge.yaml` | All subscriptions. Saving changes triggers an attempt to reapply the active subscription. |
+| Make an exception for `Work` | Save an override with [`mihosh sub merge`](/docs/commands/sub) | Only `Work`. Other subscription overrides stay unchanged. |
+| Add an exception to the provider's rules | Add a rule on the [Rules page](/docs/tui/rules) | The saved edit applies to the merged rule list |
+| Maintain an entire rule list | Supply the full `rules` list in the appropriate override | Replaces the list from lower layers. Saved rule edits still apply afterward. |
+
+## Follow the three layers for Work
+
+For native Mihomo fields, the priority from highest to lowest is **subscription override → global override → source snapshot**. Mihosh first merges the subscription override into the global override, then applies the combined result to a copy of the source. The examples show only the relevant fields.
+
+### 1. Source snapshot
+
+The `raw.yaml` snapshot for `Work` supplies DNS settings and rules. Leave this file untouched.
+
+```yaml
+dns:
+  enable: true
+  enhanced-mode: redir-host
+  nameserver:
+    - 223.5.5.5
+rules:
+  - DOMAIN,example.org,DIRECT
+  - MATCH,REJECT
+```
+
+### 2. Global defaults
+
+Press `m` in Subscriptions. If a scope picker appears, press `1` for the global override. Add the following fields to your existing configuration, updating any keys already present.
+
+```yaml
+unified-delay: true
+tcp-concurrent: true
+dns:
+  nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+```
+
+### 3. Exception for Work
+
+Save the following as `work-merge.yaml`. It disables unified delay and selects a single DNS server for `Work`.
+
+```yaml
+unified-delay: false
+dns:
+  nameserver:
+    - 9.9.9.9
+```
+
+If your version offers a scope picker, you can also select `Work`, press `m`, then `2` to edit its override directly. Saving changes in the TUI triggers an attempt to reapply `Work` if it is active.
+
+In the CLI, inspect the existing override before importing. The `--file` option replaces the **entire subscription override file**, so include any settings you want to keep. The `--show` option prints only this layer and may reveal sensitive values.
+
+```bash
+mihosh sub merge Work --show
+mihosh sub merge Work --file ./work-merge.yaml
+```
+
+### 4. Check the merged result
+
+With no additional rule or proxy chain edits, the merged preview for `Work` contains the following fields.
+
+```yaml
+dns:
+  enable: true
+  enhanced-mode: redir-host
+  nameserver:
+    - 9.9.9.9
+rules:
+  - DOMAIN,example.org,DIRECT
+  - MATCH,REJECT
+unified-delay: false
+tcp-concurrent: true
+```
+
+| Field type | Merge behavior | Example result |
+| --- | --- | --- |
+| Boolean, string or number | The higher priority value wins | Explicit `false` overrides `true`, while `tcp-concurrent` keeps its global value |
+| Mappings on both sides | Merge recursively by key | Changing `dns.nameserver` preserves the original `enable` and `enhanced-mode` |
+| List | Replace the whole list | Only `9.9.9.9` remains. The other three addresses drop out. |
+| Omitted field | Keep the lower layer's value | Both original rules keep their order |
+
+If the types differ, the higher priority value replaces the entire previous value. The result must still pass core validation. Remove a key to inherit its value again. An empty list (`[]`) explicitly clears the list.
+
+<Callout type="warn">
+  `proxies`, `proxy-groups` and `rules` are lists. Supplying a single proxy or group replaces the entire list, even if the name matches an existing entry. Mihosh does not merge or deduplicate entries by name. Check that other groups and rules still reference valid names.
+</Callout>
+
+## From preview to activation
+
+1. Select `Work` in Subscriptions and press `c` → **Diff**. This compares the source with a preview that includes both overrides. If your CLI supports `sub diff`, you can also run `mihosh sub diff Work`. Older versions of the Vim **Activated file** preview may omit the subscription override.
+2. The `--file` command above only saves the override by default. Once you have checked the diff, return to the list and press `Enter` on `Work` or run the command below. This switches the active subscription.
+3. Check the response. A value of `true` for `core_applied` confirms the core applied the configuration. The stage `waiting` means application is pending, and `needs_restart` indicates a restart is required. If `merge_warning` is `true`, an override may have been skipped. Check the files and the diff.
+
+```bash
+mihosh sub activate Work --output json
+```
+
+## Why the running configuration can differ from the preview
+
+The diff shows what Mihosh changed in the subscription. Activation also takes the existing core configuration and managed settings into account.
+
+- **Saved edits** also appear in the diff. After merging YAML, Mihosh applies `rule-edits.yaml`, then uses `chain-edits.yaml` to set `dialer-proxy` on matching proxies. New rules go into their saved positions. Edits and deletions skip missing targets. After a refresh, check that exceptions still precede broader rules and `MATCH`.
+- **Existing local settings** can carry over during activation. Unless explicitly overridden, Mihosh can retain `external-controller`, `secret`, `mixed-port`, `allow-lan` and `log-level` from the existing configuration.
+- **Managed mode** rebuilds `tun` from [core settings](/docs/commands/core) and removes listener settings such as `dns.listen`. Enabling managed TUN also enables DNS. Use core settings to control managed TUN.
+
+## Refresh, undo and locate files
+
+If the provider adds a rule and changes DNS on the next refresh, `Work` inherits the new rule and keeps `9.9.9.9`. To use the two global servers again, remove `dns.nameserver` from the subscription override and import it again. To remove **all exceptions for Work**, run the following commands.
+
+```bash
+mihosh sub merge Work --clear
+mihosh sub activate Work --output json
+```
+
+Clearing the override also restores the global `unified-delay: true`. To use the provider's DNS again, remove the global `dns.nameserver` as well. That affects every subscription inheriting the global setting.
+
+Paths below are relative to `~/.mihosh/`. Set `MIHOSH_CONFIG_DIR` to an absolute path to use another configuration root.
+
+| File | Contents |
+| --- | --- |
+| `raw/<uid>/raw.yaml` | Last saved source snapshot for this subscription |
+| `merge.yaml` | Global overrides |
+| `raw/<uid>/merge.yaml` | Optional subscription override alongside the source |
+| `rule-edits.yaml`, `chain-edits.yaml` | Saved rule and proxy chain edits |
+| `runtime/config.yaml` | Generated managed core configuration, subject to replacement on regeneration |
+
+Older subscriptions with an existing `profiles/<uid>/raw.yaml` keep using that directory. Press `H` in Subscriptions to inspect or restore snapshots of the source and global override. Keep a copy of the file you import for each subscription because those snapshots exclude per-subscription overrides.
+
+Use native Mihomo fields for new global overrides. Older files may contain legacy `prepend-*` and `append-*` directives. When you edit and save a migrated global file with `m`, Mihosh moves legacy rule operations to saved rule edits and converts proxy and group operations into complete lists using the current source. Check whether you want to keep maintaining those lists after migration.

@@ -7,6 +7,7 @@
     "logs",
     "rules",
     "subscriptions",
+    "subscription-merge",
     "settings",
     "shortcuts"
   ]

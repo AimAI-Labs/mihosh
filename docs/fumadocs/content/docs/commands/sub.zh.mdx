@@ -28,12 +28,12 @@ mihosh sub add Starter --template --output json
 
 ## 单订阅分层覆写（Per-Subscription Merge）
 
-使用 `mihosh sub merge <name-or-id>` 管理单订阅专属覆写文件（`profiles/<uid>.merge.yaml`），其优先级位于全局 `merge.yaml` 之后、`rule-edits.yaml` 之前：
+`mihosh sub merge <name-or-id>` 管理与原件同目录的独立覆写（默认 `raw/<uid>/merge.yaml`）。`--file` 替换整份独立覆写，`--clear` 将其移除。两者默认只保存改动。确认要切换到该订阅后，执行 `activate` 应用。详见[订阅合并机制](/docs/tui/subscription-merge)。
 
 ```bash
-mihosh sub merge Work --file ./work-merge.yaml
 mihosh sub merge Work --show
-mihosh sub merge Work --clear -o json
+mihosh sub merge Work --file ./work-merge.yaml
+mihosh sub activate Work --output json
 ```
 
 | 选项 | 默认值 | 说明 |

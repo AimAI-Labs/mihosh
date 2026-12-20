@@ -9,7 +9,7 @@ description: Manage remote proxy subscriptions
 | --- | --- |
 | `↑` / `↓` | Move selection up or down in the subscription list |
 | `u` / `U` | Refresh selected subscription (`u`) or batch update all remote subscriptions (`U`) |
-| `m` | Open override settings (`merge.yaml`) |
+| `m` | Edit overrides (`merge.yaml`) |
 | `c` | View source/activated configuration file or diff |
 | `H` | Open snapshot history and rollback |
 | `n` | Add subscription (HTTP(S) URL, local file path, or proxy share URIs) |
@@ -35,20 +35,15 @@ Press `T` to create a local profile directly from the built-in Mihomo starter YA
 
 Place `.yaml` or `.yml` profiles in `raw/` under the Mihosh configuration root. Mihosh imports them at startup and when you open or refresh the Subscriptions page. Each imported profile keeps a snapshot. Use `u` to refresh it after editing the source. To prevent a deleted subscription from being imported again, move its source out of `raw/`.
 
-Press `c` to choose the source snapshot, the activated configuration with `merge.yaml` and saved rule changes applied, or a diff between them. The source and activated views open read-only temporary copies in Vim and use One Dark Pro for YAML highlighting. Make sure `vim` is on PATH. The copies are removed when Vim exits. The views also work for inactive subscriptions. The diff uses side-by-side panes from 100 columns and stacked panes in narrower terminals.
+Press `c` to choose the source snapshot, the activated file or the diff. Use **Diff** to check how global and per-subscription overrides change the source. The source and activated views open read-only temporary copies in Vim and use One Dark Pro for YAML highlighting. Make sure `vim` is on PATH. The copies are removed when Vim exits. The views also work for inactive subscriptions. The diff uses side-by-side panes from 100 columns and stacked panes in narrower terminals.
 
 In a diff, press `o` or click **Diff options** in the footer to ignore indentation, other whitespace, invisible format characters such as a BOM, or punctuation and symbols. All four options start enabled and are saved across subscriptions and app restarts. The activated preview displays printable Unicode directly, and the diff treats an escaped character and its literal equivalent as equal.
 
 ## Mihomo overrides
 
-Press `m` to edit global `merge.yaml` with the same native Mihomo fields used by a subscription. A list such as `rules`, `proxies` or `proxy-groups` replaces its source list. Remove the field to use the subscription's list again.
+Press `m` to edit `merge.yaml`. If a scope picker appears, press `1` for global overrides or `2` for the selected subscription. You can also use `mihosh sub merge` for exceptions that take priority over the global settings. Fields omitted from both overrides come from the source. Saved rule and proxy chain edits apply after the merge.
 
-Mihosh applies overrides in **3 layered stages**:
-
-1. Raw subscription snapshot (`profiles/<uid>.yaml`)
-2. Global `merge.yaml`
-3. Per-subscription `profiles/<uid>.merge.yaml` (manageable via `mihosh sub merge`)
-4. Saved Rules page changes (`rule-edits.yaml`)
+See [How subscription merging works](/docs/tui/subscription-merge) for a DNS example covering list replacement, previews, activation and rollback.
 
 Override controls also support extended Mihomo core settings (`unified-delay`, `tcp-concurrent`, `ipv6`, `find-process-mode`, `tun.enable`, and `dns.enable`) alongside `mixed-port`, `allow-lan`, `log-level`, and `mode`.
 
@@ -57,7 +52,7 @@ When Mihosh saves a legacy override file, it moves rule prepend, append and edit
 ### Maintaining subscription rules
 
 - **When following subscription updates**, use the subscription's rule list and make local changes on the Rules page. Set `rules` in `merge.yaml` when you maintain the whole rule list yourself. Saved changes from the Rules page also apply to this custom list.
-- **After refreshing or switching subscriptions**, press `c` to inspect the activated configuration or diff and confirm where your custom rules appear. When two rules match the same traffic, check which comes first. Put specific exceptions above broader rules and keep `MATCH` last. [Rule management](/docs/tui/rules)
+- **After refreshing or switching subscriptions**, press `c` to inspect the diff and confirm where your custom rules appear. When two rules match the same traffic, check which comes first. Put specific exceptions above broader rules and keep `MATCH` last. [Rule management](/docs/tui/rules)
 
 ## Interface Features
 

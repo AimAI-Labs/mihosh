@@ -28,12 +28,12 @@ Use `--stdin` to keep a subscription URL out of command arguments. Command outpu
 
 ## Per-subscription layered merge
 
-Use `mihosh sub merge <name-or-id>` to manage a profile-specific override file (`profiles/<uid>.merge.yaml`) that layers on top of the global `merge.yaml` before `rule-edits.yaml` is applied:
+`mihosh sub merge <name-or-id>` manages the override alongside the source snapshot (normally `raw/<uid>/merge.yaml`). The `--file` option replaces the whole override and `--clear` removes it. Both only save changes by default. Run `activate` when ready to switch to this subscription and apply the changes. See [How subscription merging works](/docs/tui/subscription-merge).
 
 ```bash
-mihosh sub merge Work --file ./work-merge.yaml
 mihosh sub merge Work --show
-mihosh sub merge Work --clear -o json
+mihosh sub merge Work --file ./work-merge.yaml
+mihosh sub activate Work --output json
 ```
 
 | Option | Default | Description |
