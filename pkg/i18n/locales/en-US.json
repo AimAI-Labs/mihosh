@@ -2121,5 +2121,6 @@
   "trace.type_label": "Type:",
   "trace.port_label": "Port:",
   "trace.process_label": "Process:",
-  "trace.hint_type": "DNS Type"
+  "trace.hint_type": "DNS Type",
+  "cli.setup.flag_start": "Start the managed core after installing and configuring it"
 }

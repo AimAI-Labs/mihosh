@@ -118,6 +118,7 @@ func newCoreCommand() *cobra.Command {
 
 func newSetupCommand() *cobra.Command {
 	var output string
+	var startCore bool
 	cmd := &cobra.Command{Use: "setup", SilenceUsage: true, SilenceErrors: true, Short: i18n.T("cli.setup.short"), Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) (commandErr error) {
 		format, err := parseOutputFormat(output)
 		if err != nil {
@@ -146,10 +147,30 @@ func newSetupCommand() *cobra.Command {
 		if err != nil {
 			return wrapGeneralError(err)
 		}
-		result := map[string]string{"action": "setup", "stage": "complete", "version": configured.Version, "result": "configured", "next": i18n.T("cli.setup.next")}
+		resultState := "configured"
+		if startCore {
+			ctx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer cancel()
+			if configured.ServiceInstalled {
+				if err = svc.ServiceAction(ctx, "start"); err != nil {
+					return wrapGeneralError(err)
+				}
+				resultState = "started"
+			} else {
+				if err = svc.Start(ctx); err != nil {
+					return wrapGeneralError(err)
+				}
+				if err = svc.Wait(ctx); err != nil {
+					return wrapGeneralError(err)
+				}
+				resultState = "started"
+			}
+		}
+		result := map[string]string{"action": "setup", "stage": "complete", "version": configured.Version, "result": resultState, "next": i18n.T("cli.setup.next")}
 		return writeCoreResult(cmd.OutOrStdout(), format, result)
 	}}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "plain|table|json")
+	cmd.Flags().BoolVar(&startCore, "start", false, "")
 	return cmd
 }
 

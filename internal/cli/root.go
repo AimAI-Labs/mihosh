@@ -263,6 +263,9 @@ func localizeCommands() {
 	}
 	if setup, _, err := rootCmd.Find([]string{"setup"}); err == nil {
 		setup.Short = i18n.T("cli.setup.short")
+		if f := setup.Flags().Lookup("start"); f != nil {
+			f.Usage = i18n.T("cli.setup.flag_start")
+		}
 	}
 	if tr, _, err := rootCmd.Find([]string{"trace"}); err == nil && tr != nil {
 		tr.Short = i18n.T("cli.trace.short")

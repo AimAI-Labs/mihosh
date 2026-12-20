@@ -2121,5 +2121,6 @@
   "trace.type_label": "类型:",
   "trace.port_label": "端口:",
   "trace.process_label": "进程:",
-  "trace.hint_type": "DNS 类型"
+  "trace.hint_type": "DNS 类型",
+  "cli.setup.flag_start": "安装并配置托管内核后立即启动"
 }
