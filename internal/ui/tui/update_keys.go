@@ -216,14 +216,22 @@ func (m Model) openCoreDoctor() (tea.Model, tea.Cmd) {
 	m.guideState = m.guideState.Dismiss()
 	m.onPageLeave()
 	m.currentPage = layout.PageCore
+	var openMsg messages.OpenCoreDoctorMsg
+	if m.usingSavedController() && m.client != nil {
+		openMsg = messages.OpenCoreDoctorMsg{
+			Config:   m.config,
+			Endpoint: m.client.EndpointSnapshot(),
+			Remote:   true,
+		}
+	}
 	var cmd tea.Cmd
-	m.coreState, cmd = m.coreState.Update(messages.OpenCoreDoctorMsg{})
+	m.coreState, cmd = m.coreState.Update(openMsg)
 	return m, cmd
 }
 
 // dispatchToPage 将消息分发到当前页面子状态
 func (m Model) dispatchToPage(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if m.usingSavedController() && (m.currentPage == layout.PageCore || m.currentPage == layout.PageSub) {
+	if m.usingSavedController() && (m.currentPage == layout.PageSub || (m.currentPage == layout.PageCore && !m.coreState.DoctorOpen())) {
 		return m, nil
 	}
 	// 占位屏期间页面内容不可用，只保留布局尺寸消息，避免操作落在不可见的页面上。
@@ -303,7 +311,7 @@ func (m Model) dispatchToPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // pageInputCapture asks the page to own its mode-specific input rules.
 func (m *Model) pageInputCapture() common.InputCapture {
-	if m.coreUnavailable() || (m.usingSavedController() && (m.currentPage == layout.PageCore || m.currentPage == layout.PageSub)) {
+	if m.coreUnavailable() || (m.usingSavedController() && (m.currentPage == layout.PageSub || (m.currentPage == layout.PageCore && !m.coreState.DoctorOpen()))) {
 		return common.InputCapture{}
 	}
 	switch m.currentPage {

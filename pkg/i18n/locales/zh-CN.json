@@ -2063,6 +2063,7 @@
   "cli.select.err_fastest": "获取策略组延迟信息失败",
   "cli.select.err_no_fastest": "策略组 %s 中未找到有效正延迟节点",
   "cli.select.fastest_success": "已将 %s 切换至最快节点 %s（%dms）",
+  "cli.doctor.flag_probe": "通过 Mihomo 代理执行一次主动 HTTP 出口探测",
   "cli.group.short": "管理策略组置顶、隐藏与自定义测速 URL",
   "cli.group.list.short": "列出策略组偏好设置",
   "cli.group.pin.short": "置顶策略组",

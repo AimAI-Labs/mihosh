@@ -635,7 +635,11 @@ type CoreProcessLogsMsg struct {
 	Flush  bool
 }
 
-type OpenCoreDoctorMsg struct{}
+type OpenCoreDoctorMsg struct {
+	Config   *service.Config
+	Endpoint service.MihomoEndpoint
+	Remote   bool
+}
 
 type CoreDoctorResultMsg struct {
 	Generation uint64

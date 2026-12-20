@@ -147,7 +147,7 @@ func (m *Model) renderPage(width, height int) string {
 		}
 		return sub.RenderSubPage(m.subState.ToPageState(width, height))
 	case layout.PageCore:
-		if m.usingSavedController() {
+		if m.usingSavedController() && !m.coreState.DoctorOpen() {
 			return controllers.RenderStatusPage(m.remoteStatusSnapshot(), width, height)
 		}
 		return m.coreState.RenderPage(width, height)

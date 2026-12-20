@@ -2063,6 +2063,7 @@
   "cli.select.err_fastest": "Failed to fetch group latency data",
   "cli.select.err_no_fastest": "No node with valid positive latency found in group %s",
   "cli.select.fastest_success": "Switched %s to fastest node %s (%dms)",
+  "cli.doctor.flag_probe": "Run an active HTTP egress probe through the Mihomo proxy",
   "cli.group.short": "Manage policy group pin, hide, and custom test URL preferences",
   "cli.group.list.short": "List group preferences",
   "cli.group.pin.short": "Pin a policy group to the top",

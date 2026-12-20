@@ -66,16 +66,39 @@ func runDoctorChecks(ctx context.Context, cfg *config.Config, endpoint config.Mi
 }
 
 func (s *CoreService) Diagnose(ctx context.Context, probe bool) DoctorReport {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
 	cfg, err := loadCoreConfig()
 	if err != nil {
 		return buildDoctorSummary([]DoctorCheck{{Name: "mihosh_config", Status: DoctorStatusFail, Message: i18n.T("cli.doctor.err_load_config"), Hint: i18n.T("cli.doctor.hint_config_dir")}})
 	}
 	endpoint := config.ResolveMihomoTarget(cfg).Endpoint
+	return s.DiagnoseEndpoint(ctx, cfg, endpoint, false, probe)
+}
+
+// DiagnoseEndpoint runs Mihomo health diagnostics against endpoint.
+// When remote is true, local filesystem config and host runtime checks are skipped.
+func (s *CoreService) DiagnoseEndpoint(ctx context.Context, cfg *config.Config, endpoint config.MihomoEndpoint, remote, probe bool) DoctorReport {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if cfg == nil {
+		defaults := config.DefaultConfig
+		cfg = &defaults
+	}
 	proxyURL := EndpointProxyURL(endpoint)
-	checks := runDoctorChecks(ctx, cfg, endpoint, proxyURL)
-	checks = append(checks, s.checkDoctorRuntime(ctx, cfg, endpoint)...)
+	var checks []DoctorCheck
+	if remote {
+		checks = []DoctorCheck{
+			checkMihoshConfig(),
+			{Name: "mihomo_config", Status: DoctorStatusOK, Message: i18n.T("doctor.remote_config"), Target: endpoint.ExternalController},
+			checkExternalController(endpoint.ExternalController),
+			checkSecret(endpoint.Secret),
+			checkProxyAddress(ctx, proxyURL),
+			checkMihomoReachable(ctx, cfg, endpoint),
+			checkWebSocketAvailable(ctx, endpoint),
+		}
+	} else {
+		checks = runDoctorChecks(ctx, cfg, endpoint, proxyURL)
+		checks = append(checks, s.checkDoctorRuntime(ctx, cfg, endpoint)...)
+	}
 	if probe {
 		checks = append(checks, checkDoctorEgress(ctx, proxyURL, DoctorProbeURL))
 	}

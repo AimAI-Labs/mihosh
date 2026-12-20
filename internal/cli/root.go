@@ -419,6 +419,9 @@ func localizeCommands() {
 	if f := modeCmd.Flags().Lookup("no-disconnect"); f != nil {
 		f.Usage = i18n.T("cli.select.flag_no_disconnect")
 	}
+	if f := doctorCmd.Flags().Lookup("probe"); f != nil {
+		f.Usage = i18n.T("cli.doctor.flag_probe")
+	}
 	if grp, _, err := rootCmd.Find([]string{"group"}); err == nil && grp != nil {
 		grp.Short = i18n.T("cli.group.short")
 		for _, sub := range grp.Commands() {

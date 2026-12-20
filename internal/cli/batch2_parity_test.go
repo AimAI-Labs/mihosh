@@ -180,6 +180,20 @@ func TestBatch2GroupChainSiteAndDoctor(t *testing.T) {
 	ch.SetArgs([]string{"list", "-o", "json"})
 	require.NoError(t, ch.Execute())
 	assert.Contains(t, out.String(), `"chains": []`)
+
+	// Doctor remote check
+	coreSvc := service.NewCoreService()
+	defer coreSvc.Close()
+	rep := coreSvc.DiagnoseEndpoint(t.Context(), &cfg, config.MihomoEndpoint{ExternalController: srv.URL}, true, false)
+	require.NotEmpty(t, rep.Checks)
+	foundRemoteConfig := false
+	for _, c := range rep.Checks {
+		if c.Name == "mihomo_config" && c.Target == srv.URL {
+			foundRemoteConfig = true
+		}
+		assert.NotEqual(t, "managed_service", c.Name)
+	}
+	assert.True(t, foundRemoteConfig)
 }
 
 func TestBatch2SelectUnlockNodesValidation(t *testing.T) {

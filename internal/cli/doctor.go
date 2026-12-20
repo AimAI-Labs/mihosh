@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -14,12 +13,16 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var doctorOutput string
+var (
+	doctorOutput string
+	doctorProbe  bool
+)
 
 var doctorCmd = &cobra.Command{
 	Use:  "doctor [--output json|table|plain]",
 	Args: cobra.NoArgs,
 	Example: `  mihosh doctor
+  mihosh doctor --probe
   mihosh doctor --output table
   mihosh doctor --output json`,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -44,8 +47,11 @@ var doctorCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		report := service.RunDoctorChecks(cmd.Context(), cfg, endpoint)
-		if err := renderDoctorReport(os.Stdout, report, format); err != nil {
+		coreSvc := service.NewCoreService()
+		defer coreSvc.Close()
+		remote := strings.TrimSpace(controllerFlag) != ""
+		report := coreSvc.DiagnoseEndpoint(cmd.Context(), cfg, endpoint, remote, doctorProbe)
+		if err := renderDoctorReport(cmdOut(cmd), report, format); err != nil {
 			return fmt.Errorf("%s: %w", i18n.T("cli.doctor.err_render"), err)
 		}
 		return doctorErrorForReport(report)
@@ -54,6 +60,7 @@ var doctorCmd = &cobra.Command{
 
 func init() {
 	doctorCmd.Flags().StringVarP(&doctorOutput, "output", "o", string(outputFormatPlain), "")
+	doctorCmd.Flags().BoolVar(&doctorProbe, "probe", false, "")
 }
 
 func renderDoctorReport(w io.Writer, report service.DoctorReport, format outputFormat) error {

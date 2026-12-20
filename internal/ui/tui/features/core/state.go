@@ -312,6 +312,9 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		}
 		return s, nil
 	case messages.OpenCoreDoctorMsg:
+		if msg.Remote || msg.Endpoint.ExternalController != "" {
+			return s.openDoctorFor(msg.Config, msg.Endpoint, msg.Remote)
+		}
 		return s.openDoctor()
 	case messages.CoreDoctorResultMsg:
 		if s.doctor.open && s.doctor.generation == msg.Generation {

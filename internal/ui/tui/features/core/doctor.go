@@ -22,6 +22,9 @@ type doctorState struct {
 	cancel        context.CancelFunc
 	offset        int
 	copyMessage   string
+	targetCfg     *service.Config
+	endpoint      service.MihomoEndpoint
+	remote        bool
 }
 
 func (d *doctorState) close() {
@@ -38,6 +41,24 @@ func (s State) openDoctor() (State, tea.Cmd) {
 		return s, nil
 	}
 	s.doctor.open = true
+	s.doctor.remote = false
+	s.doctor.targetCfg = nil
+	s.doctor.endpoint = service.MihomoEndpoint{}
+	return s.runDoctor(false)
+}
+
+func (s State) openDoctorFor(cfg *service.Config, endpoint service.MihomoEndpoint, remote bool) (State, tea.Cmd) {
+	if s.svc == nil {
+		return s, nil
+	}
+	if s.doctor.open && s.doctor.remote == remote && s.doctor.endpoint == endpoint {
+		return s, nil
+	}
+	s.doctor.close()
+	s.doctor.open = true
+	s.doctor.targetCfg = cfg
+	s.doctor.endpoint = endpoint
+	s.doctor.remote = remote
 	return s.runDoctor(false)
 }
 
@@ -50,8 +71,15 @@ func (s State) runDoctor(probe bool) (State, tea.Cmd) {
 	s.doctor.running, s.doctor.cancel = true, cancel
 	s.doctor.copyMessage = ""
 	svc, generation := s.svc, s.doctor.generation
+	remote, cfg, endpoint := s.doctor.remote, s.doctor.targetCfg, s.doctor.endpoint
 	return s, func() tea.Msg {
-		return messages.CoreDoctorResultMsg{Generation: generation, Report: svc.Diagnose(ctx, probe)}
+		var report service.DoctorReport
+		if remote {
+			report = svc.DiagnoseEndpoint(ctx, cfg, endpoint, true, probe)
+		} else {
+			report = svc.Diagnose(ctx, probe)
+		}
+		return messages.CoreDoctorResultMsg{Generation: generation, Report: report}
 	}
 }
 
