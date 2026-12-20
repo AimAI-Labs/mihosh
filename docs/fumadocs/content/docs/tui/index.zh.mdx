@@ -19,7 +19,7 @@ TUI 界面由三个主要区域组成：
 
 ### 顶部导航栏
 
-顶部导航栏包含 **6 个功能页签** 和 **帮助（Help）** 入口，分别对应不同的管理功能。
+顶部导航栏包含 **7 个功能页签** 和 **帮助（Help）** 入口，分别对应不同的管理功能。
 
 <Cards>
   <Card title="节点管理 (Nodes)" href="/docs/tui/nodes" description="查看、切换和测试代理节点" />
@@ -28,6 +28,7 @@ TUI 界面由三个主要区域组成：
   <Card title="规则管理 (Rules)" href="/docs/tui/rules" description="浏览和搜索路由规则" />
   <Card title="订阅管理 (Subscriptions)" href="/docs/tui/subscriptions" description="更新和管理代理订阅" />
   <Card title="设置 (Settings)" href="/docs/tui/settings" description="配置代理核心参数与偏好" />
+  <Card title="核心管理 (Core)" href="/docs/commands/core" description="管理 Mihomo 核心生命周期、后台服务、代理开关与诊断" />
 </Cards>
 
 ### 消息提醒
@@ -61,19 +62,19 @@ TUI 界面由三个主要区域组成：
 
 ## 全局命令面板
 
-在任意页面（非文本输入状态下）按 `Ctrl+K` 或 `:` 打开模糊搜索命令面板。可直接搜索并执行页面跳转、代理模式切换（`rule` / `global` / `direct`）、策略组与节点选择、延迟测速，以及切换 `auto_disconnect_on_switch` 等快捷操作。使用 `↑` / `↓` 与 `Enter` 执行，按 `Esc` 关闭。
+在任意页面（非文本输入状态下）按 `Ctrl+K` 或 `:` 打开模糊搜索命令面板。可直接搜索并执行页面跳转、代理模式切换（`rule` / `global` / `direct`）、策略组与节点选择、延迟测速、**连接诊断**（Doctor）、**检查 Mihosh 更新**，以及切换 `auto_disconnect_on_switch` 等快捷操作。使用 `↑` / `↓` 与 `Enter` 执行，按 `Esc` 关闭。
 
 ## 全链路路由 X 光诊断
 
-可通过全局命令面板（`Ctrl+K` → **全链路路由 X 光诊断**），或在连接、规则、日志页按 `T` 预填选中项并唤起。默认执行只读诊断，串联 DNS（`/dns/query`）、顺序规则匹配（前置未展开 `RULE-SET`/`GEOSITE`/`GEOIP` 动态规则会明确预警）、递归策略链/链式代理及叶子节点历史延迟。弹窗内按 `/` 修改目标，按 `p` 显式发起一次经代理的 HTTP/TLS 与出口 IP 主动探测，按 `g` 跳转匹配策略组，按 `u` 解绑 `[FIXED]` 自动策略组，或按 `a` 打开自定义规则创建。
+可通过全局命令面板（`Ctrl+K` → **全链路路由 X 光诊断**），或在连接、规则、日志页按 `T` 预填选中项并唤起。默认执行只读诊断，串联 DNS（`/dns/query`）、顺序规则匹配（前置未展开 `RULE-SET`/`GEOSITE`/`GEOIP` 动态规则会明确预警）、递归策略链/链式代理及叶子节点历史延迟。弹窗内按 `/` 修改目标；编辑时按 `Tab` / `Shift+Tab` 可在目标、DNS 记录类型（`←` / `→` / `Space`）、端口和进程名间切换。非编辑模式下按 `t` 循环切换 DNS 类型并重跑，按 `p` 显式发起一次经代理的 HTTP/TLS 与出口 IP 主动探测，按 `g` 跳转匹配策略组，按 `u` 解绑 `[FIXED]` 自动策略组，或按 `a` 打开自定义规则创建。
 
 ## 连接诊断
 
-在 Core 的运行与代理页或内核断开时的占位页按 `d`，可检查控制器、WebSocket 和代理监听端口，并查看每项故障的处理建议。支持的平台也会检查托管服务、系统代理和 TUN。按 `Enter` 可通过代理向弹窗显示的地址发起一次 HTTP 请求，按 `c` 复制脱敏报告。
+在 Core 的运行与代理页或内核断开时的占位页按 `d`，或通过全局命令面板（`Ctrl+K`）打开连接诊断，可检查控制器、WebSocket 和代理监听端口，并查看每项故障的处理建议。本机模式下还会检查托管服务、系统代理和 Linux TUN；连接已保存的远端控制器时自动跳过本机检查，仅验证远端 API、WebSocket、代理端口与可选出口探测。按 `Enter` 可通过代理向弹窗显示的地址发起一次 HTTP 请求，按 `c` 复制脱敏报告。
 
 ## 已保存的控制器与实例切换
 
-按 `Alt+C` 或点击底部状态栏最左侧的实例名称，可打开控制器列表弹窗，在**本机**与手动添加的**远端控制器**之间切换（`n` 新增、`e` 编辑、`d` 删除、`Enter` 切换）。远端控制器信息以 Secret 脱敏掩码形式保存于本地配置目录的 `controllers.json`（权限 `0600`）。控制器地址支持 `http(s)://`、`host:port`、`unix:///path/to.sock` 与 `ssh://[user@]host[:port]/127.0.0.1:9090`。
+按 `Alt+C` 或点击底部状态栏最左侧的实例名称，可打开控制器列表弹窗，在**本机**与手动添加的**远端控制器**之间切换（`n` 新增、`e` 编辑、`d` 删除、`Enter` 切换），也可通过 CLI [`mihosh controller`](/docs/commands/controller) 管理。远端控制器信息以 Secret 脱敏掩码形式保存于本地配置目录的 `controllers.json`（权限 `0600`）。控制器地址支持 `http(s)://`、`host:port`、`unix:///path/to.sock` 与 `ssh://[user@]host[:port]/127.0.0.1:9090`。
 
 切换到远端实例前会先验证地址与 Secret；若认证失败或无法连接，将保留原实例不变。每个已保存的控制器均可独立配置 `"access"` 权限级别（默认 `read-only`，可在编辑弹窗中切换为 `runtime-control`）：
 

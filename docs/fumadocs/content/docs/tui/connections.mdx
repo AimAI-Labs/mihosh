@@ -10,9 +10,9 @@ import { Tabs, Tab } from 'fumadocs-ui/components/tabs';
     Contains a Sparkline displaying real-time upload and download speeds, memory usage, and Top-N traffic aggregation.
 
     - **Multi-Dimensional Top-N Aggregation**: Press `g` to cycle grouping dimensions (**Domain**, **Source IP**, **Process**, **Proxy Node**, **Rule**). Inside the Top-N detail modal, use `Tab` / `Shift+Tab` or `h` / `l` to switch dimensions.
-    - **LAN Device Aliases**: Source IPs mapped via `device_aliases` (`mihosh config set device_alias <ip>=<name>`) are resolved to human-readable device names across connection lists, details, and Top-N charts.
-    - **Site Latency Tests & Editor**: Click **S Test All** in the bottom-right menu or press uppercase `S` to measure latency for every site; lowercase `s` tests the selected site. Press `e` to open the custom site editor (`n` add, `d` delete, `K`/`J` reorder, `R` reset defaults, `Enter`/`Ctrl+S` save).
-    - **Unlock Checks**: Press `U` to open the unlock probe dialog, running built-in streaming/AI probes alongside any custom endpoints defined in `custom_unlock_probes`.
+    - **LAN Device Aliases**: Source IPs mapped via `device_aliases` (editable in **Settings → Device Aliases** or via `mihosh config set device_alias <ip>=<name>`) are resolved to human-readable device names across connection lists, details, and Top-N charts.
+    - **Site Latency Tests & Editor**: Click **S Test All** in the bottom-right menu or press uppercase `S` to measure latency for every site; lowercase `s` tests the selected site. Press `e` to open the custom site editor (`n` add, `d` delete, `K`/`J` reorder, `R` reset defaults, `Enter`/`Ctrl+S` save). CLI equivalent: [`mihosh site`](/docs/commands/site).
+    - **Unlock Checks**: Press `U` to open the unlock probe dialog, running built-in streaming/AI probes alongside any custom endpoints defined in `custom_unlock_probes` (including in multi-node batch checks; CLI equivalent: [`mihosh unlock --nodes`](/docs/commands/unlock)).
 
     The **IP** bar under the tab switcher shows the current exit IP. See the Exit IP section below for its data sources and refresh behavior.
   </Tab>
@@ -38,7 +38,7 @@ The **IP** bar on the Traffic tab shows the current exit IP with its country, AS
 
 A service is skipped when the request fails, takes longer than 4 seconds, or returns no valid IP address. The request is sent through Mihomo's mixed port, so Mihomo routes it by the current mode and rules: behind a proxy node it reports that node's exit IP, and in Direct mode it reports your public IP. The request carries no Mihomo configuration or connection data.
 
-While the Traffic tab is open, the bar refreshes 5 minutes after a successful lookup and retries 30 seconds after a failure. It also looks up again when the selected node or the proxy mode changes. Click `↻` to refresh now. Press `i` to mask the address (display only) or `I` to open the details dialog, where `r` refreshes and `i` toggles masking.
+While the Traffic tab is open, the bar refreshes 5 minutes after a successful lookup and retries 30 seconds after a failure. It also looks up again when the selected node or the proxy mode changes. Click `↻` to refresh now. Press `i` to mask the address (display only) or `I` to open the details dialog, where `r` refreshes, `i` toggles masking, and `m` probes multiple exit IP sources side by side with latency.
 
 ## Shortcuts
 
@@ -60,6 +60,7 @@ In the connection monitor page, you can use the following shortcuts to manage ac
 | `g` | Cycle Top-N aggregation dimension (Traffic tab) |
 | `e` | Open custom site latency editor (Traffic tab) |
 | `U` | Open streaming & AI unlock probe modal |
+| `I` | Open Exit IP details dialog (`m` compares multiple exit IP sources) |
 | `D` | Open DNS query modal |
 
 > **Tip**: All connection data is updated in real-time via WebSocket, no manual page refresh is required.

@@ -10,11 +10,16 @@ description: Modify configurations directly in the TUI
 | `↑` / `↓` | Move focus up and down between different setting items |
 | `Enter` | Expand dropdown boxes, toggle switches, or enter sub-settings |
 | `b` | Open the Backup & Cloud Sync modal (local archive, PostgreSQL, & WebDAV sync) |
+| `c` | Check for Mihosh updates (also available in Command Palette `Ctrl+K`) |
 | `u` | Open the One-Click Uninstall modal (with option to keep configuration) |
+| `r` | Refresh settings and core status |
 
 ## Configurable Items
 
 - **Theme Switching**: Press `Enter` or click the Theme row to open an interactive theme picker with live color preview across 18 built-in themes (dark, light, colorblind-friendly, and native `terminal` palettes).
 - **Language Switching**: Dynamically switch the interface language (Supports `auto`, `en-US`, `zh-CN`).
-- **Switch & Proxy Preferences**: Related preferences such as `auto_disconnect_on_switch` (`none` / `group` / `all`), `proxy_bypass` (`NO_PROXY` list), and `device_aliases` can be updated via `mihosh config set` (and `auto_disconnect_on_switch` can also be cycled directly via the `Ctrl+K` Command Palette).
+- **Proxy Bypass (`proxy-bypass`)**: Edit comma-separated `NO_PROXY` hosts/CIDRs inline directly in Settings (leave blank to reset to built-in defaults), or use `mihosh config set proxy_bypass`.
+- **Device Aliases (`device-alias`)**: Press `Enter` or click the row to open the Device Aliases modal (`n` add, `e` edit, `d` delete, `Tab` switch between IP and Alias, `Enter` save, `Esc` close), or use `mihosh config set device_alias`.
+- **Backup & Cloud Sync (`b`)**: In the sync menu, press `r` to toggle credential redaction (`Redact: ON` / `OFF`) before export or push. When pulling from cloud storage, enter an optional revision number (leave blank for latest).
+- **Switch Preference**: `auto_disconnect_on_switch` (`none` / `group` / `all`) can be updated via `mihosh config set` or cycled directly via the `Ctrl+K` Command Palette.
 - **System Status Overview**: The bottom of the page usually displays the tool's current version, build information, and a core runtime status overview.

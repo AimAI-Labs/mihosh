@@ -29,6 +29,7 @@ Mihosh provides a set of global and local shortcuts to ensure you can operate ef
 | `P` / `H` | Pin or hide the selected policy group |
 | `Ctrl+H` | Toggle showing hidden policy groups |
 | `i` | Open Node Detail Inspector (protocol metadata & latency history) |
+| `c` | Open multi-hop proxy chain (`dialer-proxy`) editor |
 | `U` | Set or clear custom test URL for the selected group |
 | `p` | View proxy providers |
 
@@ -41,6 +42,7 @@ Mihosh provides a set of global and local shortcuts to ensure you can operate ef
 | `g` | Cycle Top-N aggregation dimension (Traffic tab) |
 | `e` | Open custom site latency test editor (Traffic tab) |
 | `U` / `D` | Open unlock probe dialog (`U`) or DNS query dialog (`D`) |
+| `I` | Open Exit IP details modal (`m` compares multiple exit IP sources) |
 | `x` / `X` | Close selected (`x`) or all matched (`X`) active connections |
 
 ### Rules
@@ -71,5 +73,23 @@ Mihosh provides a set of global and local shortcuts to ensure you can operate ef
 | `n` / `T` | Add URL/local file/share URI (`n`) or create from starter template (`T`) |
 | `u` / `U` | Update selected (`u`) or batch update all remote subscriptions (`U`) |
 | `m` / `c` / `H` | Edit `merge.yaml` (`m`), view file/diff (`c`), or snapshot history (`H`) |
+
+### Core
+
+| Shortcut | Function |
+| --- | --- |
+| `d` | Open Connection Diagnostics (also available in Command Palette `Ctrl+K`) |
+| `L` | Toggle read-only service logs in managed service card or Linux external Core details |
+
+### Settings
+
+| Shortcut | Function |
+| --- | --- |
+| `Enter` | Edit item, open Theme picker, or open Device Aliases modal |
+| `b` | Open Backup & Cloud Sync modal (`r` toggles credential redaction) |
+| `c` | Check for Mihosh updates |
+| `u` | Open One-Click Uninstall confirmation modal |
+
+Inside the **Route X-Ray Trace** dialog, press `Tab` / `Shift+Tab` while editing to set DNS record type, port, and process name, or press `t` outside edit mode to cycle the DNS type and re-run.
 
 Each page may also have specific contextual shortcut operations at the bottom level (like pressing keys to close a connection on the connections page). You can view these in the help bar at the bottom or by pressing `?` to invoke the shortcut reference overlay.

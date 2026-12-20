@@ -72,7 +72,7 @@ mihosh version
 ## 更新 Mihosh
 
 - **CLI 命令（`mihosh update`）**：同时支持直接下载/脚本安装（下载、校验 SHA-256，并在 `/usr/local/bin` 等受保护目录下自动尝试 `sudo` 提权）与 Homebrew 安装（自动调用 `brew upgrade mihosh`）。可加 `--check` 仅检查不安装，详见 [`mihosh update` 命令参考](/docs/commands/update)。
-- **TUI 内置自动更新（Linux / macOS 非 Homebrew 稳定版）**：Mihosh 会检查 GitHub Releases 中的正式稳定版（`vX.Y.Z`，自动忽略预发布版）。发现新版本后，按 `Ctrl+U`（或在**设置**页底部点击更新提示）并按 `Enter`，即可自动下载、校验 SHA-256 并替换二进制文件。若安装目录无写权限（如 `/usr/local/bin`），请运行 `mihosh update` 或重新运行一键安装脚本。
+- **TUI 内置自动更新（Linux / macOS 非 Homebrew 稳定版）**：Mihosh 会检查 GitHub Releases 中的正式稳定版（`vX.Y.Z`，自动忽略预发布版）。也可在**设置**页按 `c`，或通过全局命令面板（`Ctrl+K`）执行**检查 Mihosh 更新**来手动触发检查。发现新版本后，按 `Ctrl+U`（或在**设置**页底部点击更新提示）并按 `Enter`，即可自动下载、校验 SHA-256 并替换二进制文件。若安装目录无写权限（如 `/usr/local/bin`），请运行 `mihosh update` 或重新运行一键安装脚本。
 - **Homebrew 安装在 TUI 中**：当 Mihosh 检测到当前可执行文件位于 Homebrew Cellar 时，会自动禁用 TUI 应用内自动更新，仅提示新版本可用；在终端执行以下命令即可升级：
 
 ```bash

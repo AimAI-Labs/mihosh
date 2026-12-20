@@ -13,6 +13,7 @@ On Linux and Windows, install a Mihomo core and create a baseline managed config
 
 ```bash
 mihosh setup
+mihosh setup --start
 ```
 
 On macOS, start Mihomo separately. Use its external controller from Mihosh and check the connection with `mihosh doctor`.
@@ -40,12 +41,12 @@ Here are the main application preferences in `~/.mihosh/config.yaml` that can be
 | `auto_refresh_interval` | `auto_refresh_interval` / `auto-refresh-interval` | int | Auto refresh interval in seconds (`0` disables) | `5` |
 | `theme` | `theme` | string | UI theme name | `tokyo-night` |
 | `border_style` | `border_style` / `border-style` | string | Panel border style (`rounded`, `square`) | `square` |
-| `device_aliases` | `device_alias` / `device-alias` | map&lt;string, string&gt; | Map LAN source IPs to device aliases | `{}` |
+| `device_aliases` | `device_alias` / `device-alias` (or TUI Settings → Device Aliases) | map&lt;string, string&gt; | Map LAN source IPs to device aliases | `{}` |
 | `auto_disconnect_on_switch` | `auto_disconnect_on_switch` / `auto-disconnect-on-switch` | string | Auto-close connections on switch (`none`, `group`, `all`) | `none` |
-| `proxy_bypass` | `proxy_bypass` / `proxy-bypass` | []string | Custom `NO_PROXY` bypass entries for shell/run | `["localhost", "127.0.0.1", "::1"]` |
-| `pinned_groups` / `hidden_groups` | *(TUI persisted)* | []string | Policy group pin/hide preferences | `[]` |
-| `group_test_urls` | *(TUI persisted)* | map&lt;string, string&gt; | Per-group custom latency test URLs | `{}` |
-| `site_tests` | *(TUI persisted)* | []object | Custom site latency checks (`name`, `url`, `icon`) | *(built-in defaults)* |
+| `proxy_bypass` | `proxy_bypass` / `proxy-bypass` (or TUI Settings → Proxy Bypass) | []string | Custom `NO_PROXY` bypass entries for shell/run | `["localhost", "127.0.0.1", "::1"]` |
+| `pinned_groups` / `hidden_groups` | `mihosh group` / TUI | []string | Policy group pin/hide preferences | `[]` |
+| `group_test_urls` | `mihosh group test-url` / TUI | map&lt;string, string&gt; | Per-group custom latency test URLs | `{}` |
+| `site_tests` | `mihosh site` / TUI | []object | Custom site latency checks (`name`, `url`, `icon`) | *(built-in defaults)* |
 | `custom_unlock_probes` | *(config file)* | []object | Custom unlock probe endpoints (`name`, `url`, `expect_status`, `match_text`) | `[]` |
 
 ## Command Line Configuration Management
@@ -67,8 +68,8 @@ mihosh config show -o table
 | Variable | Description |
 | --- | --- |
 | `MIHOSH_CONFIG_DIR` | Absolute path to override the default `~/.mihosh` configuration and data root |
-| `MIHOSH_SYNC_PG_DSN` | Default PostgreSQL DSN or WebDAV URL for `mihosh sync push/pull/status` |
-| `MIHOSH_SYNC_KEY` | Default profile key for `mihosh sync push/pull/status` |
+| `MIHOSH_SYNC_PG_DSN` | Default PostgreSQL DSN or WebDAV URL for `mihosh sync push/pull/status` (also persisted via `mihosh sync config` or TUI Settings `b`) |
+| `MIHOSH_SYNC_KEY` | Default profile key for `mihosh sync push/pull/status` (also persisted via `mihosh sync config` or TUI Settings `b`) |
 
 ## Complete Configuration Example
 

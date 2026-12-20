@@ -17,11 +17,12 @@ description: Proxy nodes and policy group management
 - **Special Nodes**:
   - `REJECT`: Displayed in red.
   - `DIRECT`: Displayed in gray.
-- **Policy Group Pinning & Hiding**: Pin important groups to the top (`P`) or hide unused groups (`H`). Both preferences persist in `config.yaml` (`pinned_groups` and `hidden_groups`). Press `Ctrl+H` to temporarily reveal hidden groups.
+- **Policy Group Pinning & Hiding**: Pin important groups to the top (`P`) or hide unused groups (`H`). Both preferences persist in `config.yaml` (`pinned_groups` and `hidden_groups`). Press `Ctrl+H` to temporarily reveal hidden groups. CLI equivalent: [`mihosh group`](/docs/commands/group).
 - **Fixed Auto-Group Indicator & Unfix**: Automatic policy groups (`URLTest` / `Fallback`) with a manually pinned node show a `[FIXED]` badge in both card and column views. Press `u` on the group (or inside the Node Detail Inspector) to call `DELETE /proxies/{group}` and restore automatic selection.
 - **Node Detail Inspector**: Press `i` on any node to inspect protocol metadata (`type`, UDP, TFO, MPTCP, XUDP, `Fixed`, dialer-proxy, interface) alongside a latency history sparkline.
-- **Per-Group Custom Test URLs**: Press `U` on a policy group to set or clear a dedicated latency test URL (`group_test_urls`), overriding the global `test_url` for that group.
-- **Auto-Disconnect on Switch**: Configure `auto_disconnect_on_switch` (`none`, `group`, or `all`) via `mihosh config set` or the Command Palette (`Ctrl+K`) to automatically close existing connections when switching nodes or proxy modes.
+- **Proxy Chains (`dialer-proxy`)**: Press `c` on a policy group to open the multi-hop proxy chain editor (`Tab` switches between hops and candidates, `Enter` toggles a hop, `[` / `]` reorders hops, `Ctrl+S` saves to `chain-edits.yaml` and applies, `Esc` closes). CLI equivalent: [`mihosh chain`](/docs/commands/chain).
+- **Per-Group Custom Test URLs**: Press `U` on a policy group to set or clear a dedicated latency test URL (`group_test_urls`), overriding the global `test_url` for that group (CLI equivalent: `mihosh group test-url`).
+- **Auto-Disconnect on Switch**: Configure `auto_disconnect_on_switch` (`none`, `group`, or `all`) via `mihosh config set` or the Command Palette (`Ctrl+K`) to automatically close existing connections when switching nodes or proxy modes (in CLI, use `mihosh select --fastest` / `--no-disconnect`).
 
 ## Shortcuts
 
@@ -37,6 +38,7 @@ In the node management page, you can use the following shortcuts for efficient o
 | `b` | Select the fastest tested node in the current policy group |
 | `u` | Clear a fixed node on the selected automatic policy group (`DELETE /proxies/{group}`) |
 | `i` | Open the Node Detail Inspector (protocol metadata & latency history) |
+| `c` | Open the multi-hop proxy chain (`dialer-proxy`) editor |
 | `P` | Pin or unpin the selected policy group |
 | `H` | Hide or unhide the selected policy group (`Ctrl+H` toggles showing hidden groups) |
 | `U` | Configure or clear a custom latency test URL for the selected group |

@@ -19,7 +19,7 @@ The TUI is composed of three main areas:
 
 ### Top Navigation Bar
 
-The top navigation bar contains **6 function tabs** and a **Help** entry, each corresponding to different management functions.
+The top navigation bar contains **7 function tabs** and a **Help** entry, each corresponding to different management functions.
 
 <Cards>
   <Card title="Nodes" href="/docs/tui/nodes" description="View, switch, and test proxy nodes" />
@@ -28,6 +28,7 @@ The top navigation bar contains **6 function tabs** and a **Help** entry, each c
   <Card title="Rules" href="/docs/tui/rules" description="Browse and search routing rules" />
   <Card title="Subscriptions" href="/docs/tui/subscriptions" description="Update and manage proxy subscriptions" />
   <Card title="Settings" href="/docs/tui/settings" description="Configure proxy core parameters and preferences" />
+  <Card title="Core" href="/docs/commands/core" description="Manage Mihomo core lifecycle, services, proxy switches, and diagnostics" />
 </Cards>
 
 ### Notifications
@@ -60,19 +61,19 @@ You can switch between different pages using:
 
 ## Global Command Palette
 
-Press `Ctrl+K` or `:` from any page (outside text input fields) to open the fuzzy command palette. Type to search across TUI pages, proxy modes (`rule` / `global` / `direct`), policy groups and nodes, latency tests, and quick settings actions such as cycling `auto_disconnect_on_switch`. Use `↑` / `↓` and `Enter` to execute an entry, or `Esc` to dismiss.
+Press `Ctrl+K` or `:` from any page (outside text input fields) to open the fuzzy command palette. Type to search across TUI pages, proxy modes (`rule` / `global` / `direct`), policy groups and nodes, latency tests, **Connection Diagnostics** (Doctor), **Check for Mihosh Updates**, and quick settings actions such as cycling `auto_disconnect_on_switch`. Use `↑` / `↓` and `Enter` to execute an entry, or `Esc` to dismiss.
 
 ## Route X-Ray Trace
 
-Open **Route X-Ray Trace** from the Command Palette (`Ctrl+K` → **Route X-Ray Trace**) or press `T` in Connections, Rules, or Logs to prefill the selected host/IP/payload. It performs a read-only pass across DNS (`/dns/query`), sequential rule matching (warning on preceding unexpanded `RULE-SET`/`GEOSITE`/`GEOIP` rules), recursive policy/dialer-proxy chains, and recorded leaf latency. Press `/` to edit the target, `p` to opt into one active proxied HTTP/TLS and exit IP probe, `g` to jump to the matched policy group, `u` to unfix a `[FIXED]` auto-group, or `a` to open quick-rule creation.
+Open **Route X-Ray Trace** from the Command Palette (`Ctrl+K` → **Route X-Ray Trace**) or press `T` in Connections, Rules, or Logs to prefill the selected host/IP/payload. It performs a read-only pass across DNS (`/dns/query`), sequential rule matching (warning on preceding unexpanded `RULE-SET`/`GEOSITE`/`GEOIP` rules), recursive policy/dialer-proxy chains, and recorded leaf latency. Press `/` to edit the target; while editing, press `Tab` / `Shift+Tab` to move between Target, DNS record type (`←` / `→` / `Space`), destination port, and process name. Outside edit mode, press `t` to cycle the DNS record type and re-run, `p` to opt into one active proxied HTTP/TLS and exit IP probe, `g` to jump to the matched policy group, `u` to unfix a `[FIXED]` auto-group, or `a` to open quick-rule creation.
 
 ## Connection diagnostics
 
-Press `d` on the Core runtime page or on a disconnected page. The diagnostics check the Mihomo controller, WebSocket and proxy port and show the next step for each problem. On supported systems they also check the managed service, system proxy and TUN. Press `Enter` to send a single HTTP request through the proxy to the address shown, or `c` to copy a report with private details removed.
+Press `d` on the Core runtime page or on a disconnected page, or launch **Connection Diagnostics** from the Command Palette (`Ctrl+K`). The diagnostics check the Mihomo controller, WebSocket and proxy port and show the next step for each problem. On local systems they also check the managed service, system proxy and Linux TUN; when connected to a saved remote controller, local host checks are skipped and only remote API, WebSocket, proxy port, and optional egress checks run. Press `Enter` to send a single HTTP request through the proxy to the address shown, or `c` to copy a report with private details removed.
 
 ## Saved controllers and instance switching
 
-Press `Alt+C` or click the instance label on the left of the bottom status bar to open the controller switcher and switch between **Local** and saved **remote controllers** (`n` add, `e` edit, `d` delete, `Enter` switch). Saved entries are stored in `controllers.json` (`0600`) inside the Mihosh config directory with secrets masked in the UI. Controller addresses accept `http(s)://`, `host:port`, `unix:///path/to.sock`, and `ssh://[user@]host[:port]/127.0.0.1:9090`.
+Press `Alt+C` or click the instance label on the left of the bottom status bar to open the controller switcher and switch between **Local** and saved **remote controllers** (`n` add, `e` edit, `d` delete, `Enter` switch). You can also manage saved controllers from the CLI with [`mihosh controller`](/docs/commands/controller). Saved entries are stored in `controllers.json` (`0600`) inside the Mihosh config directory with secrets masked in the UI. Controller addresses accept `http(s)://`, `host:port`, `unix:///path/to.sock`, and `ssh://[user@]host[:port]/127.0.0.1:9090`.
 
 Mihosh verifies reachability and authentication before switching to a remote controller; if authentication fails or the controller is unreachable, the active instance remains unchanged. Each saved controller configures an `"access"` level (`read-only` by default, or `runtime-control` toggled in the edit modal):
 
