@@ -1,17 +1,17 @@
 ---
 title: "mihosh rules"
-description: 查看路由规则、本地模拟规则匹配以及运行时启用或禁用规则。
+description: 查看、新增、编辑、删除路由规则，本地模拟匹配以及运行时切换禁用状态。
 ---
 
 ## 说明
 
-`mihosh rules` 用于查看当前 Mihomo 生效的路由规则、在本地模拟给定目标命中的规则，以及在不修改配置文件的情况下于运行时动态启用或禁用单条规则。
+`mihosh rules` 用于查看当前 Mihomo 生效的路由规则、在本地模拟给定目标命中的规则、在不修改配置文件的情况下于运行时动态启用或禁用单条规则，以及通过 `rule-edits.yaml` 持久化新增、编辑和删除规则。
 
 ## 子命令
 
 ### `list`
 
-列出当前 Mihomo 核心返回的所有生效路由规则，包括规则索引、类型、负载（payload）、目标策略组、运行时禁用状态以及规则大小。
+列出当前 Mihomo 核心返回的所有生效路由规则，包括规则索引、类型、负载（payload）、目标策略组与运行时禁用状态。
 
 ```bash
 mihosh rules list [flags]
@@ -48,6 +48,53 @@ mihosh rules disable <index> [flags]
 | `--enable` | | `false` | 重新启用指定规则，而不是禁用 |
 | `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
+### `add <type> [payload] <proxy>`
+
+使用与 TUI 规则页共用的校验器校验并新增一条规则到 `rule-edits.yaml`，随后重新生成并应用配置。`MATCH` 仅需两个参数（`mihosh rules add MATCH DIRECT`），其他类型需提供 `<payload>`。
+
+```bash
+mihosh rules add <type> [payload] <proxy> [flags]
+```
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--index` | | `1` | 插入位置（从 `1` 开始；传入 `0` 同样插入到第 `1` 位） |
+| `--no-resolve` | | `false` | 为 IP 类规则追加 `no-resolve` |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+### `edit <index>`
+
+按 `mihosh rules list` 中的索引（从 `0` 开始）编辑已有规则。至少需要指定 `--type`、`--payload`、`--proxy`、`--no-resolve`、`--position` 中的一个选项。
+
+```bash
+mihosh rules edit <index> [flags]
+```
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--type` | | | 新的规则类型 |
+| `--payload` | | | 新的规则负载 |
+| `--proxy` | | | 新的目标策略组或节点 |
+| `--no-resolve` | | `false` | 为 IP 类规则设置或清除 `no-resolve` |
+| `--position` | | `0` | 移动到指定位置（从 `1` 开始；`0` 保持原位置） |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+### `delete <index>`
+
+按 `mihosh rules list` 中的索引（从 `0` 开始）删除规则，将变更写入 `rule-edits.yaml` 并重新应用配置。
+
+```bash
+mihosh rules delete <index> [flags]
+```
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+<Callout type="info">
+`add`、`edit`、`delete` 的 JSON 输出包含 `action`、`rule`、`write_ok`、`applied`、`restarted`、`needs_restart`、`remote` 与 `backup_name`（按需包含 `remote_not_persisted` 或 `restored`）。在远端控制器上编辑规则需要当前已存在激活订阅。
+</Callout>
+
 ## 示例
 
 ```bash
@@ -56,4 +103,9 @@ mihosh rules match api.github.com --port 443
 mihosh rules match 1.1.1.1 --process curl -o json
 mihosh rules disable 12
 mihosh rules disable 12 --enable
+mihosh rules add DOMAIN-SUFFIX example.com Proxy --index 1 -o json
+mihosh rules add IP-CIDR 10.0.0.0/8 DIRECT --no-resolve
+mihosh rules add MATCH DIRECT
+mihosh rules edit 0 --proxy DIRECT --position 2 -o table
+mihosh rules delete 0 -o json
 ```

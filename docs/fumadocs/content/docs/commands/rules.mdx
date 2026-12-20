@@ -1,17 +1,17 @@
 ---
 title: "mihosh rules"
-description: Inspect routing rules, simulate rule matching, and toggle runtime rule state.
+description: Inspect, add, edit, delete, simulate, and toggle routing rules.
 ---
 
 ## Description
 
-`mihosh rules` lets you inspect active Mihomo routing rules, test which rule matches a given target locally, and enable or disable individual rules at runtime without rewriting configuration files.
+`mihosh rules` lets you inspect active Mihomo routing rules, test which rule matches a given target locally, enable or disable individual rules at runtime without rewriting files, and add, edit, or delete persisted rules in `rule-edits.yaml`.
 
 ## Subcommands
 
 ### `list`
 
-List all active routing rules reported by the Mihomo core, including rule index, type, payload, target proxy, runtime disabled state, and rule size.
+List all active routing rules reported by the Mihomo core, including rule index, type, payload, target proxy, and runtime disabled state.
 
 ```bash
 mihosh rules list [flags]
@@ -48,6 +48,53 @@ mihosh rules disable <index> [flags]
 | `--enable` | | `false` | Re-enable the specified rule instead of disabling it |
 | `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
+### `add <type> [payload] <proxy>`
+
+Validate and insert a new rule into `rule-edits.yaml`, then regenerate and reapply the configuration. Uses the same validator as the TUI Rules page. `MATCH` takes two arguments (`mihosh rules add MATCH DIRECT`); other rule types require `<payload>`.
+
+```bash
+mihosh rules add <type> [payload] <proxy> [flags]
+```
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--index` | | `1` | 1-based insertion position (`0` also inserts at `1`) |
+| `--no-resolve` | | `false` | Append `no-resolve` for IP rule types |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+### `edit <index>`
+
+Update an existing rule selected by its 0-based `<index>` from `mihosh rules list`. At least one of `--type`, `--payload`, `--proxy`, `--no-resolve`, or `--position` must be specified.
+
+```bash
+mihosh rules edit <index> [flags]
+```
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--type` | | | New rule type |
+| `--payload` | | | New rule payload |
+| `--proxy` | | | New target policy or proxy |
+| `--no-resolve` | | `false` | Set or clear `no-resolve` for IP rule types |
+| `--position` | | `0` | Move rule to a 1-based position (`0` keeps the current position) |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+### `delete <index>`
+
+Delete an existing rule selected by its 0-based `<index>` from `mihosh rules list`, saving the deletion to `rule-edits.yaml` and reapplying the configuration.
+
+```bash
+mihosh rules delete <index> [flags]
+```
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+<Callout type="info">
+JSON output for `add`, `edit`, and `delete` includes `action`, `rule`, `write_ok`, `applied`, `restarted`, `needs_restart`, `remote`, and `backup_name` (plus `remote_not_persisted` or `restored` when applicable). Editing rules on a remote controller requires an active subscription.
+</Callout>
+
 ## Examples
 
 ```bash
@@ -56,4 +103,9 @@ mihosh rules match api.github.com --port 443
 mihosh rules match 1.1.1.1 --process curl -o json
 mihosh rules disable 12
 mihosh rules disable 12 --enable
+mihosh rules add DOMAIN-SUFFIX example.com Proxy --index 1 -o json
+mihosh rules add IP-CIDR 10.0.0.0/8 DIRECT --no-resolve
+mihosh rules add MATCH DIRECT
+mihosh rules edit 0 --proxy DIRECT --position 2 -o table
+mihosh rules delete 0 -o json
 ```

@@ -3,10 +3,10 @@ title: "sub"
 description: Manage subscriptions in scripts or over SSH
 ---
 
-## Add, update and apply
+## Add, edit, delete, update and apply
 
 ```bash
-printf '%s\n' "$SUBSCRIPTION_URL" | mihosh sub add Work --stdin
+printf '%s\n' "$SUBSCRIPTION_URL" | mihosh sub add Work --stdin --fetch
 mihosh sub update Work --output json
 mihosh sub activate Work --output json
 mihosh sub list --output table
@@ -18,27 +18,129 @@ For a local profile, use `mihosh sub add Work /path/to/profile.yaml`. To create 
 mihosh sub add Starter --template --output json
 ```
 
-You can also pass plaintext single/multi-line proxy share URIs or base64 subscriptions (`vmess://`, `vless://`, `trojan://`, `ss://` SIP002/plain/legacy with basic plugin options, `hysteria2://`/`hy2://`, and `tuic://`). Names are URL-decoded from `#fragment` and deduplicated automatically (`name`, `name-2`, ...).
+You can also pass plaintext single/multi-line proxy share URIs or base64 subscriptions (`vmess://`, `vless://`, `trojan://`, `ss://` SIP002/plain/legacy with basic plugin options, `hysteria2://`/`hy2://`, and `tuic://`) via `[source]` or `--stdin`. Names are URL-decoded from `#fragment` and deduplicated automatically (`name`, `name-2`, ...).
 
 Commands that take a subscription accept its name or UID. Use the UID when older profiles share a name.
 
+### `add <name> [source]`
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--stdin` | `false` | Read remote URL or proxy share URIs from stdin (mutually exclusive with `[source]`) |
+| `--template` | `false` | Create a local profile from the built-in Mihomo starter template (mutually exclusive with `[source]` and `--stdin`) |
+| `--use-proxy` | `false` | Fetch this remote subscription through the Mihomo proxy |
+| `--user-agent` | | Custom HTTP `User-Agent` header for remote fetches |
+| `--skip-tls-verify` | `false` | Skip TLS certificate verification when fetching this remote subscription |
+| `--interval` | `0` | Auto-update interval in minutes (`>= 0`) |
+| `--fetch` | `false` | Immediately fetch after adding a remote subscription |
+
+### `edit <name-or-id>`
+
+Update a subscription's name, source, or remote fetch settings. At least one flag is required.
+
+```bash
+mihosh sub edit Work --name Work-HK --use-proxy --interval 60
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--name` | | New subscription name |
+| `--source` | | New URL, local file path, or proxy share URIs |
+| `--use-proxy` | `false` | Fetch this remote subscription through the Mihomo proxy |
+| `--user-agent` | | Custom HTTP `User-Agent` header |
+| `--skip-tls-verify` | `false` | Skip TLS certificate verification |
+| `--interval` | `0` | Auto-update interval in minutes (`>= 0`) |
+
+### `delete <name-or-id>`
+
+Delete a saved subscription by name or UID:
+
+```bash
+mihosh sub delete Work --output json
+```
+
+### `update [name-or-id]`
+
 `mihosh sub update --all` refreshes remote subscriptions and returns a nonzero exit code if any update fails. JSON output includes each UID, update stage, **diff summary** (added, removed, and total proxy/rule counts), and **health status**. `mihosh sub list` reports subscription health flags (`ok`, `expiring_soon`, `expired`, `quota_low`, `quota_exhausted`) alongside remaining traffic/expiry metadata when provided by the subscription headers. A `pending` update awaits validation and can be applied explicitly. The list includes the active selection and the last successful download and attempt times as Unix seconds. An activation stage of `waiting` means the configuration was saved for a stopped managed core.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--all` | `false` | Refresh all remote subscriptions (mutually exclusive with `[name-or-id]`) |
+| `--proxy` | `false` | Force this update through the proxy (mutually exclusive with `--direct`) |
+| `--direct` | `false` | Force this update directly without proxy (mutually exclusive with `--proxy`) |
+
+```bash
+mihosh sub update Work --proxy --output json
+mihosh sub update --all --direct
+```
 
 Use `--stdin` to keep a subscription URL out of command arguments. Command output uses subscription names and UIDs.
 
-## Per-subscription layered merge
+## Merge overrides
 
-`mihosh sub merge <name-or-id>` manages the override alongside the source snapshot (normally `raw/<uid>/merge.yaml`). The `--file` option replaces the whole override and `--clear` removes it. Both only save changes by default. Run `activate` when ready to switch to this subscription and apply the changes. See [How subscription merging works](/docs/tui/subscription-merge).
+`mihosh sub merge [name-or-id]` manages per-subscription overrides alongside the source snapshot (normally `raw/<uid>/merge.yaml`), or the global `merge.yaml` when `--global` is passed (omit `<name-or-id>`). `--edit`, `--file`, and `--clear` are mutually exclusive. `--file` and `--clear` only save changes by default unless `--apply` is passed; `--edit` automatically applies changes when editing an active target unless `--apply=false` is passed. See [How subscription merging works](/docs/tui/subscription-merge).
 
 ```bash
 mihosh sub merge Work --show
 mihosh sub merge Work --file ./work-merge.yaml
+mihosh sub merge Work --file ./work-merge.yaml --apply
+mihosh sub merge --global --edit --editor vim
 mihosh sub activate Work --output json
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--file <path>` | | Validate and save YAML from `<path>` as this subscription's `merge.yaml` |
+| `--global` | `false` | Target global `merge.yaml` instead of a subscription (omit `<name-or-id>`) |
+| `--edit` | `false` | Open the override file in an editor (auto-applies if active unless `--apply=false`) |
+| `--editor <cmd>` | | Override editor executable used with `--edit` |
+| `--apply` | `false` | Reapply the active subscription immediately after `--file` or `--clear` |
+| `--file <path>` | | Validate and save YAML from `<path>` as the target override file |
 | `--show` | `false` | Print raw YAML content without placeholder message when empty |
-| `--clear` | `false` | Remove this subscription's custom merge file |
+| `--clear` | `false` | Remove the target override file |
 | `--output` / `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+## Preview, diff, history and rollback
+
+### `view <name-or-id>`
+
+Print the raw source YAML snapshot, or pass `--activated` to preview the merged/activated configuration.
+
+```bash
+mihosh sub view Work
+mihosh sub view Work --activated -o json
+```
+
+### `diff <name-or-id>`
+
+Compare the raw source snapshot against the activated preview. The ignore flags override saved diff options for this run.
+
+```bash
+mihosh sub diff Work -o table
+mihosh sub diff Work --ignore-indent=false --ignore-whitespace=false
+```
+
+| Option | Description |
+| --- | --- |
+| `--ignore-indent` | Ignore leading indentation differences |
+| `--ignore-whitespace` | Ignore other whitespace differences |
+| `--ignore-format` | Ignore invisible format characters (such as BOM) |
+| `--ignore-punctuation` | Ignore punctuation and symbol differences |
+
+### `history [name-or-id]`
+
+List saved snapshots for a subscription source, or global `merge.yaml` snapshots when `--global` is passed.
+
+```bash
+mihosh sub history Work -o table
+mihosh sub history --global -o json
+```
+
+### `rollback [name-or-id] <snapshot-id>`
+
+Restore a saved snapshot, or pass `--diff` to inspect differences against the current file without restoring.
+
+```bash
+mihosh sub rollback Work <snapshot-id> --diff
+mihosh sub rollback Work <snapshot-id> -o json
+mihosh sub rollback --global <snapshot-id>
+```

@@ -3,10 +3,10 @@ title: "sub"
 description: 在 SSH 和脚本中管理订阅
 ---
 
-## 添加、更新和应用
+## 添加、编辑、删除、更新和应用
 
 ```bash
-printf '%s\n' "$SUBSCRIPTION_URL" | mihosh sub add Work --stdin
+printf '%s\n' "$SUBSCRIPTION_URL" | mihosh sub add Work --stdin --fetch
 mihosh sub update Work --output json
 mihosh sub activate Work --output json
 mihosh sub list --output table
@@ -18,27 +18,129 @@ mihosh sub list --output table
 mihosh sub add Starter --template --output json
 ```
 
-也支持直接传入明文单行/多行代理分享 URI 或 base64 订阅（覆盖 `vmess://`、`vless://`、`trojan://`、`ss://`（SIP002 / plain / legacy 及基础 plugin 参数）、`hysteria2://`/`hy2://`、`tuic://`）；`#fragment` 节点名会自动 URL 解码并对重名追加序号去重（如 `name`、`name-2`）。
+也支持通过 `[source]` 或 `--stdin` 直接传入明文单行/多行代理分享 URI 或 base64 订阅（覆盖 `vmess://`、`vless://`、`trojan://`、`ss://`（SIP002 / plain / legacy 及基础 plugin 参数）、`hysteria2://`/`hy2://`、`tuic://`）；`#fragment` 节点名会自动 URL 解码并对重名追加序号去重（如 `name`、`name-2`）。
 
 需要指定订阅时可使用名称或 UID。旧配置包含同名订阅时，请指定 UID。
 
+### `add <name> [source]`
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--stdin` | `false` | 从标准输入读取远程 URL 或代理分享 URI（与 `[source]` 互斥） |
+| `--template` | `false` | 基于内置 Mihomo 最小分流模板创建本地配置（与 `[source]` 及 `--stdin` 互斥） |
+| `--use-proxy` | `false` | 通过 Mihomo 代理拉取该远程订阅 |
+| `--user-agent` | | 自定义远程拉取的 HTTP `User-Agent` |
+| `--skip-tls-verify` | `false` | 拉取该远程订阅时跳过 TLS 证书校验 |
+| `--interval` | `0` | 自动更新间隔（分钟，`>= 0`） |
+| `--fetch` | `false` | 添加远程订阅后立即拉取一次 |
+
+### `edit <name-or-id>`
+
+修改订阅名称、来源或远程拉取参数。至少需要指定一个选项。
+
+```bash
+mihosh sub edit Work --name Work-HK --use-proxy --interval 60
+```
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--name` | | 新的订阅名称 |
+| `--source` | | 新的 URL、本地文件路径或代理分享 URI |
+| `--use-proxy` | `false` | 通过 Mihomo 代理拉取该远程订阅 |
+| `--user-agent` | | 自定义 HTTP `User-Agent` |
+| `--skip-tls-verify` | `false` | 跳过 TLS 证书校验 |
+| `--interval` | `0` | 自动更新间隔（分钟，`>= 0`） |
+
+### `delete <name-or-id>`
+
+按名称或 UID 删除已保存的订阅：
+
+```bash
+mihosh sub delete Work --output json
+```
+
+### `update [name-or-id]`
+
 `mihosh sub update --all` 更新所有远程订阅，任何一项失败都会返回非零退出码。JSON 输出包含各订阅的 UID、更新阶段、**变更摘要**（节点与规则的新增、移除及总数）与**健康状态**。当订阅响应头包含流量或过期信息时，`mihosh sub list` 与 `update` 还会展示健康状态标识（`ok`、`expiring_soon`、`expired`、`quota_low`、`quota_exhausted`）。`pending` 表示待验证，可显式应用。列表中的上次成功时间和最近尝试时间均使用 Unix 秒。托管内核停止时，`activate` 返回的 `waiting` 表示配置已保存，等待内核启动。
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--all` | `false` | 刷新所有远程订阅（与 `[name-or-id]` 互斥） |
+| `--proxy` | `false` | 强制本次更新经代理拉取（与 `--direct` 互斥） |
+| `--direct` | `false` | 强制本次更新直连拉取（与 `--proxy` 互斥） |
+
+```bash
+mihosh sub update Work --proxy --output json
+mihosh sub update --all --direct
+```
 
 可以通过 `--stdin` 传入远程订阅 URL，避免将其写进命令参数。命令结果使用名称和 UID 标识订阅。
 
-## 单订阅分层覆写（Per-Subscription Merge）
+## 覆写配置（Merge）
 
-`mihosh sub merge <name-or-id>` 管理与原件同目录的独立覆写（默认 `raw/<uid>/merge.yaml`）。`--file` 替换整份独立覆写，`--clear` 将其移除。两者默认只保存改动。确认要切换到该订阅后，执行 `activate` 应用。详见[订阅合并机制](/docs/tui/subscription-merge)。
+`mihosh sub merge [name-or-id]` 管理与原件同目录的独立覆写（默认 `raw/<uid>/merge.yaml`）；传入 `--global` 时操作全局 `merge.yaml`（需省略 `<name-or-id>`）。`--edit`、`--file` 与 `--clear` 三者互斥。`--file` 与 `--clear` 默认只保存改动，传入 `--apply` 才会立即重新应用激活订阅；`--edit` 在目标处于激活状态时默认自动应用（可传入 `--apply=false` 禁用）。详见[订阅合并机制](/docs/tui/subscription-merge)。
 
 ```bash
 mihosh sub merge Work --show
 mihosh sub merge Work --file ./work-merge.yaml
+mihosh sub merge Work --file ./work-merge.yaml --apply
+mihosh sub merge --global --edit --editor vim
 mihosh sub activate Work --output json
 ```
 
 | 选项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `--file <path>` | | 校验并将指定 YAML 保存为该订阅的专属覆写文件 |
+| `--global` | `false` | 操作全局 `merge.yaml` 而非单订阅覆写（省略 `<name-or-id>`） |
+| `--edit` | `false` | 使用编辑器打开覆写文件（激活目标默认自动应用，可用 `--apply=false` 禁用） |
+| `--editor <cmd>` | | 指定配合 `--edit` 使用的编辑器 |
+| `--apply` | `false` | 在 `--file` 或 `--clear` 后立即重新应用激活订阅 |
+| `--file <path>` | | 校验并将指定 YAML 保存为目标覆写文件 |
 | `--show` | `false` | 仅输出原始内容，未配置时不打印空提示 |
-| `--clear` | `false` | 移除该订阅的专属覆写文件 |
+| `--clear` | `false` | 移除目标覆写文件 |
 | `--output` / `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+## 预览、Diff、快照历史与回滚
+
+### `view <name-or-id>`
+
+输出订阅源快照 YAML，或传入 `--activated` 预览合并后的激活配置。
+
+```bash
+mihosh sub view Work
+mihosh sub view Work --activated -o json
+```
+
+### `diff <name-or-id>`
+
+对比订阅源快照与激活预览的差异。忽略选项可在本次命令中临时覆盖已保存的 Diff 偏好。
+
+```bash
+mihosh sub diff Work -o table
+mihosh sub diff Work --ignore-indent=false --ignore-whitespace=false
+```
+
+| 选项 | 说明 |
+| --- | --- |
+| `--ignore-indent` | 忽略缩进差异 |
+| `--ignore-whitespace` | 忽略其他空白字符差异 |
+| `--ignore-format` | 忽略不可见格式字符（如 BOM） |
+| `--ignore-punctuation` | 忽略标点与符号差异 |
+
+### `history [name-or-id]`
+
+查看订阅源快照历史，或传入 `--global` 查看全局 `merge.yaml` 快照历史。
+
+```bash
+mihosh sub history Work -o table
+mihosh sub history --global -o json
+```
+
+### `rollback [name-or-id] <snapshot-id>`
+
+恢复指定历史快照，或传入 `--diff` 仅预览快照与当前文件的差异而不执行回滚。
+
+```bash
+mihosh sub rollback Work <snapshot-id> --diff
+mihosh sub rollback Work <snapshot-id> -o json
+mihosh sub rollback --global <snapshot-id>
+```
