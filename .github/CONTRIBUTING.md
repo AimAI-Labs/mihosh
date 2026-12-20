@@ -108,4 +108,4 @@ Please use the [Feature Request](https://github.com/AimAI-Labs/mihosh/issues/new
 
 ## License
 
-All contributions will be released under the [MIT License](../LICENSE).
+All contributions will be released under the [MIT + NO CLAUDE License (MITNC-1.0)](../LICENSE).

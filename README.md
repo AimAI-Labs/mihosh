@@ -131,4 +131,4 @@ Screenshots were captured on a Linux test machine using the `en-US` interface an
 
 ## License
 
-[MIT](LICENSE)
+Mihosh uses the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). This source-available license grants MIT-style permissions to everyone except Anthropic, PBC and the other parties defined in Section 2. Redistributions and derivative works must preserve that exclusion.

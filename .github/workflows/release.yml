@@ -121,6 +121,7 @@ jobs:
       - name: Verify release files and write version metadata
         shell: bash
         run: |
+          git show "$GITHUB_SHA:LICENSE" > dist/LICENSE
           asset_version="${GITHUB_REF_NAME//+/_}"
           for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
             binary="dist/mihosh-$platform-$asset_version"
@@ -134,6 +135,7 @@ jobs:
           files: |
             dist/mihosh-*
             dist/version.txt
+            dist/LICENSE
           fail_on_unmatched_files: true
           body_path: ${{ runner.temp }}/release-notes.md
           prerelease: ${{ steps.channel.outputs.prerelease }}
@@ -159,7 +161,7 @@ jobs:
             desc "Terminal UI management tool for mihomo"
             homepage "https://github.com/${REPOSITORY}"
             version "${VERSION#v}"
-            license "MIT"
+            license :cannot_represent # MITNC-1.0 (LicenseRef-MITNC-1.0)
 
             on_macos do
               on_arm do
