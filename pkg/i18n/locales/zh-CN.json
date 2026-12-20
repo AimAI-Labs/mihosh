@@ -2122,5 +2122,7 @@
   "trace.port_label": "端口:",
   "trace.process_label": "进程:",
   "trace.hint_type": "DNS 类型",
-  "cli.setup.flag_start": "安装并配置托管内核后立即启动"
+  "cli.setup.flag_start": "安装并配置托管内核后立即启动",
+  "cli.core.delete.short": "删除未激活的已安装托管内核版本",
+  "cli.core.delete_done": "已删除内核版本 %s"
 }

@@ -246,17 +246,25 @@ func localizeCommands() {
 			if child.Name() == "network-recover" {
 				child.Short = i18n.T("core.action.recover")
 			}
+			if key := "cli.core." + child.Name() + ".short"; i18n.T(key) != key {
+				child.Short = i18n.T(key)
+			}
 			for _, nested := range child.Commands() {
 				prefix := "core.network."
 				if child.Name() == "service" {
 					prefix = "core.service."
 				}
-				nested.Short = i18n.T(prefix + nested.Name())
-
+				if key := "cli.core." + child.Name() + "." + nested.Name() + ".short"; i18n.T(key) != key {
+					nested.Short = i18n.T(key)
+				} else if label := i18n.T(prefix + nested.Name()); label != prefix+nested.Name() {
+					nested.Short = label
+				}
 			}
 			for _, flagName := range []string{"version", "file", "sha256"} {
 				if flag := child.Flags().Lookup(flagName); flag != nil {
-					flag.Usage = i18n.T("cli.core." + flagName)
+					if label := i18n.T("cli.core." + flagName); label != "cli.core."+flagName {
+						flag.Usage = label
+					}
 				}
 			}
 		}

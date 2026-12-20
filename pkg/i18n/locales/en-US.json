@@ -2122,5 +2122,7 @@
   "trace.port_label": "Port:",
   "trace.process_label": "Process:",
   "trace.hint_type": "DNS Type",
-  "cli.setup.flag_start": "Start the managed core after installing and configuring it"
+  "cli.setup.flag_start": "Start the managed core after installing and configuring it",
+  "cli.core.delete.short": "Delete an inactive installed managed core version",
+  "cli.core.delete_done": "Deleted core version %s"
 }

@@ -20,6 +20,7 @@ func newCoreCommand() *cobra.Command {
 	var output string
 	cmd.PersistentFlags().StringVarP(&output, "output", "o", "table", "plain|table|json")
 	cmd.AddCommand(newCoreServiceCommand(&output), newCoreNetworkCommand("system-proxy", &output), newCoreNetworkCommand("tun", &output), newCoreRecoveryCommand(&output), newCoreGuardCommand())
+	cmd.AddCommand(newCoreExtraCommands(&output)...)
 	for _, action := range []string{"status", "releases", "install", "import", "configure", "start", "restart", "stop", "upgrade", "rollback", "activate"} {
 		var version, source, digest string
 		child := &cobra.Command{Use: action, Short: i18n.T("core.action." + action), Args: cobra.NoArgs}
