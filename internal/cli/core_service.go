@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -117,6 +119,43 @@ func newCoreRecoveryCommand(output *string) *cobra.Command {
 			return nil, svc.RecoverNetwork(ctx)
 		})
 	}}
+}
+
+func newCoreShellProxyCommand(output *string) *cobra.Command {
+	return &cobra.Command{
+		Use:  "shell-proxy [on|off|status]",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(*output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			action := "status"
+			if len(args) == 1 {
+				action = strings.ToLower(strings.TrimSpace(args[0]))
+			}
+			switch action {
+			case "status":
+				cfg, err := loadConfigOrDefault()
+				if err != nil {
+					return wrapConfigError(err)
+				}
+				return writeFieldResult(cmdOut(cmd), format, "shell_proxy="+strconv.FormatBool(cfg.ShellProxy),
+					outputField{"enabled", strconv.FormatBool(cfg.ShellProxy)})
+			case "on", "off":
+				enabled := action == "on"
+				startup, err := service.SaveShellProxy(enabled)
+				if err != nil {
+					return wrapGeneralError(err)
+				}
+				return writeFieldResult(cmdOut(cmd), format, startup,
+					outputField{"enabled", strconv.FormatBool(enabled)},
+					outputField{"startup_file", startup})
+			default:
+				return wrapParameterError(errors.New(i18n.T("cli.core.err_shell_proxy_args")))
+			}
+		},
+	}
 }
 func newCoreGuardCommand() *cobra.Command {
 	var root string

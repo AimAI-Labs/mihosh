@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,7 +24,11 @@ func TestBatch3CoreMaintenanceAndDNSFlush(t *testing.T) {
 		return out.String(), err
 	}
 
+	out, err := runCore("shell-proxy", "status", "-o", "json")
+	require.NoError(t, err)
+	assert.Contains(t, out, `"enabled": "false"`)
+
 	// core delete without --version returns parameter error
-	_, err := runCore("delete")
+	_, err = runCore("delete")
 	require.Equal(t, exitCodeParameter, exitCodeForError(err))
 }
