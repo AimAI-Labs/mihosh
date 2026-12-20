@@ -2126,11 +2126,19 @@
   "cli.core.delete.short": "Delete an inactive installed managed core version",
   "cli.core.external.short": "Switch to or connect an external Mihomo controller",
   "cli.core.basic.short": "Reset managed core to the minimal direct configuration",
+  "cli.core.geo.short": "Inspect and update managed GEO database files",
+  "cli.core.geo.list.short": "List managed GEO database files",
+  "cli.core.geo.update.short": "Update a managed GEO file, all files, or trigger API update",
   "cli.core.shell-proxy.short": "Toggle or inspect persistent shell proxy startup script",
   "cli.core.address": "External controller HTTP(S) URL or host:port (blank for auto-discovery)",
   "cli.core.secret": "External controller secret",
   "cli.core.port": "External mixed proxy port",
+  "cli.core.api": "Trigger Mihomo API POST /configs/geo instead of managed file download",
   "cli.core.delete_done": "Deleted core version %s",
   "cli.core.external_done": "Switched to external core mode",
-  "cli.core.err_shell_proxy_args": "Expected on, off, or status"
+  "cli.core.geo_api_done": "Triggered GEO data update via Mihomo API",
+  "cli.core.geo_updated": "Updated GEO database: %s",
+  "cli.core.err_shell_proxy_args": "Expected on, off, or status",
+  "cli.core.err_geo_api_args": "Do not pass a file key when using --api",
+  "cli.core.err_geo_args": "Specify one GEO key (mmdb, geoip, geosite, asn, or all)"
 }
