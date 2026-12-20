@@ -303,6 +303,37 @@ func TestSubscriptionCLIEditDeleteGlobalMergeViewDiffHistoryRollback(t *testing.
 	require.NoError(t, err)
 	require.Equal(t, exitCodeOK, code)
 
+	out, code, err = run("", "view", "Tpl", "--activated")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	require.Contains(t, out, "log-level: error")
+
+	out, code, err = run("", "diff", "Tpl", "-o", "json")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	require.Contains(t, out, "log-level: error")
+
+	out, code, err = run("", "history", "--global", "-o", "json")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	var hist struct {
+		Snapshots []service.Snapshot `json:"snapshots"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &hist))
+	require.NotEmpty(t, hist.Snapshots)
+
+	// Rollback preview (--diff) then actual rollback
+	_, code, err = run("", "rollback", "--global", hist.Snapshots[0].ID, "--diff")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+
+	_, code, err = run("", "rollback", "--global", hist.Snapshots[0].ID, "-o", "json")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	gotMerge, err := service.ReadMerge()
+	require.NoError(t, err)
+	require.Equal(t, "log-level: debug\n", string(gotMerge))
+
 	// Delete subscription
 	_, code, err = run("", "delete", "Renamed", "-o", "json")
 	require.NoError(t, err)

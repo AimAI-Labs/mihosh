@@ -629,7 +629,257 @@ func newSubscriptionCommand() *cobra.Command {
 	mergeCmd.Flags().BoolVar(&mergeApply, "apply", false, "")
 	sub.AddCommand(mergeCmd)
 
+	var viewActivated bool
+	viewCmd := &cobra.Command{
+		Use:  "view <name-or-id>",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			svc := service.NewProfileService(nil)
+			uid, err := lookupSubscription(svc, args[0])
+			if err != nil {
+				return err
+			}
+			data, err := service.ReadRawFile(uid)
+			if err != nil {
+				return wrapConfigError(err)
+			}
+			var mergeWarning string
+			if viewActivated {
+				generated, err := service.GenerateSourcePreviewForUID(uid, data)
+				if err != nil {
+					return wrapConfigError(err)
+				}
+				data = generated.Data
+				if generated.MergeErr != nil {
+					mergeWarning = generated.MergeErr.Error()
+				}
+			}
+			if format == outputFormatJSON {
+				payload := map[string]any{"uid": uid, "activated": viewActivated, "content": string(data)}
+				if mergeWarning != "" {
+					payload["merge_warning"] = mergeWarning
+				}
+				return writeJSON(cmd.OutOrStdout(), payload)
+			}
+			_, err = fmt.Fprint(cmd.OutOrStdout(), string(data))
+			return err
+		},
+	}
+	viewCmd.Flags().BoolVar(&viewActivated, "activated", false, "")
+	sub.AddCommand(viewCmd)
+
+	var diffIgnoreIndent, diffIgnoreWhitespace, diffIgnoreFormat, diffIgnorePunct bool
+	diffCmd := &cobra.Command{
+		Use:  "diff <name-or-id>",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			svc := service.NewProfileService(nil)
+			uid, err := lookupSubscription(svc, args[0])
+			if err != nil {
+				return err
+			}
+			opts := applyDiffFlagOverrides(cmd, service.LoadFileDiffOptions(),
+				diffIgnoreIndent, diffIgnoreWhitespace, diffIgnoreFormat, diffIgnorePunct)
+			rows, mergeWarn := service.DiffRawWithPreview(uid, opts)
+			if rows == nil && mergeWarn != nil {
+				return wrapConfigError(mergeWarn)
+			}
+			return renderDiffRows(cmd.OutOrStdout(), format, rows, mergeWarn)
+		},
+	}
+	diffCmd.Flags().BoolVar(&diffIgnoreIndent, "ignore-indent", false, "")
+	diffCmd.Flags().BoolVar(&diffIgnoreWhitespace, "ignore-whitespace", false, "")
+	diffCmd.Flags().BoolVar(&diffIgnoreFormat, "ignore-format", false, "")
+	diffCmd.Flags().BoolVar(&diffIgnorePunct, "ignore-punctuation", false, "")
+	sub.AddCommand(diffCmd)
+
+	var historyGlobal bool
+	historyCmd := &cobra.Command{
+		Use:  "history [name-or-id]",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			if (historyGlobal && len(args) != 0) || (!historyGlobal && len(args) != 1) {
+				return wrapParameterError(errors.New(i18n.T("cli.sub.err_history_args")))
+			}
+			svc := service.NewProfileService(nil)
+			var snaps []service.Snapshot
+			if historyGlobal {
+				snaps, err = svc.ListMergeSnapshots()
+			} else {
+				uid, lookupErr := lookupSubscription(svc, args[0])
+				if lookupErr != nil {
+					return lookupErr
+				}
+				snaps, err = svc.ListRawSnapshots(uid)
+			}
+			if err != nil {
+				return wrapConfigError(err)
+			}
+			if format == outputFormatJSON {
+				if snaps == nil {
+					snaps = []service.Snapshot{}
+				}
+				return writeJSON(cmd.OutOrStdout(), map[string]any{"snapshots": snaps})
+			}
+			if len(snaps) == 0 {
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.T("cli.sub.history_empty"))
+				return err
+			}
+			rows := make([][]string, 0, len(snaps))
+			for _, s := range snaps {
+				sha := s.SHA256
+				if len(sha) > 12 {
+					sha = sha[:12]
+				}
+				rows = append(rows, []string{s.ID, s.CreatedAt.Format(time.RFC3339), strconv.FormatInt(s.Size, 10), sha})
+			}
+			return writeSubscriptionOutput(cmd.OutOrStdout(), format, snaps, []string{"ID", "CREATED_AT", "SIZE", "SHA256"}, rows)
+		},
+	}
+	historyCmd.Flags().BoolVar(&historyGlobal, "global", false, "")
+	sub.AddCommand(historyCmd)
+
+	var rollbackGlobal, rollbackDiff bool
+	rollbackCmd := &cobra.Command{
+		Use:  "rollback [name-or-id] <snapshot-id>",
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			var kind service.SnapshotKind
+			var uid, snapID string
+			if rollbackGlobal {
+				if len(args) != 1 {
+					return wrapParameterError(errors.New(i18n.T("cli.sub.err_rollback_args")))
+				}
+				kind, snapID = service.SnapshotMerge, strings.TrimSpace(args[0])
+			} else {
+				if len(args) != 2 {
+					return wrapParameterError(errors.New(i18n.T("cli.sub.err_rollback_args")))
+				}
+				kind, snapID = service.SnapshotRaw, strings.TrimSpace(args[1])
+			}
+			cfg, err := loadConfigOrDefault()
+			if err != nil {
+				return wrapConfigError(errors.New(i18n.T("cli.sub.err_load")))
+			}
+			var svc *service.ProfileService
+			if rollbackDiff {
+				svc = service.NewProfileService(nil)
+			} else {
+				client, err := loadClientWithError(cfg)
+				if err != nil {
+					return wrapParameterError(err)
+				}
+				svc = service.NewProfileService(client)
+			}
+			if !rollbackGlobal {
+				uid, err = lookupSubscription(svc, args[0])
+				if err != nil {
+					return err
+				}
+			}
+			if rollbackDiff {
+				rows, err := svc.DiffSnapshotWithCurrent(kind, uid, snapID, service.LoadFileDiffOptions())
+				if err != nil {
+					return wrapConfigError(err)
+				}
+				return renderDiffRows(cmd.OutOrStdout(), format, rows, nil)
+			}
+			res, err := svc.RollbackSnapshot(kind, uid, snapID)
+			if err != nil {
+				return wrapGeneralError(err)
+			}
+			if format == outputFormatJSON {
+				payload := map[string]any{"snapshot_id": snapID, "kind": string(kind), "rolled_back": true}
+				if uid != "" {
+					payload["uid"] = uid
+				}
+				if res != nil {
+					payload["affects_active"] = res.AffectsActive
+					payload["core_applied"] = res.CoreApplied
+					payload["restarted"] = res.Restarted
+					payload["needs_restart"] = res.NeedsRestart
+				}
+				return writeJSON(cmd.OutOrStdout(), payload)
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.Tf("sub.history.rollback_done", snapID))
+			return err
+		},
+	}
+	rollbackCmd.Flags().BoolVar(&rollbackGlobal, "global", false, "")
+	rollbackCmd.Flags().BoolVar(&rollbackDiff, "diff", false, "")
+	sub.AddCommand(rollbackCmd)
+
 	return sub
+}
+
+func applyDiffFlagOverrides(cmd *cobra.Command, base service.FileDiffOptions, indent, ws, formatChars, punct bool) service.FileDiffOptions {
+	setFlag := func(name string, val bool, bit service.FileDiffOptions) {
+		if !cmd.Flags().Changed(name) {
+			return
+		}
+		if val {
+			base |= bit
+		} else {
+			base &^= bit
+		}
+	}
+	setFlag("ignore-indent", indent, service.DiffIgnoreIndent)
+	setFlag("ignore-whitespace", ws, service.DiffIgnoreWhitespace)
+	setFlag("ignore-format", formatChars, service.DiffIgnoreFormatCharacters)
+	setFlag("ignore-punctuation", punct, service.DiffIgnorePunctuation)
+	return base
+}
+
+func renderDiffRows(w io.Writer, format outputFormat, rows []service.FileDiffRow, mergeWarn error) error {
+	if format == outputFormatJSON {
+		out := make([]map[string]any, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, map[string]any{"before": r.Before, "after": r.After, "changed": r.Changed})
+		}
+		payload := map[string]any{"rows": out}
+		if mergeWarn != nil {
+			payload["merge_warning"] = mergeWarn.Error()
+		}
+		return writeJSON(w, payload)
+	}
+	changed := 0
+	for i, r := range rows {
+		if !r.Changed {
+			continue
+		}
+		changed++
+		if format == outputFormatTable {
+			_, _ = fmt.Fprintf(w, "%d\t- %s\t+ %s\n", i+1, r.Before, r.After)
+		} else {
+			if r.Before != "" {
+				_, _ = fmt.Fprintf(w, "- %s\n", r.Before)
+			}
+			if r.After != "" {
+				_, _ = fmt.Fprintf(w, "+ %s\n", r.After)
+			}
+		}
+	}
+	if changed == 0 {
+		_, err := fmt.Fprintln(w, "no differences")
+		return err
+	}
+	return nil
 }
 
 // A configuration error takes priority over transport failures, then cancellation.
