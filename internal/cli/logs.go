@@ -9,15 +9,21 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
+	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/spf13/cobra"
 )
 
 func newLogsCommand() *cobra.Command {
 	var level string
 	var lines int
+	var filterText string
+	var exportPath string
 	var outputRaw string
 
 	cmd := &cobra.Command{
@@ -56,12 +62,16 @@ func newLogsCommand() *cobra.Command {
 			}
 			ws := api.NewWSClient(endpoint.ExternalController, endpoint.Secret)
 			minLevel := strings.ToLower(strings.TrimSpace(level))
+			keyword := strings.ToLower(strings.TrimSpace(filterText))
+			exportEnabled := cmd.Flags().Changed("export")
+			maxExport := max(lines, 1000)
 
 			var mu sync.Mutex
 			count := 0
 			connected := false
 			reachedLimit := false
 			var streamErr error
+			var captured []model.LogEntry
 			ws.SetStatusHandler(func(st api.WSStatus) {
 				if st.Stream != api.WSLogs {
 					return
@@ -81,10 +91,24 @@ func newLogsCommand() *cobra.Command {
 				if !logLevelAllowed(entry.Type, minLevel) {
 					return
 				}
+				if keyword != "" && !strings.Contains(strings.ToLower(entry.Payload), keyword) {
+					return
+				}
 				mu.Lock()
 				defer mu.Unlock()
 				if lines > 0 && count >= lines {
 					return
+				}
+				if exportEnabled {
+					if len(captured) >= maxExport {
+						captured = append(captured[1:], model.LogEntry{
+							Type: entry.Type, Payload: entry.Payload, Timestamp: time.Now(),
+						})
+					} else {
+						captured = append(captured, model.LogEntry{
+							Type: entry.Type, Payload: entry.Payload, Timestamp: time.Now(),
+						})
+					}
 				}
 				if format == outputFormatJSON {
 					b, err := json.Marshal(entry)
@@ -108,7 +132,24 @@ func newLogsCommand() *cobra.Command {
 			mu.Lock()
 			finalLimit := reachedLimit
 			finalErr := streamErr
+			finalCaptured := captured
 			mu.Unlock()
+			if exportEnabled && len(finalCaptured) > 0 {
+				target := strings.TrimSpace(exportPath)
+				var saved string
+				var exportErr error
+				if target == "" || target == "auto" {
+					saved, exportErr = service.ExportLogs(finalCaptured, time.Now())
+				} else if info, statErr := os.Stat(target); statErr == nil && info.IsDir() {
+					saved, exportErr = service.ExportLogsToDir(target, finalCaptured, time.Now())
+				} else {
+					saved, exportErr = service.ExportLogsToFile(target, finalCaptured)
+				}
+				if exportErr != nil {
+					return wrapGeneralError(exportErr)
+				}
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), i18n.Tf("cli.logs.exported", saved))
+			}
 			if !finalLimit && finalErr != nil {
 				return wrapNetworkError(finalErr)
 			}
@@ -118,6 +159,11 @@ func newLogsCommand() *cobra.Command {
 
 	cmd.Flags().StringVar(&level, "level", "info", "")
 	cmd.Flags().IntVar(&lines, "lines", 0, "")
+	cmd.Flags().StringVar(&filterText, "filter", "", "")
+	cmd.Flags().StringVar(&exportPath, "export", "", "")
+	if f := cmd.Flags().Lookup("export"); f != nil {
+		f.NoOptDefVal = "auto"
+	}
 	cmd.Flags().StringVarP(&outputRaw, "output", "o", string(outputFormatPlain), "")
 	return cmd
 }

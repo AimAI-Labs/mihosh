@@ -23,6 +23,12 @@ func ExportLogs(entries []model.LogEntry, now time.Time) (string, error) {
 // ExportLogsToDir writes filtered log entries atomically with owner-only permissions (0600).
 // Log entries contain runtime routing events only and never include controller secrets.
 func ExportLogsToDir(dir string, entries []model.LogEntry, now time.Time) (string, error) {
+	name := fmt.Sprintf("mihosh-logs-%s.log", now.Format("20060102-150405"))
+	return ExportLogsToFile(filepath.Join(dir, name), entries)
+}
+
+// ExportLogsToFile writes log entries atomically to an explicit file path with 0600 permissions.
+func ExportLogsToFile(path string, entries []model.LogEntry) (string, error) {
 	var b strings.Builder
 	for _, entry := range entries {
 		ts := entry.Timestamp.Format(time.RFC3339)
@@ -34,8 +40,6 @@ func ExportLogsToDir(dir string, entries []model.LogEntry, now time.Time) (strin
 		payload = strings.ReplaceAll(payload, "\n", "\\n")
 		fmt.Fprintf(&b, "%s [%s] %s\n", ts, level, payload)
 	}
-	name := fmt.Sprintf("mihosh-logs-%s.log", now.Format("20060102-150405"))
-	path := filepath.Join(dir, name)
 	if err := fsutil.WriteFileAtomic(path, []byte(b.String()), fsutil.WriteOptions{
 		Perm:      0600,
 		DirPerm:   0700,
