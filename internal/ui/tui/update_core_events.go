@@ -120,6 +120,9 @@ func (m Model) applyCoreEvent(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.guideState = m.guideState.Dismiss()
 		return m, nil, true
 
+	case messages.CheckUpdateRequestedMsg:
+		return m.applyCoreEvent(updateCheckRequestedMsg{manual: true})
+
 	case updateCheckRequestedMsg:
 		if msg.manual && !m.manualUpdatePending {
 			if m.notice.Message.Text == i18n.T("update.check_failed") {

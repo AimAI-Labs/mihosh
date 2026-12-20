@@ -281,6 +281,10 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			if s.activeTab == 0 {
 				return s.OpenSyncModal(), nil
 			}
+		case msg.String() == "c":
+			if s.activeTab == 0 {
+				return s, func() tea.Msg { return messages.CheckUpdateRequestedMsg{} }
+			}
 		case msg.String() == "u":
 			if s.activeTab == 0 {
 				return s.OpenUninstallModal()

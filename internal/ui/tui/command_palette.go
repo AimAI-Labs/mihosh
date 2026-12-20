@@ -126,6 +126,7 @@ func (m Model) buildCommandPaletteItems() []palette.Command {
 		palette.Command{ID: "action:refresh", Category: catAction, Title: i18n.T("palette.action.refresh"), Keywords: "refresh reload r"},
 		palette.Command{ID: "action:trace", Category: catAction, Title: i18n.T("trace.title"), Keywords: "trace xray route diagnose dns rule chain"},
 		palette.Command{ID: "action:doctor", Category: catAction, Title: i18n.T("cli.doctor.short"), Keywords: "doctor health diagnose check"},
+		palette.Command{ID: "action:check_update", Category: catAction, Title: i18n.T("palette.action.check_update"), Keywords: "update upgrade version release check"},
 		palette.Command{ID: "action:controllers", Category: catAction, Title: i18n.T("palette.action.controllers"), Keywords: "controllers switch remote alt+c"},
 		palette.Command{ID: "action:help", Category: catAction, Title: i18n.T("palette.action.help"), Keywords: "help keybindings ?"},
 	)
@@ -206,6 +207,9 @@ func (m Model) executePaletteCommand(id string) (tea.Model, tea.Cmd) {
 
 	case id == "action:doctor":
 		return m.openCoreDoctor()
+
+	case id == "action:check_update":
+		return m, func() tea.Msg { return updateCheckRequestedMsg{manual: true} }
 
 	case id == "action:controllers":
 		return m.openControllers()

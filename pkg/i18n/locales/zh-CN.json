@@ -2214,5 +2214,7 @@
   "settings.alias.edit": "编辑",
   "settings.alias.delete": "删除",
   "settings.alias.saved": "已保存 %s 的设备别名",
-  "settings.alias.deleted": "已删除 %s 的设备别名"
+  "settings.alias.deleted": "已删除 %s 的设备别名",
+  "help.settings.hint_check_update": "检查更新",
+  "palette.action.check_update": "检查 Mihosh 更新"
 }

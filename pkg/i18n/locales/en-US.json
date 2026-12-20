@@ -2214,5 +2214,7 @@
   "settings.alias.edit": "Edit",
   "settings.alias.delete": "Delete",
   "settings.alias.saved": "Saved alias for %s",
-  "settings.alias.deleted": "Deleted alias for %s"
+  "settings.alias.deleted": "Deleted alias for %s",
+  "help.settings.hint_check_update": "Check Update",
+  "palette.action.check_update": "Check for Mihosh Updates"
 }

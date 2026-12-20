@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/assert"
@@ -40,6 +41,12 @@ func TestBatch4DeviceAliasModalAndUpdateCheckKey(t *testing.T) {
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
 	cfgSvc := service.NewConfigService()
 	s := NewState(cfgSvc, nil)
+
+	// 'c' emits CheckUpdateRequestedMsg
+	_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	require.NotNil(t, cmd)
+	_, ok := cmd().(messages.CheckUpdateRequestedMsg)
+	assert.True(t, ok)
 
 	// Open device alias modal, add 192.168.1.10 -> Laptop, then delete
 	s = s.OpenDeviceAliasModal()

@@ -430,6 +430,7 @@ func buildSettingsInlineHelpHints(state PageState) []common.InlineHelpHint {
 		{Key: "↑↓", Desc: i18n.T("help.settings.hint_select")},
 		{Key: "↵", Desc: i18n.T("help.settings.hint_edit")},
 		{Key: "b", Desc: i18n.T("help.settings.hint_sync"), Tone: common.InlineHelpToneInfo},
+		{Key: "c", Desc: i18n.T("help.settings.hint_check_update")},
 		{Key: "u", Desc: i18n.T("help.settings.hint_uninstall"), Tone: common.InlineHelpToneDanger},
 		{Key: "r", Desc: i18n.T("help.settings.hint_refresh")},
 		{Key: "?", Desc: i18n.T("core.inline.help")},

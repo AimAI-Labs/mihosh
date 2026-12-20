@@ -641,6 +641,8 @@ type OpenCoreDoctorMsg struct {
 	Remote   bool
 }
 
+type CheckUpdateRequestedMsg struct{}
+
 type CoreDoctorResultMsg struct {
 	Generation uint64
 	Report     service.DoctorReport
