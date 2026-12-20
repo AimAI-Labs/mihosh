@@ -58,6 +58,19 @@ Compare the local snapshot SHA-256 against the remote PostgreSQL or WebDAV recor
 | `--key` | | *(from env / config)* | Remote profile key |
 | `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
+### `config`
+
+Show or persist the cloud sync DSN and profile key in local configuration. When called without flags, prints the saved profile key and redacted DSN.
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--dsn` | | | Persist a PostgreSQL DSN or WebDAV URL |
+| `--key` | | | Persist the sync profile key |
+| `--clear-dsn` | | `false` | Clear the persisted cloud sync DSN |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+In the TUI **Settings** Backup & Cloud Sync modal (`b`), press `r` in the menu to toggle credential redaction (`Redact: ON` / `OFF`) before export or push, and enter an optional revision number when pulling from cloud storage (leave blank for latest).
+
 ## WebDAV Backend
 
 When `--dsn` or `MIHOSH_SYNC_PG_DSN` uses `webdav://`, `webdavs://`, `http://`, or `https://` (`webdav://` maps to HTTP and `webdavs://` maps to HTTPS), Mihosh selects the WebDAV backend automatically:
@@ -84,6 +97,11 @@ mihosh sync push --dsn "postgres://user:pass@host/db" --key laptop
 mihosh sync status --key laptop --output json
 mihosh sync pull --dsn "postgres://user:pass@host/db" --key laptop
 mihosh sync pull --key laptop --revision 2 --output json
+
+# Manage saved cloud sync settings
+mihosh sync config
+mihosh sync config --dsn "webdavs://alice:app-password@dav.example.com/mihosh-sync" --key laptop
+mihosh sync config --clear-dsn
 
 # WebDAV cloud sync
 mihosh sync push --dsn "webdavs://alice:app-password@dav.example.com/mihosh-sync" --key laptop

@@ -38,7 +38,7 @@ description: 下载、配置和托管独立 Mihomo 内核
 | 滚轮 | 滚动「运行与代理」的操作区、版本列表和弹窗内容，在 GEO 文件区移动选中项 |
 | `Esc` | 取消任务或退出表单；下载时也可点击右下角「取消下载」 |
 
-「运行与代理」顶部固定显示标签栏和一行状态摘要，操作分为内核运行、代理开关和维护。完整路径和服务状态可在「内核详情」查看。停止或重启内核需要确认。「下载管理」在同一页显示内核版本和 GEO 文件，「Mihomo 配置」提供覆写表单，Linux 托管模式下，「配置项」下方显示 `systemctl --user status` 的状态和最近 10 条日志。开关显示保存的设置，实际网络效果取决于内核运行状态。宽屏采用 43% / 57% 双栏，窄屏纵向排列。表单使用 `Tab` 切换字段、`Enter` 保存。会话模式退出应用会停止该会话拥有的内核，服务模式退出 TUI 后继续运行。已有外部内核由原有程序管理。
+「运行与代理」顶部固定显示标签栏和一行状态摘要，操作分为内核运行、代理开关和维护。完整路径和服务状态可在「内核详情」查看；Linux 外部内核模式下，可在「内核详情」内按 `L` 免 `sudo` 只读查看 `journalctl -u mihomo.service` 日志。停止或重启内核需要确认。「下载管理」在同一页显示内核版本和 GEO 文件，「Mihomo 配置」提供覆写表单。托管模式下，在下方服务卡片中按 `L`（或选择 **日志 / 状态**）即可免 `sudo` 在服务状态与只读日志间切换（Linux 使用 `journalctl --user`，macOS 读取 `<configDir>/runtime/service.log`）。开关显示保存的设置，实际网络效果取决于内核运行状态。宽屏采用 43% / 57% 双栏，窄屏纵向排列。表单使用 `Tab` 切换字段、`Enter` 保存。会话模式退出应用会停止该会话拥有的内核，服务模式退出 TUI 后继续运行。已有外部内核由原有程序管理。
 
 ### 维护菜单显隐规则
 
@@ -83,19 +83,62 @@ Core 中按 `4` 查看托管内核的 `Country.mmdb`、`GeoIP.dat`、`GeoSite.da
 # 安装校验版本并生成基础配置，暂不启动
 mihosh setup --output json
 
+# 安装、生成基础配置并立即启动托管内核
+mihosh setup --start --output json
+
 # 前台运行；另一个终端可以停止或重启该托管会话
 mihosh core start
 mihosh core status --output json
 mihosh core restart --output table
 mihosh core stop --output plain
 
-# 查询、安装与切换稳定版本
+# 查询、安装、切换与删除稳定版本
 mihosh core releases --output table
 mihosh core install --version v1.19.33 --output json
 mihosh core activate --version v1.19.33 --output json
 mihosh core upgrade --output json
 mihosh core rollback --output json
+mihosh core delete --version v1.19.32 --output json
+
+# 切换到外部内核或恢复基础 DIRECT 配置
+mihosh core external
+mihosh core external --address http://127.0.0.1:9090 --secret "$SECRET" --port 7890
+mihosh core basic --output json
+
+# 管理持久化终端代理初始化
+mihosh core shell-proxy status
+mihosh core shell-proxy on
+mihosh core shell-proxy off
+
+# 查看与更新 GEO 数据（本地或通过控制器 API）
+mihosh core geo list -o table
+mihosh core geo update mmdb
+mihosh core geo update all
+mihosh core geo update --api
+
+# 配置下载线路、代理与加速站，或探测加速站延迟
+mihosh core network show -o json
+mihosh core network set --route accelerator --accelerators "https://gh-proxy.org/,https://gh-proxy.com/" --timeout 600
+mihosh core network set --proxy http://127.0.0.1:7890
+mihosh core network probe -o table
+
+# 查看、设置和清除 merge.yaml 中的 Mihomo 覆写（输出自动掩码 secret）
+mihosh core config show -o table
+mihosh core config set mixed-port 7890
+mihosh core config set dns.enable true
+mihosh core config clear allow-lan
+
+# 控制器 API 维护命令（支持本机及全局 -c / --controller 远端控制器）
+mihosh core reload
+mihosh core api-restart
+mihosh core api-upgrade --channel release
 ```
+
+`core config` 管理 `external-controller`、`secret`（输出自动掩码）、`mixed-port`、`allow-lan`、`log-level`、`unified-delay`、`tcp-concurrent`、`ipv6`、`find-process-mode`、`tun.enable` 与 `dns.enable`。
+
+`core external` 省略 `--address` 时使用自动发现，`--port` 默认 `7890`。`core basic` 会在恢复基础 DIRECT 配置前创建备份。`core network set` 支持 `--route auto|proxy|accelerator|direct`、`--proxy <url>`、`--accelerators <url1,url2>` 和 `--timeout <sec>`。`core api-upgrade` 支持 `--channel auto|release|alpha`。
+
+`setup --start` 在已安装后台服务时启动服务，否则以前台模式启动托管内核。
 
 `core install` 省略 `--version` 时使用随应用记录的已校验版本；指定版本时查询官方发行信息。安装和版本选择分别进行，不覆盖外部软件安装的内核。
 
@@ -106,7 +149,7 @@ mihosh core import --file /path/to/mihomo --version v1.19.33 --sha256 "YOUR_VERI
 mihosh core configure --output json
 ```
 
-`setup` 与全部 `core` 子命令支持 `--output plain|table|json`。前台 `start` 等待停止或中断后返回最终结果；关闭拥有该会话的前台命令会停止子进程。服务模式的 `start` 在后台就绪后返回，不等待服务停止。
+`setup` 与全部 `core` 子命令继承 `--output` / `-o`（`plain|table|json`，默认 `table`）。前台 `start` 等待停止或中断后返回最终结果；关闭拥有该会话的前台命令会停止子进程。服务模式的 `start` 在后台就绪后返回，不等待服务停止。
 
 ## 后台服务与自动启动
 

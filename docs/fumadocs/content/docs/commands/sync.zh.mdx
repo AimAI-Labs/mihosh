@@ -58,6 +58,19 @@ description: 本地压缩包导入导出与 PostgreSQL / WebDAV 云端同步备�
 | `--key` | | *（读取环境变量或配置）* | 云端配置键名 |
 | `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
+### `config`
+
+查看或持久化本地云同步连接设置（DSN 与 Profile Key）。不传参数时输出当前保存的 Key 与脱敏后的 DSN。
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dsn` | | | 持久化 PostgreSQL DSN 或 WebDAV URL |
+| `--key` | | | 持久化云同步配置键名 |
+| `--clear-dsn` | | `false` | 清除已保存的云同步 DSN |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+在 TUI「设置」的备份与云同步弹窗（`b`）菜单中，可按 `r` 切换导出/推送前的凭据脱敏状态（`Redact: ON` / `OFF`），并在从云端拉取时输入可选历史修订号（留空则拉取最新版本）。
+
 ## WebDAV 同步后端
 
 当 `--dsn` 或 `MIHOSH_SYNC_PG_DSN` 使用 `webdav://`、`webdavs://`、`http://` 或 `https://` 协议头时（`webdav://` 对应 HTTP，`webdavs://` 对应 HTTPS），Mihosh 会自动选用 WebDAV 同步后端：
@@ -84,6 +97,11 @@ mihosh sync push --dsn "postgres://user:pass@host/db" --key laptop
 mihosh sync status --key laptop --output json
 mihosh sync pull --dsn "postgres://user:pass@host/db" --key laptop
 mihosh sync pull --key laptop --revision 2 --output json
+
+# 管理已保存的云同步设置
+mihosh sync config
+mihosh sync config --dsn "webdavs://alice:app-password@dav.example.com/mihosh-sync" --key laptop
+mihosh sync config --clear-dsn
 
 # WebDAV 云端同步
 mihosh sync push --dsn "webdavs://alice:app-password@dav.example.com/mihosh-sync" --key laptop

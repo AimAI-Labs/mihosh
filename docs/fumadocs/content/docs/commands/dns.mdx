@@ -1,21 +1,35 @@
 ---
 title: "mihosh dns"
-description: Query DNS records via Mihomo /dns/query to diagnose DNS resolution and Fake-IP mappings.
+description: Query DNS records and flush DNS or Fake-IP caches via the Mihomo API.
 ---
 
-The `mihosh dns` command queries Mihomo's built-in `/dns/query` endpoint to inspect DNS answers, TTLs, and Fake-IP / private / public IP classifications.
+The `mihosh dns` command queries Mihomo's `/dns/query` endpoint to inspect DNS answers, TTLs, and Fake-IP / private / public IP classifications, and flushes DNS or Fake-IP caches.
 
-## Usage
+## Subcommands
+
+### `query <domain>`
 
 ```bash
 mihosh dns query <domain> [flags]
 ```
 
-## Options
-
 | Option | Shorthand | Default | Description |
 | --- | --- | --- | --- |
 | `--type` | `-t` | `A` | DNS record type (e.g., `A`, `AAAA`, `CNAME`, `MX`, `TXT`) |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+### `flush`
+
+Flush Mihomo's DNS cache by default, or flush Fake-IP / both caches.
+
+```bash
+mihosh dns flush [flags]
+```
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--fakeip` | | `false` | Flush the Fake-IP cache instead of the DNS cache |
+| `--all` | | `false` | Flush both DNS and Fake-IP caches |
 | `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
 
 ## Examples
@@ -29,4 +43,9 @@ mihosh dns query example.com --type AAAA --output table
 
 # Query A record in JSON format (includes fake_ip and tag fields)
 mihosh dns query example.com -t A -o json
+
+# Flush DNS cache, Fake-IP cache, or both
+mihosh dns flush
+mihosh dns flush --fakeip -o json
+mihosh dns flush --all -o table
 ```

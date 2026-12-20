@@ -1,21 +1,35 @@
 ---
 title: mihosh dns
-description: 基于 Mihomo /dns/query 查询 DNS 记录，排查 DNS 污染与 Fake-IP 映射。
+description: 通过 Mihomo API 查询 DNS 记录并清理 DNS 或 Fake-IP 缓存。
 ---
 
-`mihosh dns` 命令调用 Mihomo 内置的 `/dns/query` 接口查询指定域名的解析记录、TTL 以及 Fake-IP / 内网 / 公网 IP 标签分类。
+`mihosh dns` 命令调用 Mihomo 的 `/dns/query` 接口查询指定域名的解析记录、TTL 以及 Fake-IP / 内网 / 公网 IP 标签分类，并支持清理 DNS 与 Fake-IP 缓存。
 
-## 用法
+## 子命令
+
+### `query <domain>`
 
 ```bash
 mihosh dns query <domain> [flags]
 ```
 
-## 选项
-
 | 选项 | 简写 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `--type` | `-t` | `A` | DNS 记录类型（如 `A`、`AAAA`、`CNAME`、`MX`、`TXT`） |
+| `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
+
+### `flush`
+
+默认清理 Mihomo DNS 缓存，也可选择清理 Fake-IP 缓存或同时清理两类缓存。
+
+```bash
+mihosh dns flush [flags]
+```
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--fakeip` | | `false` | 改为清理 Fake-IP 缓存 |
+| `--all` | | `false` | 同时清理 DNS 与 Fake-IP 缓存 |
 | `--output` | `-o` | `plain` | 输出格式，支持 `plain`、`table`、`json` |
 
 ## 示例
@@ -29,4 +43,9 @@ mihosh dns query example.com --type AAAA --output table
 
 # 以 JSON 格式输出（包含 fake_ip 与 tag 字段）
 mihosh dns query example.com -t A -o json
+
+# 清理 DNS 缓存、Fake-IP 缓存或全部清理
+mihosh dns flush
+mihosh dns flush --fakeip -o json
+mihosh dns flush --all -o table
 ```
