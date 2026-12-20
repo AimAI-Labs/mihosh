@@ -138,7 +138,9 @@ jobs:
             dist/LICENSE
           fail_on_unmatched_files: true
           body_path: ${{ runner.temp }}/release-notes.md
-          prerelease: ${{ steps.channel.outputs.prerelease }}
+          # GitHub excludes pre-releases from Latest. The tag still gates Homebrew below.
+          prerelease: false
+          make_latest: "true"
 
       - name: Update Homebrew formula
         if: steps.channel.outputs.prerelease == 'false'

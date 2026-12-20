@@ -17,9 +17,9 @@ description: 如何参与 Mihosh 的开发
 | **定位** | 稳定发布基线分支 | 日常开发与集成主分支 |
 | **PR 与 Dependabot 目标** | 仅接收来自 `dev` 的已验收同步 | 功能/修复 PR 与 Dependabot 自动依赖更新 |
 | **标签格式** | `vX.Y.Z`（发布流水线强制校验提交必须属于 `main`） | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` |
-| **GitHub Release 类型** | 正式版（`prerelease: false`，更新 `/releases/latest`） | 预发布版（`prerelease: true`） |
+| **GitHub Release 类型** | 发布为 Latest | 发布为 Latest，保留 alpha、beta 或 RC 版本后缀 |
 | **Homebrew Formula（`Formula/mihosh.rb`）** | 仅在正式标签发布时更新并回推 `main` | 不修改 Formula |
-| **一键安装脚本（`install.sh`）** | 由 `refs/heads/main/install.sh` 提供 | 不面向稳定版安装脚本分发 |
+| **一键安装脚本（`install.sh`）** | 读取 GitHub Latest | 开发版为 Latest 时，脚本会尝试安装该版本 |
 | **文档站点部署（`deploy-docs.yml`）** | 仅在正式标签（`v*` 且不含 `-`）触发部署 | 预发布标签不触发生产文档部署 |
 | **应用内自更新** | 仅向稳定版用户提示更新到更新的 `vX.Y.Z` | 稳定版用户自动忽略预发布版 |
 | **CI / Lint / CodeQL** | 推送与 PR 均触发检查 | 推送与 PR 均触发检查 |

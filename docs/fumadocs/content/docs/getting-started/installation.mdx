@@ -12,16 +12,16 @@ Mihosh supports Linux and macOS systems (amd64 and arm64 architectures).
 
 | Channel | Branch | Tag Format | Install Methods | Auto-Update Behavior | Audience |
 | --- | --- | --- | --- | --- | --- |
-| **Stable** | `main` | `vX.Y.Z` | Script (`install.sh`), Homebrew, GitHub Latest Release, source on `main` | Checks and applies stable releases (`vX.Y.Z`); ignores prereleases. Homebrew installations notify only and cannot auto-update | General users |
-| **Development** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | GitHub Prerelease binaries, source on `dev` | Prereleases do not overwrite Homebrew or trigger stable auto-updates | Contributors & testers |
+| **Stable** | `main` | `vX.Y.Z` | Homebrew, a `vX.Y.Z` release, source on `main` | Checks and applies stable releases (`vX.Y.Z`); ignores prereleases. Homebrew installations notify only and cannot auto-update | General users |
+| **Development** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | GitHub release binaries with a version suffix, source on `dev` | Prereleases do not overwrite Homebrew or trigger stable auto-updates | Contributors & testers |
 
-## Stable Installation (`main`)
+## Installation
 
-We provide multiple installation methods for the stable channel, please choose the one that best suits your system environment:
+GitHub **Latest** and the install script follow the most recent release, including alpha, beta, and RC builds. For a stable version, select a plain `vX.Y.Z` tag from [Releases](https://github.com/AimAI-Labs/mihosh/releases).
 
-<Tabs items={['Script Installation (Recommended)', 'Homebrew (macOS / Linux)', 'Build from Source']}>
-  <Tab value="Script Installation (Recommended)">
-    Run the following one-click installation script in the Linux or macOS terminal:
+<Tabs items={['Script Installation', 'Homebrew (macOS / Linux)', 'Build from Source']}>
+  <Tab value="Script Installation">
+    If the script requests a missing `.tar.gz` archive, download the binary directly from [Releases](https://github.com/AimAI-Labs/mihosh/releases).
     ```bash
     curl -fsSL https://raw.githubusercontent.com/AimAI-Labs/mihosh/refs/heads/main/install.sh | bash
     ```

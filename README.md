@@ -26,14 +26,14 @@ See the [online documentation](https://aimai-labs.github.io/mihosh/) for setup, 
 
 | Channel | Branch | Tag Format | Distribution & Audience |
 | --- | --- | --- | --- |
-| **Stable** | `main` | `vX.Y.Z` | General users. Serves Homebrew (`Formula/mihosh.rb`), `install.sh`, `/releases/latest`, and in-app self-updates (non-Homebrew installs). |
+| **Stable** | `main` | `vX.Y.Z` | General users. Updates Homebrew (`Formula/mihosh.rb`) and supports in-app self-updates (non-Homebrew installs). |
 | **Development** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | Contributors & testers. Holds daily development, PRs, and prerelease builds (ignored by stable self-updates). |
 
 Both branches run CI, `golangci-lint`, and CodeQL checks.
 
 ## Quick Installation
 
-Supports Linux and macOS on amd64 and arm64. The Homebrew formula, install script, and latest releases below come from the **stable (`main`)** channel.
+Supports Linux and macOS on amd64 and arm64. GitHub **Latest** and `install.sh` follow the most recent release, including alpha, beta, and RC builds. For a stable version, choose a plain `vX.Y.Z` tag from [Releases](https://github.com/AimAI-Labs/mihosh/releases).
 
 ### Homebrew
 
@@ -51,6 +51,8 @@ brew upgrade mihosh
 ```
 
 ### Install Script
+
+If the script requests a missing `.tar.gz` archive, use the manual installation instructions below.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AimAI-Labs/mihosh/refs/heads/main/install.sh | bash

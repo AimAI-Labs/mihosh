@@ -12,16 +12,16 @@ Mihosh 支持 Linux 和 macOS 系统 (amd64 和 arm64 架构)。
 
 | 通道 | 分支 | 标签格式 | 安装方式 | 自动更新行为 | 适用对象 |
 | --- | --- | --- | --- | --- | --- |
-| **稳定版** | `main` | `vX.Y.Z` | 一键脚本（`install.sh`）、Homebrew、GitHub Latest Release、`main` 源码编译 | 仅检查并升级到正式版（`vX.Y.Z`），自动忽略预发布版；Homebrew 安装仅提示新版本，不支持应用内自动更新 | 绝大多数日常用户 |
-| **开发版** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | GitHub 预发布版二进制 / 压缩包、`dev` 源码编译 | 预发布版不会覆盖 Homebrew Formula，也不会推送给稳定版用户 | 贡献者与尝鲜测试用户 |
+| **稳定版** | `main` | `vX.Y.Z` | Homebrew、`vX.Y.Z` 正式版、`main` 源码编译 | 仅检查并升级到正式版（`vX.Y.Z`），自动忽略预发布版；Homebrew 安装仅提示新版本，不支持应用内自动更新 | 绝大多数日常用户 |
+| **开发版** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | GitHub 上带版本后缀的二进制 / 压缩包、`dev` 源码编译 | 预发布版不会覆盖 Homebrew Formula，也不会推送给稳定版用户 | 贡献者与尝鲜测试用户 |
 
-## 安装稳定版（`main`）
+## 安装方式
 
-我们为稳定版提供多种安装方式，请根据你的系统环境选择最适合的一种：
+GitHub **Latest** 和安装脚本跟随最近一次发布，可能包含 alpha、beta 或 RC 版。如需稳定版，请在 [Releases](https://github.com/AimAI-Labs/mihosh/releases) 中选择不带后缀的 `vX.Y.Z` 标签。
 
-<Tabs items={['脚本安装 (推荐)', 'Homebrew (macOS / Linux)', '源码编译']}>
-  <Tab value="脚本安装 (推荐)">
-    在 Linux 或 macOS 终端中运行以下一键安装脚本：
+<Tabs items={['脚本安装', 'Homebrew (macOS / Linux)', '源码编译']}>
+  <Tab value="脚本安装">
+    如果脚本找不到 `.tar.gz` 归档，请从 [Releases](https://github.com/AimAI-Labs/mihosh/releases) 直接下载对应平台的二进制文件。
     ```bash
     curl -fsSL https://raw.githubusercontent.com/AimAI-Labs/mihosh/refs/heads/main/install.sh | bash
     ```
