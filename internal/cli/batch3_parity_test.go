@@ -20,7 +20,7 @@ func TestBatch3CoreMaintenanceAndDNSFlush(t *testing.T) {
 	t.Cleanup(func() { i18n.SetLanguageOverride("auto") })
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
 
-	var reloads, restarts, upgrades, geos atomic.Int32
+	var reloads, restarts, upgrades, geos, flushDNS, flushFakeIP atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "PUT /configs":
@@ -34,6 +34,12 @@ func TestBatch3CoreMaintenanceAndDNSFlush(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		case "POST /configs/geo":
 			geos.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		case "POST /cache/dns/flush":
+			flushDNS.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		case "POST /cache/fakeip/flush":
+			flushFakeIP.Add(1)
 			w.WriteHeader(http.StatusNoContent)
 		default:
 			http.NotFound(w, r)
@@ -90,4 +96,18 @@ func TestBatch3CoreMaintenanceAndDNSFlush(t *testing.T) {
 	// core delete without --version returns parameter error
 	_, err = runCore("delete")
 	require.Equal(t, exitCodeParameter, exitCodeForError(err))
+
+	// dns flush / --fakeip / --all
+	dns := newDNSCommand()
+	dns.SetOut(&bytes.Buffer{})
+	dns.SetArgs([]string{"flush", "--all", "-o", "json"})
+	require.NoError(t, dns.ExecuteContext(t.Context()))
+	assert.Equal(t, int32(1), flushDNS.Load())
+	assert.Equal(t, int32(1), flushFakeIP.Load())
+
+	dns = newDNSCommand()
+	dns.SetOut(&bytes.Buffer{})
+	dns.SetArgs([]string{"flush", "--fakeip"})
+	require.NoError(t, dns.ExecuteContext(t.Context()))
+	assert.Equal(t, int32(2), flushFakeIP.Load())
 }

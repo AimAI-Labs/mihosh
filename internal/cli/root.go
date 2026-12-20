@@ -296,6 +296,18 @@ func localizeCommands() {
 				f.Usage = i18n.T("cli.dns.query.flag_output")
 			}
 		}
+		if fl, _, fErr := dns.Find([]string{"flush"}); fErr == nil && fl != nil {
+			fl.Short = i18n.T("cli.dns.flush.short")
+			if f := fl.Flags().Lookup("fakeip"); f != nil {
+				f.Usage = i18n.T("cli.dns.flush.flag_fakeip")
+			}
+			if f := fl.Flags().Lookup("all"); f != nil {
+				f.Usage = i18n.T("cli.dns.flush.flag_all")
+			}
+			if f := fl.Flags().Lookup("output"); f != nil {
+				f.Usage = i18n.T("cli.dns.query.flag_output")
+			}
+		}
 	}
 	if syncCmd, _, err := rootCmd.Find([]string{"sync"}); err == nil && syncCmd != nil {
 		syncCmd.Short = i18n.T("cli.sync.short")

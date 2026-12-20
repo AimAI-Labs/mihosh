@@ -2164,5 +2164,9 @@
   "cli.core.err_geo_api_args": "使用 --api 时不要传入文件键名",
   "cli.core.err_geo_args": "请指定 GEO 键名（mmdb、geoip、geosite、asn 或 all）",
   "cli.core.err_network_empty": "请至少指定一个参数（--route、--proxy、--accelerators 或 --timeout）",
-  "cli.core.err_upgrade_channel": "升级通道必须为 auto、release 或 alpha"
+  "cli.core.err_upgrade_channel": "升级通道必须为 auto、release 或 alpha",
+  "cli.dns.flush.short": "清空 Mihomo DNS 或 FakeIP 缓存",
+  "cli.dns.flush.flag_fakeip": "仅清空 FakeIP 缓存",
+  "cli.dns.flush.flag_all": "同时清空 DNS 与 FakeIP 缓存",
+  "cli.dns.flush.done": "已清空 %s 缓存"
 }

@@ -77,7 +77,55 @@ func newDNSCommand() *cobra.Command {
 	}
 	queryCmd.Flags().StringVarP(&recordType, "type", "t", "A", "")
 	queryCmd.Flags().StringVarP(&outputRaw, "output", "o", string(outputFormatPlain), "")
-	dnsCmd.AddCommand(queryCmd)
+
+	var flushFakeIP bool
+	var flushAll bool
+	var flushOutputRaw string
+	flushCmd := &cobra.Command{
+		Use:  "flush",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := parseOutputFormat(flushOutputRaw)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			cfg, err := loadConfigOrDefault()
+			if err != nil {
+				return wrapConfigError(err)
+			}
+			client, err := loadClientWithError(cfg)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			target := "dns"
+			switch {
+			case flushAll:
+				target = "all"
+				if err := client.FlushDNSCache(); err != nil {
+					return wrapNetworkError(err)
+				}
+				if err := client.FlushFakeIP(); err != nil {
+					return wrapNetworkError(err)
+				}
+			case flushFakeIP:
+				target = "fakeip"
+				if err := client.FlushFakeIP(); err != nil {
+					return wrapNetworkError(err)
+				}
+			default:
+				if err := client.FlushDNSCache(); err != nil {
+					return wrapNetworkError(err)
+				}
+			}
+			return writeFieldResult(cmdOut(cmd), format, i18n.Tf("cli.dns.flush.done", target),
+				outputField{"target", target}, outputField{"result", "ok"})
+		},
+	}
+	flushCmd.Flags().BoolVar(&flushFakeIP, "fakeip", false, "")
+	flushCmd.Flags().BoolVar(&flushAll, "all", false, "")
+	flushCmd.Flags().StringVarP(&flushOutputRaw, "output", "o", string(outputFormatPlain), "")
+
+	dnsCmd.AddCommand(queryCmd, flushCmd)
 	return dnsCmd
 }
 

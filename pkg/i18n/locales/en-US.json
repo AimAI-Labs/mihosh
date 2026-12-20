@@ -2164,5 +2164,9 @@
   "cli.core.err_geo_api_args": "Do not pass a file key when using --api",
   "cli.core.err_geo_args": "Specify one GEO key (mmdb, geoip, geosite, asn, or all)",
   "cli.core.err_network_empty": "Specify at least one flag (--route, --proxy, --accelerators, or --timeout)",
-  "cli.core.err_upgrade_channel": "Channel must be auto, release, or alpha"
+  "cli.core.err_upgrade_channel": "Channel must be auto, release, or alpha",
+  "cli.dns.flush.short": "Flush Mihomo DNS or FakeIP cache",
+  "cli.dns.flush.flag_fakeip": "Flush FakeIP cache instead of DNS cache",
+  "cli.dns.flush.flag_all": "Flush both DNS and FakeIP caches",
+  "cli.dns.flush.done": "Flushed %s cache"
 }
