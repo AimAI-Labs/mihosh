@@ -2106,6 +2106,11 @@
   "cli.connections.close_one_done": "已关闭连接 %s",
   "cli.connections.close_all_done": "已关闭全部活跃连接",
   "cli.connections.close_filter_done": "已关闭 %d/%d 条匹配连接（失败 %d）",
+  "cli.unlock.flag_nodes": "多节点解锁矩阵测试（逗号分隔节点名或 all）",
+  "cli.unlock.flag_list_nodes": "列出可用于多节点解锁测试的节点",
+  "cli.unlock.err_no_nodes": "没有可用或已选中的测试节点",
+  "cli.unlock.err_node_not_found": "未找到节点 %q",
+  "cli.unlock.err_max_nodes": "单次最多测试 %d 个节点",
   "conns.ip.probes_title": "多源出口 IP 探测",
   "conns.ip.probes_loading": "正在探测多个出口 IP 源…",
   "conns.ip.probes_hint": "按 m 对比多个出口 IP 探测源"

@@ -181,3 +181,14 @@ func TestBatch2GroupChainSiteAndDoctor(t *testing.T) {
 	require.NoError(t, ch.Execute())
 	assert.Contains(t, out.String(), `"chains": []`)
 }
+
+func TestBatch2SelectUnlockNodesValidation(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("en-US")
+	t.Cleanup(func() { i18n.SetLanguageOverride("auto") })
+	nodes := []struct{ Name string }{{"HK"}, {"JP"}}
+	_ = nodes
+	got, err := selectUnlockNodes(nil, "all")
+	assert.Nil(t, got)
+	assert.Error(t, err)
+}

@@ -2106,6 +2106,11 @@
   "cli.connections.close_one_done": "Closed connection %s",
   "cli.connections.close_all_done": "Closed all active connections",
   "cli.connections.close_filter_done": "Closed %d/%d matching connections (%d failed)",
+  "cli.unlock.flag_nodes": "Comma-separated node names (or 'all') for multi-node unlock matrix",
+  "cli.unlock.flag_list_nodes": "List available nodes for multi-node unlock testing",
+  "cli.unlock.err_no_nodes": "No nodes available or selected for unlock testing",
+  "cli.unlock.err_node_not_found": "Node %q not found",
+  "cli.unlock.err_max_nodes": "At most %d nodes may be tested at once",
   "conns.ip.probes_title": "Multi-source Exit Probes",
   "conns.ip.probes_loading": "Probing exit IP sources…",
   "conns.ip.probes_hint": "Press m to compare multiple exit IP sources"

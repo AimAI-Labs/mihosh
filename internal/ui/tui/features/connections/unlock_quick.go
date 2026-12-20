@@ -40,10 +40,11 @@ type unlockQuickView struct {
 
 type unlockQuickState struct {
 	unlockQuickView
-	ctx     context.Context
-	cancel  context.CancelFunc
-	batch   service.TestBatch
-	proxies []string
+	ctx          context.Context
+	cancel       context.CancelFunc
+	batch        service.TestBatch
+	customProbes []model.CustomUnlockProbe
+	proxies      []string
 }
 
 func (u unlockState) view() unlockView {
@@ -66,9 +67,15 @@ func (s State) openQuickUnlock() (State, tea.Cmd) {
 	q := &s.unlock.quick
 	q.stop()
 	sites := service.UnlockServiceNames()
+	customCount := len(s.customUnlockProbes)
+	custom := slices.Clone(s.customUnlockProbes)
+	for _, probe := range custom {
+		sites = append(sites, probe.Name)
+	}
 	*q = unlockQuickState{unlockQuickView: unlockQuickView{
 		pane: unlockQuickNodes, sites: sites, selectedSites: make([]bool, len(sites)), siteCount: len(sites), loading: true,
-	}}
+	}, customProbes: custom}
+	_ = customCount
 	for i := range q.selectedSites {
 		q.selectedSites[i] = true
 	}
@@ -298,13 +305,21 @@ func (s State) applyQuickProxies(msg messages.UnlockBatchReadyMsg) (State, tea.C
 
 func (s State) launchQuickChecks() (State, tea.Cmd) {
 	q := &s.unlock.quick
+	builtInCount := len(service.UnlockServiceNames())
+	custom := slices.Clone(q.customProbes)
 	var cmds []tea.Cmd
 	for _, task := range q.batch.Take() {
 		ctx, proxy := q.ctx, q.proxies[task.Index/len(q.columns)]
 		site := q.columns[task.Index%len(q.columns)]
 		cmds = append(cmds, messages.CoreRequest(s.client, func(_ *service.Client) tea.Msg {
+			var res model.UnlockResult
+			if site >= builtInCount && site-builtInCount < len(custom) {
+				res = service.CheckCustomUnlock(ctx, proxy, custom[site-builtInCount])
+			} else {
+				res = service.CheckUnlock(ctx, proxy, site)
+			}
 			return messages.UnlockTestMsg{
-				BatchID: task.BatchID, TaskID: task.Index, Result: service.CheckUnlock(ctx, proxy, site),
+				BatchID: task.BatchID, TaskID: task.Index, Result: res,
 			}
 		}))
 	}
