@@ -290,6 +290,19 @@ func TestSubscriptionCLIEditDeleteGlobalMergeViewDiffHistoryRollback(t *testing.
 	require.NoError(t, err)
 	require.Equal(t, exitCodeOK, code)
 
+	globalMerge := filepath.Join(t.TempDir(), "global-merge.yaml")
+	require.NoError(t, os.WriteFile(globalMerge, []byte("log-level: debug\n"), 0600))
+	out, code, err = run("", "merge", "--global", "--file", globalMerge, "-o", "json")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	require.Contains(t, out, `"global": true`)
+
+	// Second write creates history snapshot of global merge
+	require.NoError(t, os.WriteFile(globalMerge, []byte("log-level: error\n"), 0600))
+	_, code, err = run("", "merge", "--global", "--file", globalMerge, "-o", "json")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+
 	// Delete subscription
 	_, code, err = run("", "delete", "Renamed", "-o", "json")
 	require.NoError(t, err)

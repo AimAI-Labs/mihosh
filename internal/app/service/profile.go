@@ -558,9 +558,23 @@ func (s *ProfileService) Activate(uid string) (ActivateResult, error) {
 	return s.activate(uid, nil)
 }
 
-// ApplyActiveMerge 在编辑全局 merge.yaml 后重新生成并应用当前激活订阅。
+// ApplyActiveMerge 在编辑全局 merge.yaml 或激活订阅独立 merge.yaml 后重新生成并应用当前激活订阅。
 func (s *ProfileService) ApplyActiveMerge(uid string, cleared []string) (ActivateResult, error) {
 	return s.activate(uid, cleared)
+}
+
+// ApplyMergeIfActive applies the active subscription when targetUID is empty (global merge)
+// or matches the currently active subscription UID.
+func (s *ProfileService) ApplyMergeIfActive(targetUID string, cleared []string) (ActivateResult, bool, error) {
+	_, activeUID, err := s.ListProfiles()
+	if err != nil {
+		return ActivateResult{}, false, err
+	}
+	if activeUID == "" || (targetUID != "" && targetUID != activeUID) {
+		return ActivateResult{}, false, nil
+	}
+	res, err := s.ApplyActiveMerge(activeUID, cleared)
+	return res, true, err
 }
 
 func (s *ProfileService) activate(uid string, cleared []string) (ActivateResult, error) {

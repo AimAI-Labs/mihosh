@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -378,28 +379,181 @@ func newSubscriptionCommand() *cobra.Command {
 	var mergeFile string
 	var mergeClear bool
 	var mergeShow bool
+	var mergeGlobal bool
+	var mergeEdit bool
+	var mergeEditor string
+	var mergeApply bool
 	mergeCmd := &cobra.Command{
-		Use:  "merge <name-or-id>",
-		Args: cobra.ExactArgs(1),
+		Use:  "merge [name-or-id]",
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			format, err := parseOutputFormat(output)
 			if err != nil {
 				return wrapParameterError(err)
 			}
+			if (mergeGlobal && len(args) != 0) || (!mergeGlobal && len(args) != 1) {
+				return wrapParameterError(errors.New(i18n.T("cli.sub.err_merge_args")))
+			}
+			modeCount := 0
+			if mergeEdit {
+				modeCount++
+			}
+			if strings.TrimSpace(mergeFile) != "" {
+				modeCount++
+			}
+			if mergeClear {
+				modeCount++
+			}
+			if modeCount > 1 {
+				return wrapParameterError(errors.New(i18n.T("cli.sub.err_merge_flags")))
+			}
 			svc := service.NewProfileService(nil)
-			uid, err := lookupSubscription(svc, args[0])
-			if err != nil {
-				return err
+			uid := ""
+			if !mergeGlobal {
+				uid, err = lookupSubscription(svc, args[0])
+				if err != nil {
+					return err
+				}
+			}
+			readMerge := func() ([]byte, error) {
+				if mergeGlobal {
+					return svc.LoadMerge()
+				}
+				return svc.ReadProfileMerge(uid)
+			}
+			writeMerge := func(data []byte) error {
+				if mergeGlobal {
+					return svc.SaveMerge(data)
+				}
+				return svc.SaveProfileMerge(uid, data)
+			}
+			applyIfNeeded := func(cleared []string) (applied bool, res service.ActivateResult, applyErr error) {
+				shouldApply := mergeApply
+				if mergeEdit && !cmd.Flags().Changed("apply") {
+					shouldApply = true
+				}
+				if !shouldApply {
+					return false, service.ActivateResult{}, nil
+				}
+				cfg, err := loadConfigOrDefault()
+				if err != nil {
+					return false, service.ActivateResult{}, wrapConfigError(errors.New(i18n.T("cli.sub.err_load")))
+				}
+				client, err := loadClientWithError(cfg)
+				if err != nil {
+					return false, service.ActivateResult{}, wrapParameterError(err)
+				}
+				applySvc := service.NewProfileService(client)
+				res, applied, applyErr = applySvc.ApplyMergeIfActive(uid, cleared)
+				if applyErr != nil {
+					return applied, res, wrapGeneralError(applyErr)
+				}
+				return applied, res, nil
 			}
 			switch {
-			case mergeClear:
-				if err := svc.SaveProfileMerge(uid, nil); err != nil {
+			case mergeEdit:
+				editor := strings.TrimSpace(mergeEditor)
+				if editor == "" {
+					editor = detectEditorFn()
+				}
+				if editor == "" {
+					return wrapConfigError(errors.New(i18n.T("sub.merge_editor.no_editor")))
+				}
+				original, err := readMerge()
+				if err != nil {
 					return wrapConfigError(err)
 				}
-				if format == outputFormatJSON {
-					return writeJSON(cmd.OutOrStdout(), map[string]any{"uid": uid, "cleared": true})
+				draft := original
+				if mergeGlobal {
+					_, activeUID, _ := svc.ListProfiles()
+					if normalized, nErr := service.NormalizeMergeDraft(original, activeUID); nErr == nil {
+						draft = normalized
+					}
 				}
-				_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.Tf("cli.sub.merge_cleared", uid))
+				tmpDir, err := os.MkdirTemp("", "mihosh-merge-")
+				if err != nil {
+					return wrapGeneralError(err)
+				}
+				defer func() { _ = os.RemoveAll(tmpDir) }()
+				tmpPath := filepath.Join(tmpDir, "merge.yaml")
+				if err := os.WriteFile(tmpPath, draft, 0600); err != nil {
+					return wrapGeneralError(err)
+				}
+				if err := runEditorFn(editor, tmpPath); err != nil {
+					return wrapGeneralError(err)
+				}
+				updated, err := os.ReadFile(tmpPath)
+				if err != nil {
+					return wrapGeneralError(err)
+				}
+				changed := !bytes.Equal(draft, updated) && !bytes.Equal(original, updated)
+				var applied bool
+				if changed {
+					current, err := readMerge()
+					if err != nil {
+						return wrapConfigError(err)
+					}
+					if !bytes.Equal(current, original) {
+						return wrapConfigError(errors.New(i18n.T("sub.merge_editor.changed")))
+					}
+					before, _ := service.ReadMihomoOverridesFrom(original)
+					after, err := service.ReadMihomoOverridesFrom(updated)
+					if err != nil {
+						return wrapConfigError(err)
+					}
+					if err := writeMerge(updated); err != nil {
+						return wrapConfigError(err)
+					}
+					cleared := service.ClearedOverrideKeys(before, after)
+					var applyErr error
+					applied, _, applyErr = applyIfNeeded(cleared)
+					if applyErr != nil {
+						return applyErr
+					}
+				}
+				if format == outputFormatJSON {
+					payload := map[string]any{"global": mergeGlobal, "saved": changed, "applied": applied}
+					if !mergeGlobal {
+						payload["uid"] = uid
+					}
+					return writeJSON(cmd.OutOrStdout(), payload)
+				}
+				if applied {
+					_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.T("cli.sub.merge_applied"))
+				} else if mergeGlobal {
+					_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.T("cli.sub.merge_global_saved"))
+				} else {
+					_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.Tf("cli.sub.merge_saved", uid))
+				}
+				return err
+			case mergeClear:
+				beforeBytes, _ := readMerge()
+				before, _ := service.ReadMihomoOverridesFrom(beforeBytes)
+				if err := writeMerge(nil); err != nil {
+					return wrapConfigError(err)
+				}
+				cleared := service.ClearedOverrideKeys(before, nil)
+				applied, _, applyErr := applyIfNeeded(cleared)
+				if applyErr != nil {
+					return applyErr
+				}
+				if format == outputFormatJSON {
+					payload := map[string]any{"cleared": true}
+					if mergeGlobal {
+						payload["global"] = true
+					} else {
+						payload["uid"] = uid
+					}
+					if applied {
+						payload["applied"] = true
+					}
+					return writeJSON(cmd.OutOrStdout(), payload)
+				}
+				if mergeGlobal {
+					_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.T("cli.sub.merge_global_cleared"))
+				} else {
+					_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.Tf("cli.sub.merge_cleared", uid))
+				}
 				return err
 			case strings.TrimSpace(mergeFile) != "":
 				const maxMergeBytes = 1 << 20
@@ -410,24 +564,55 @@ func newSubscriptionCommand() *cobra.Command {
 				if len(data) > maxMergeBytes {
 					return wrapParameterError(errors.New("merge file too large"))
 				}
-				if err := svc.SaveProfileMerge(uid, data); err != nil {
+				beforeBytes, _ := readMerge()
+				before, _ := service.ReadMihomoOverridesFrom(beforeBytes)
+				after, _ := service.ReadMihomoOverridesFrom(data)
+				if err := writeMerge(data); err != nil {
 					return wrapConfigError(err)
 				}
-				if format == outputFormatJSON {
-					return writeJSON(cmd.OutOrStdout(), map[string]any{"uid": uid, "saved": true})
+				cleared := service.ClearedOverrideKeys(before, after)
+				applied, _, applyErr := applyIfNeeded(cleared)
+				if applyErr != nil {
+					return applyErr
 				}
-				_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.Tf("cli.sub.merge_saved", uid))
+				if format == outputFormatJSON {
+					payload := map[string]any{"saved": true}
+					if mergeGlobal {
+						payload["global"] = true
+					} else {
+						payload["uid"] = uid
+					}
+					if applied {
+						payload["applied"] = true
+					}
+					return writeJSON(cmd.OutOrStdout(), payload)
+				}
+				if mergeGlobal {
+					_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.T("cli.sub.merge_global_saved"))
+				} else {
+					_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.Tf("cli.sub.merge_saved", uid))
+				}
 				return err
 			default:
-				data, err := svc.ReadProfileMerge(uid)
+				data, err := readMerge()
 				if err != nil {
 					return wrapConfigError(err)
 				}
 				if format == outputFormatJSON {
-					return writeJSON(cmd.OutOrStdout(), map[string]any{"uid": uid, "merge": string(data)})
+					payload := map[string]any{"merge": string(data)}
+					if mergeGlobal {
+						payload["global"] = true
+					} else {
+						payload["uid"] = uid
+					}
+					return writeJSON(cmd.OutOrStdout(), payload)
 				}
 				if len(data) == 0 && !mergeShow {
-					_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.T("cli.sub.merge_empty"))
+					if mergeGlobal {
+						_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.T("cli.sub.merge_global_empty"))
+					} else {
+						_, err = fmt.Fprintln(cmd.OutOrStdout(), i18n.T("cli.sub.merge_empty"))
+					}
 					return err
 				}
 				_, err = fmt.Fprint(cmd.OutOrStdout(), string(data))
@@ -438,6 +623,10 @@ func newSubscriptionCommand() *cobra.Command {
 	mergeCmd.Flags().StringVar(&mergeFile, "file", "", "")
 	mergeCmd.Flags().BoolVar(&mergeClear, "clear", false, "")
 	mergeCmd.Flags().BoolVar(&mergeShow, "show", false, "")
+	mergeCmd.Flags().BoolVar(&mergeGlobal, "global", false, "")
+	mergeCmd.Flags().BoolVar(&mergeEdit, "edit", false, "")
+	mergeCmd.Flags().StringVar(&mergeEditor, "editor", "", "")
+	mergeCmd.Flags().BoolVar(&mergeApply, "apply", false, "")
 	sub.AddCommand(mergeCmd)
 
 	return sub
