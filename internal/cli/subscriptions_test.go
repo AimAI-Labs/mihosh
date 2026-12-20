@@ -270,8 +270,32 @@ func TestSubscriptionCLIEditDeleteGlobalMergeViewDiffHistoryRollback(t *testing.
 	require.True(t, loaded.Subs[0].Source.InsecureSkipVerify)
 	require.Equal(t, 60, loaded.Subs[0].Source.UpdateInterval)
 
+	// Edit metadata
+	_, code, err = run("", "edit", "RemoteOne", "--name", "Renamed", "--interval", "120", "--use-proxy=false", "-o", "json")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	loaded, err = config.Load()
+	require.NoError(t, err)
+	require.Equal(t, "Renamed", loaded.Subs[0].Name)
+	require.Equal(t, 120, loaded.Subs[0].Source.UpdateInterval)
+	require.False(t, loaded.Subs[0].Source.UseProxy)
+
 	// Conflicting update route flags
-	_, code, err = run("", "update", "RemoteOne", "--proxy", "--direct")
+	_, code, err = run("", "update", "Renamed", "--proxy", "--direct")
 	require.Error(t, err)
 	require.Equal(t, exitCodeParameter, code)
+
+	// Add from template, view, diff, and global merge
+	_, code, err = run("", "add", "Tpl", "--template", "-o", "json")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+
+	// Delete subscription
+	_, code, err = run("", "delete", "Renamed", "-o", "json")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	loaded, err = config.Load()
+	require.NoError(t, err)
+	require.Len(t, loaded.Subs, 1)
+	require.Equal(t, "Tpl", loaded.Subs[0].Name)
 }

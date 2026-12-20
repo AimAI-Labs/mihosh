@@ -141,6 +141,124 @@ func newSubscriptionCommand() *cobra.Command {
 	add.Flags().BoolVar(&addFetch, "fetch", false, "")
 	sub.AddCommand(add)
 
+	var editName, editSource, editUserAgent string
+	var editUseProxy, editSkipTLS bool
+	var editInterval int
+	editCmd := &cobra.Command{
+		Use:  "edit <name-or-id>",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			nameChanged := cmd.Flags().Changed("name")
+			sourceChanged := cmd.Flags().Changed("source")
+			proxyChanged := cmd.Flags().Changed("use-proxy")
+			uaChanged := cmd.Flags().Changed("user-agent")
+			skipChanged := cmd.Flags().Changed("skip-tls-verify")
+			intervalChanged := cmd.Flags().Changed("interval")
+			if !nameChanged && !sourceChanged && !proxyChanged && !uaChanged && !skipChanged && !intervalChanged {
+				return wrapParameterError(errors.New(i18n.T("cli.sub.err_edit_empty")))
+			}
+			if intervalChanged && editInterval < 0 {
+				return wrapParameterError(errors.New(i18n.T("cli.sub.err_interval")))
+			}
+			svc := service.NewProfileService(nil)
+			uid, err := lookupSubscription(svc, args[0])
+			if err != nil {
+				return err
+			}
+			profiles, _, err := svc.ListProfiles()
+			if err != nil {
+				return wrapConfigError(errors.New(i18n.T("cli.sub.err_load")))
+			}
+			var current service.Profile
+			for _, p := range profiles {
+				if p.UID == uid {
+					current = p
+					break
+				}
+			}
+			nextName := current.Name
+			if nameChanged {
+				nextName = strings.TrimSpace(editName)
+				if nextName == "" {
+					return wrapParameterError(errors.New(i18n.T("cli.sub.err_name")))
+				}
+			}
+			nextSrc := current.Source
+			if sourceChanged {
+				nextSrc, err = subscriptionSource(cmd.InOrStdin(), []string{editSource}, false)
+				if err != nil {
+					return wrapParameterError(err)
+				}
+				if nextSrc.Kind == service.SourceRemote {
+					nextSrc.UseProxy = current.Source.UseProxy
+					nextSrc.UserAgent = current.Source.UserAgent
+					nextSrc.InsecureSkipVerify = current.Source.InsecureSkipVerify
+					nextSrc.UpdateInterval = current.Source.UpdateInterval
+				}
+			}
+			if proxyChanged {
+				nextSrc.UseProxy = editUseProxy
+			}
+			if uaChanged {
+				nextSrc.UserAgent = strings.TrimSpace(editUserAgent)
+			}
+			if skipChanged {
+				nextSrc.InsecureSkipVerify = editSkipTLS
+			}
+			if intervalChanged {
+				nextSrc.UpdateInterval = editInterval
+			}
+			if err := svc.EditProfile(uid, nextName, nextSrc); err != nil {
+				if errors.Is(err, service.ErrDuplicateProfileName) {
+					return wrapConfigError(errors.New(i18n.T("sub.err.duplicate_name")))
+				}
+				return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.sub.err_edit"), err))
+			}
+			return writeFieldResult(cmd.OutOrStdout(), format, uid+"\t"+subscriptionLabel(nextName),
+				outputField{"uid", uid}, outputField{"name", subscriptionLabel(nextName)}, outputField{"stage", "edited"})
+		},
+	}
+	editCmd.Flags().StringVar(&editName, "name", "", "")
+	editCmd.Flags().StringVar(&editSource, "source", "", "")
+	editCmd.Flags().BoolVar(&editUseProxy, "use-proxy", false, "")
+	editCmd.Flags().StringVar(&editUserAgent, "user-agent", "", "")
+	editCmd.Flags().BoolVar(&editSkipTLS, "skip-tls-verify", false, "")
+	editCmd.Flags().IntVar(&editInterval, "interval", 0, "")
+	sub.AddCommand(editCmd)
+
+	sub.AddCommand(&cobra.Command{
+		Use:  "delete <name-or-id>",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			svc := service.NewProfileService(nil)
+			uid, err := lookupSubscription(svc, args[0])
+			if err != nil {
+				return err
+			}
+			profiles, _, _ := svc.ListProfiles()
+			name := uid
+			for _, p := range profiles {
+				if p.UID == uid {
+					name = subscriptionLabel(p.Name)
+					break
+				}
+			}
+			if err := svc.DeleteProfile(uid); err != nil {
+				return wrapConfigError(fmt.Errorf("%s: %w", i18n.T("cli.sub.err_delete"), err))
+			}
+			return writeFieldResult(cmd.OutOrStdout(), format, uid+"\t"+name,
+				outputField{"uid", uid}, outputField{"name", name}, outputField{"stage", "deleted"})
+		},
+	})
+
 	var all bool
 	var updateProxy bool
 	var updateDirect bool

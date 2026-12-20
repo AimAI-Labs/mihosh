@@ -212,7 +212,7 @@ func localizeCommands() {
 			action.Short = i18n.T("cli.sub." + action.Name())
 			for _, flag := range []string{
 				"stdin", "all", "template", "use-proxy", "user-agent", "skip-tls-verify", "interval", "fetch",
-				"proxy", "direct",
+				"proxy", "direct", "name", "source",
 			} {
 				if option := action.Flags().Lookup(flag); option != nil {
 					key := "cli.sub.flag_" + strings.ReplaceAll(flag, "-", "_")
