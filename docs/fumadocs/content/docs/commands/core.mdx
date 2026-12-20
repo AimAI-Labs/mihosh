@@ -40,11 +40,30 @@ The baseline configuration provides direct connections, not proxy nodes. System 
 
 **Runtime & proxy** keeps the tabs and a one-line status summary visible above the runtime, proxy and maintenance controls. Open **Core details** to see full paths and service status. Stopping or restarting the core requires confirmation. **Downloads** shows versions and GEO files on the same page. **Mihomo configuration** contains the override form. On managed Linux setups, the panel beneath it shows the status and 10 recent log entries from `systemctl --user status`. Switches show saved preferences, whose effects depend on the running core. Wide terminals use 43% / 57% panels. Narrow terminals stack the content. Use `Tab` and `Enter` inside forms. Exiting Mihosh stops the child owned by a session. A background service continues after the TUI exits. Existing external cores remain under their original owner.
 
+### Maintenance menu visibility
+
+Items in the **Maintenance** panel are rendered dynamically based on **core mode (`managed` vs external)** and **controller API connection state**, independent of OS/platform. All 10 items appear together only for a **connected external core**:
+
+| Item | Condition | Notes |
+| --- | --- | --- |
+| `[d] Connection Diagnostics` | Default in **Maintenance** | Moves to **Runtime** when a connection check confirms the controller is disconnected (`connectionChecked && !connected`) |
+| `[c] Restore network settings` | `managed` or `RecoveryPending` | Shown only in `managed` mode or when network recovery is pending |
+| `[B] Switch to the basic configuration` / `[m] Create a basic configuration` | Mode-dependent | Managed mode shows `[B] Switch to the basic configuration`; external mode shows `[m] Create a basic configuration` |
+| `[R] Reload Configs`, `[D] Flush DNS`, `[F] Flush FakeIP` | Controller API connected | Hidden while disconnected |
+| `[Z] Restart Core`, `[A] Upgrade Core(Auto)`, `[U] Upgrade(Release)`, `[P] Upgrade(Alpha)`, `[G] Update GEO` | Connected external core | Intentionally hidden in `managed` mode so external controller API calls do not bypass Mihosh-managed lifecycles; use `[z] Restart the core` under **Runtime** and the version list / GEO panel under **Downloads** instead |
+
+Differences across Mihosh versions:
+
+- `v1.2.0` (`main` stable) and `v2.0.0-alpha.1`: no Core page or maintenance menu yet.
+- `v2.0.0-alpha.2`–`v2.0.0-rc.3`: reload, flush DNS/FakeIP, restart, upgrade, and update GEO lived under Settings → Core Actions (`v2.0.0-rc.3` began hiding restart, upgrade, and update GEO in `managed` mode).
+- `v2.0.0-rc.4`–`v2.0.0-rc.5`: moved into **Core → Runtime & proxy → Maintenance**, without `[d] Connection Diagnostics` or shortcut prefixes for `R/D/F/Z/A/U/P/G`.
+- `v2.0.0-rc.6+`: added `[d] Connection Diagnostics` and all shortcut prefixes.
+
 ## GEO management
 
 Press `4` in Core to inspect the managed core's `Country.mmdb`, `GeoIP.dat`, `GeoSite.dat` and `ASN.mmdb`. The GEO data files panel shows the storage directory above the filenames, sizes, and modification times. Missing files are marked Not downloaded. Select a file and press `Enter` or click to download or update it through the configured proxy/accelerator chain with SHA-256 verification. Press `z` after updating to restart the core and load the new data.
 
-Existing filename aliases and configured official lite datasets are preserved. Custom sources are marked for management through the core. External cores retain GEO updates in Core > Mihomo config.
+Existing filename aliases and configured official lite datasets are preserved. Custom sources are marked for management through the core. Connected external cores update GEO via `[G] Update GEO` under **Core → Runtime & proxy → Maintenance**.
 
 ## Visual release browser
 
