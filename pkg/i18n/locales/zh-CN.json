@@ -2137,6 +2137,9 @@
   "cli.core.config.show.short": "显示已保存的 Mihomo 覆写项（密钥脱敏）",
   "cli.core.config.set.short": "设置并应用 Mihomo 覆写项",
   "cli.core.config.clear.short": "清除并应用 Mihomo 覆写项",
+  "cli.core.reload.short": "通过控制器 API 热重载 Mihomo 配置",
+  "cli.core.api-restart.short": "通过控制器 API 重启 Mihomo 内核",
+  "cli.core.api-upgrade.short": "通过控制器 API 升级 Mihomo 内核",
   "cli.core.shell-proxy.short": "开启、关闭或查询持久化 Shell 代理启动脚本",
   "cli.core.address": "外部控制器 HTTP(S) URL 或 host:port（留空自动发现）",
   "cli.core.secret": "外部控制器密钥",
@@ -2146,6 +2149,7 @@
   "cli.core.proxy": "下载内核使用的 HTTP/SOCKS 代理 URL",
   "cli.core.accelerators": "逗号分隔的加速镜像基础 URL 列表",
   "cli.core.timeout": "下载超时时间（秒，30-3600 或 0 表示默认）",
+  "cli.core.channel": "升级通道：auto|release|alpha",
   "cli.core.delete_done": "已删除内核版本 %s",
   "cli.core.external_done": "已切换至外部内核模式",
   "cli.core.geo_api_done": "已通过 Mihomo API 触发 GEO 数据更新",
@@ -2153,8 +2157,12 @@
   "cli.core.network_saved": "已保存内核下载网络设置",
   "cli.core.config_empty": "暂未配置任何 Mihomo 覆写项",
   "cli.core.config_done": "已更新 Mihomo 覆写项 %s",
+  "cli.core.reload_done": "已通过 API 热重载 Mihomo 配置",
+  "cli.core.api_restart_done": "已通过 API 重启 Mihomo 内核",
+  "cli.core.api_upgrade_done": "已通过 API 触发 Mihomo 内核升级",
   "cli.core.err_shell_proxy_args": "请指定 on、off 或 status",
   "cli.core.err_geo_api_args": "使用 --api 时不要传入文件键名",
   "cli.core.err_geo_args": "请指定 GEO 键名（mmdb、geoip、geosite、asn 或 all）",
-  "cli.core.err_network_empty": "请至少指定一个参数（--route、--proxy、--accelerators 或 --timeout）"
+  "cli.core.err_network_empty": "请至少指定一个参数（--route、--proxy、--accelerators 或 --timeout）",
+  "cli.core.err_upgrade_channel": "升级通道必须为 auto、release 或 alpha"
 }

@@ -420,7 +420,87 @@ func newCoreExtraCommands(output *string) []*cobra.Command {
 		},
 	})
 
-	return []*cobra.Command{delCmd, extCmd, basicCmd, geoCmd, netCmd, cfgCmd}
+	// C17: API maintenance commands
+	reloadCmd := &cobra.Command{
+		Use:  "reload",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := parseOutputFormat(*output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			cfg, err := loadConfigOrDefault()
+			if err != nil {
+				return wrapConfigError(err)
+			}
+			client, err := loadClientWithError(cfg)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			if err := client.ReloadConfigsAPI(); err != nil {
+				return wrapNetworkError(err)
+			}
+			return writeFieldResult(cmdOut(cmd), format, i18n.T("cli.core.reload_done"),
+				outputField{"action", "reload"}, outputField{"result", "ok"})
+		},
+	}
+	apiRestartCmd := &cobra.Command{
+		Use:  "api-restart",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := parseOutputFormat(*output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			cfg, err := loadConfigOrDefault()
+			if err != nil {
+				return wrapConfigError(err)
+			}
+			client, err := loadClientWithError(cfg)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			if err := client.RestartCore(); err != nil {
+				return wrapNetworkError(err)
+			}
+			return writeFieldResult(cmdOut(cmd), format, i18n.T("cli.core.api_restart_done"),
+				outputField{"action", "api-restart"}, outputField{"result", "ok"})
+		},
+	}
+	var upgradeChannel string
+	apiUpgradeCmd := &cobra.Command{
+		Use:  "api-upgrade",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := parseOutputFormat(*output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			ch := strings.ToLower(strings.TrimSpace(upgradeChannel))
+			if ch == "auto" {
+				ch = ""
+			}
+			if ch != "" && ch != "release" && ch != "alpha" {
+				return wrapParameterError(errors.New(i18n.T("cli.core.err_upgrade_channel")))
+			}
+			cfg, err := loadConfigOrDefault()
+			if err != nil {
+				return wrapConfigError(err)
+			}
+			client, err := loadClientWithError(cfg)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			if err := client.UpgradeCore(ch); err != nil {
+				return wrapNetworkError(err)
+			}
+			return writeFieldResult(cmdOut(cmd), format, i18n.T("cli.core.api_upgrade_done"),
+				outputField{"action", "api-upgrade"}, outputField{"channel", ch})
+		},
+	}
+	apiUpgradeCmd.Flags().StringVar(&upgradeChannel, "channel", "", "")
+
+	return []*cobra.Command{delCmd, extCmd, basicCmd, geoCmd, netCmd, cfgCmd, reloadCmd, apiRestartCmd, apiUpgradeCmd}
 }
 
 func applyCoreConfigOverride(cmd *cobra.Command, output, key, val string, clear bool) error {

@@ -2137,6 +2137,9 @@
   "cli.core.config.show.short": "Show persisted Mihomo override fields (secret masked)",
   "cli.core.config.set.short": "Set and apply a Mihomo override field",
   "cli.core.config.clear.short": "Clear and apply a Mihomo override field",
+  "cli.core.reload.short": "Reload Mihomo configuration via controller API",
+  "cli.core.api-restart.short": "Restart Mihomo core via controller API",
+  "cli.core.api-upgrade.short": "Upgrade Mihomo core via controller API",
   "cli.core.shell-proxy.short": "Toggle or inspect persistent shell proxy startup script",
   "cli.core.address": "External controller HTTP(S) URL or host:port (blank for auto-discovery)",
   "cli.core.secret": "External controller secret",
@@ -2146,6 +2149,7 @@
   "cli.core.proxy": "HTTP/SOCKS proxy URL for core downloads",
   "cli.core.accelerators": "Comma-separated accelerator base URLs",
   "cli.core.timeout": "Download timeout in seconds (30-3600, or 0 for default)",
+  "cli.core.channel": "Upgrade channel: auto|release|alpha",
   "cli.core.delete_done": "Deleted core version %s",
   "cli.core.external_done": "Switched to external core mode",
   "cli.core.geo_api_done": "Triggered GEO data update via Mihomo API",
@@ -2153,8 +2157,12 @@
   "cli.core.network_saved": "Saved core download network settings",
   "cli.core.config_empty": "No Mihomo overrides configured",
   "cli.core.config_done": "Updated Mihomo override %s",
+  "cli.core.reload_done": "Reloaded Mihomo configuration via API",
+  "cli.core.api_restart_done": "Restarted Mihomo core via API",
+  "cli.core.api_upgrade_done": "Triggered Mihomo core upgrade via API",
   "cli.core.err_shell_proxy_args": "Expected on, off, or status",
   "cli.core.err_geo_api_args": "Do not pass a file key when using --api",
   "cli.core.err_geo_args": "Specify one GEO key (mmdb, geoip, geosite, asn, or all)",
-  "cli.core.err_network_empty": "Specify at least one flag (--route, --proxy, --accelerators, or --timeout)"
+  "cli.core.err_network_empty": "Specify at least one flag (--route, --proxy, --accelerators, or --timeout)",
+  "cli.core.err_upgrade_channel": "Channel must be auto, release, or alpha"
 }

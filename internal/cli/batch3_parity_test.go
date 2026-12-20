@@ -20,9 +20,18 @@ func TestBatch3CoreMaintenanceAndDNSFlush(t *testing.T) {
 	t.Cleanup(func() { i18n.SetLanguageOverride("auto") })
 	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
 
-	var geos atomic.Int32
+	var reloads, restarts, upgrades, geos atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
+		case "PUT /configs":
+			reloads.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		case "POST /restart":
+			restarts.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		case "POST /upgrade":
+			upgrades.Add(1)
+			w.WriteHeader(http.StatusNoContent)
 		case "POST /configs/geo":
 			geos.Add(1)
 			w.WriteHeader(http.StatusNoContent)
@@ -45,7 +54,19 @@ func TestBatch3CoreMaintenanceAndDNSFlush(t *testing.T) {
 		return out.String(), err
 	}
 
-	_, err := runCore("geo", "update", "--api", "-o", "json")
+	_, err := runCore("reload", "-o", "json")
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), reloads.Load())
+
+	_, err = runCore("api-restart", "-o", "json")
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), restarts.Load())
+
+	_, err = runCore("api-upgrade", "--channel", "release", "-o", "json")
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), upgrades.Load())
+
+	_, err = runCore("geo", "update", "--api", "-o", "json")
 	require.NoError(t, err)
 	assert.Equal(t, int32(1), geos.Load())
 
