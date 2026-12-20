@@ -437,6 +437,14 @@ func localizeCommands() {
 			}
 		}
 	}
+	if closeCmd, _, err := connectionsCmd.Find([]string{"close"}); err == nil && closeCmd != nil {
+		closeCmd.Short = i18n.T("cli.connections.close.short")
+		for _, flag := range []string{"all", "process", "src", "proto", "chain", "output"} {
+			if f := closeCmd.Flags().Lookup(flag); f != nil {
+				f.Usage = i18n.T("cli.connections.flag_" + flag)
+			}
+		}
+	}
 	if f := statusCmd.Flags().Lookup("output"); f != nil {
 		f.Usage = i18n.T("cli.status.flag_output")
 	}

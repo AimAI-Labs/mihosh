@@ -89,6 +89,16 @@ func TestBatch2SelectModeDisconnectAndFastest(t *testing.T) {
 	require.NoError(t, cmd.Execute())
 	assert.Equal(t, int32(1), closedAll.Load())
 	assert.Contains(t, out.String(), `"closed": "2"`)
+
+	// connections close with --process filter
+	closedOne.Store(0)
+	out.Reset()
+	closeCmd := newConnectionsCloseCommand()
+	closeCmd.SetOut(&out)
+	closeCmd.SetArgs([]string{"--process", "curl", "-o", "json"})
+	require.NoError(t, closeCmd.Execute())
+	assert.Equal(t, int32(1), closedOne.Load())
+	assert.Contains(t, out.String(), `"closed": 1`)
 }
 
 func TestBatch2GroupChainSiteAndDoctor(t *testing.T) {

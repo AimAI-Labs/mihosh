@@ -2082,5 +2082,17 @@
   "cli.chain.clear.short": "Clear a group's proxy chain",
   "cli.chain.empty": "No proxy chains configured",
   "cli.chain.set_done": "Applied proxy chain for %s: %s",
-  "cli.chain.clear_done": "Cleared proxy chain for %s"
+  "cli.chain.clear_done": "Cleared proxy chain for %s",
+  "cli.connections.close.short": "Close one, filtered, or all active connections",
+  "cli.connections.flag_all": "Close all active connections",
+  "cli.connections.flag_process": "Filter by process name substring",
+  "cli.connections.flag_src": "Filter by source IP substring",
+  "cli.connections.flag_proto": "Filter by protocol (tcp|udp)",
+  "cli.connections.flag_chain": "Filter by proxy chain hop substring",
+  "cli.connections.flag_output": "Output format: plain|table|json",
+  "cli.connections.err_close_args": "Specify a connection <id>, --all, or one or more filter flags",
+  "cli.connections.err_proto": "Protocol must be tcp or udp",
+  "cli.connections.close_one_done": "Closed connection %s",
+  "cli.connections.close_all_done": "Closed all active connections",
+  "cli.connections.close_filter_done": "Closed %d/%d matching connections (%d failed)"
 }

@@ -2082,5 +2082,17 @@
   "cli.chain.clear.short": "清除策略组代理链",
   "cli.chain.empty": "暂未配置任何代理链",
   "cli.chain.set_done": "已应用 %s 代理链：%s",
-  "cli.chain.clear_done": "已清除 %s 代理链"
+  "cli.chain.clear_done": "已清除 %s 代理链",
+  "cli.connections.close.short": "关闭单条、过滤匹配或全部活跃连接",
+  "cli.connections.flag_all": "关闭全部活跃连接",
+  "cli.connections.flag_process": "按进程名子串过滤",
+  "cli.connections.flag_src": "按源 IP 子串过滤",
+  "cli.connections.flag_proto": "按协议过滤（tcp|udp）",
+  "cli.connections.flag_chain": "按代理链节点子串过滤",
+  "cli.connections.flag_output": "输出格式: plain|table|json",
+  "cli.connections.err_close_args": "请指定连接 <id>、--all 或至少一个过滤条件",
+  "cli.connections.err_proto": "协议必须为 tcp 或 udp",
+  "cli.connections.close_one_done": "已关闭连接 %s",
+  "cli.connections.close_all_done": "已关闭全部活跃连接",
+  "cli.connections.close_filter_done": "已关闭 %d/%d 条匹配连接（失败 %d）"
 }
