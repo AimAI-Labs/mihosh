@@ -131,6 +131,26 @@ func TestBatch2GroupChainSiteAndDoctor(t *testing.T) {
 	assert.Contains(t, out.String(), "Ads")
 	assert.Contains(t, out.String(), "https://example.com/204")
 
+	// Site CRUD
+	s := newSiteCommand()
+	s.SetOut(&bytes.Buffer{})
+	s.SetArgs([]string{"add", "MySite", "https://example.com"})
+	require.NoError(t, s.Execute())
+	out.Reset()
+	s = newSiteCommand()
+	s.SetOut(&out)
+	s.SetArgs([]string{"list", "-o", "json"})
+	require.NoError(t, s.Execute())
+	assert.Contains(t, out.String(), "MySite")
+	s = newSiteCommand()
+	s.SetOut(&bytes.Buffer{})
+	s.SetArgs([]string{"delete", "MySite"})
+	require.NoError(t, s.Execute())
+	s = newSiteCommand()
+	s.SetOut(&bytes.Buffer{})
+	s.SetArgs([]string{"reset"})
+	require.NoError(t, s.Execute())
+
 	// Chain list & set/clear via remote active sub
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

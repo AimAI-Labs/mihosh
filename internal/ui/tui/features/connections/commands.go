@@ -2,10 +2,8 @@ package connections
 
 import (
 	"context"
-	"net/http"
 	"net/url"
 	"sync"
-	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
@@ -140,37 +138,8 @@ func fetchIPInfoWithID(requestID uint64, ip string) tea.Cmd {
 // TestSiteDelay 测试单个网站延迟（通过代理）
 func TestSiteDelay(ctx context.Context, proxyAddr string, siteName string, siteURL string, timeout int) tea.Cmd {
 	return func() tea.Msg {
-		// 创建带代理的HTTP客户端
-		client := &http.Client{
-			Timeout: time.Duration(timeout) * time.Millisecond,
-		}
-
-		// 如果配置了代理地址，使用代理
-		if proxyAddr != "" {
-			proxyURL, err := ParseProxyURL(proxyAddr)
-			if err == nil {
-				transport := http.DefaultTransport.(*http.Transport).Clone()
-				transport.Proxy = http.ProxyURL(proxyURL)
-				client.Transport = transport
-				defer transport.CloseIdleConnections()
-			}
-		}
-
-		start := time.Now()
-		req, err := http.NewRequestWithContext(ctx, "GET", siteURL, nil)
-		if err != nil {
-			return messages.SiteTestMsg{Name: siteName, Delay: 0, Err: err}
-		}
-		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-
-		resp, err := client.Do(req)
-		if err != nil {
-			return messages.SiteTestMsg{Name: siteName, Delay: 0, Err: err}
-		}
-		defer func() { _ = resp.Body.Close() }()
-
-		delay := int(time.Since(start).Milliseconds())
-		return messages.SiteTestMsg{Name: siteName, Delay: delay, Err: nil}
+		delay, err := service.ProbeSiteDelay(ctx, proxyAddr, siteURL, timeout)
+		return messages.SiteTestMsg{Name: siteName, Delay: delay, Err: err}
 	}
 }
 

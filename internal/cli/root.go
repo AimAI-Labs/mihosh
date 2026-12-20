@@ -106,6 +106,7 @@ func init() {
 	rootCmd.AddCommand(newTraceCommand())
 	rootCmd.AddCommand(newGroupCommand())
 	rootCmd.AddCommand(newChainCommand())
+	rootCmd.AddCommand(newSiteCommand())
 	rootCmd.AddCommand(newUpdateCommand())
 	rootCmd.AddCommand(newUninstallCommand())
 }
@@ -434,6 +435,17 @@ func localizeCommands() {
 		for _, sub := range ch.Commands() {
 			if key := "cli.chain." + sub.Name() + ".short"; i18n.T(key) != key {
 				sub.Short = i18n.T(key)
+			}
+		}
+	}
+	if st, _, err := rootCmd.Find([]string{"site"}); err == nil && st != nil {
+		st.Short = i18n.T("cli.site.short")
+		for _, sub := range st.Commands() {
+			if key := "cli.site." + sub.Name() + ".short"; i18n.T(key) != key {
+				sub.Short = i18n.T(key)
+			}
+			if f := sub.Flags().Lookup("icon"); f != nil {
+				f.Usage = i18n.T("cli.site.flag_icon")
 			}
 		}
 	}

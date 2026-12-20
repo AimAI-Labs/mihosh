@@ -146,3 +146,37 @@ func probeProxySources(ctx context.Context, client *http.Client, timeout time.Du
 	}
 	return results
 }
+
+// ProbeSiteDelay measures an HTTP GET round-trip in milliseconds through proxyAddr.
+func ProbeSiteDelay(ctx context.Context, proxyAddr, siteURL string, timeoutMS int) (int, error) {
+	if timeoutMS <= 0 {
+		timeoutMS = 5000
+	}
+	client := &http.Client{
+		Timeout: time.Duration(timeoutMS) * time.Millisecond,
+	}
+	if strings.TrimSpace(proxyAddr) != "" {
+		addr := strings.TrimSpace(proxyAddr)
+		if !strings.Contains(addr, "://") {
+			addr = "http://" + addr
+		}
+		if parsed, err := url.Parse(addr); err == nil {
+			transport := http.DefaultTransport.(*http.Transport).Clone()
+			transport.Proxy = http.ProxyURL(parsed)
+			client.Transport = transport
+			defer transport.CloseIdleConnections()
+		}
+	}
+	start := time.Now()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, siteURL, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	return int(time.Since(start).Milliseconds()), nil
+}
