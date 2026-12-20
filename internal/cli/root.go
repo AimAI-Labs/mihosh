@@ -312,7 +312,7 @@ func localizeCommands() {
 	}
 	if syncCmd, _, err := rootCmd.Find([]string{"sync"}); err == nil && syncCmd != nil {
 		syncCmd.Short = i18n.T("cli.sync.short")
-		for _, subName := range []string{"export", "import", "push", "pull", "status"} {
+		for _, subName := range []string{"export", "import", "push", "pull", "status", "config"} {
 			if sub, _, subErr := syncCmd.Find([]string{subName}); subErr == nil && sub != nil {
 				sub.Short = i18n.T("cli.sync." + subName + ".short")
 				if f := sub.Flags().Lookup("output"); f != nil {
@@ -326,6 +326,9 @@ func localizeCommands() {
 				}
 				if f := sub.Flags().Lookup("no-redact"); f != nil {
 					f.Usage = i18n.T("cli.sync.flag_no_redact")
+				}
+				if f := sub.Flags().Lookup("clear-dsn"); f != nil {
+					f.Usage = i18n.T("cli.sync.flag_clear_dsn")
 				}
 			}
 		}

@@ -158,17 +158,22 @@ func TestSettingsSyncModalMouseControls(t *testing.T) {
 	require.Equal(t, syncModeImportPath, s.syncModal.Mode)
 	s, _ = click(s, 100, 24, "Esc Back")
 	require.Equal(t, syncModeMenu, s.syncModal.Mode)
-	for _, label := range []string{"Push to PostgreSQL", "Pull & Restore", "Check PostgreSQL Sync"} {
+	for _, label := range []string{"Push to Cloud Sync", "Check Cloud Sync"} {
 		s, cmd = click(initial.OpenSyncModal(), 100, 24, label)
 		require.True(t, s.syncModal.Busy)
 		require.NotNil(t, cmd)
 	}
+	s, _ = click(initial.OpenSyncModal(), 100, 24, "Pull & Restore")
+	require.Equal(t, syncModePullRevision, s.syncModal.Mode)
+	s, cmd = click(s, 100, 24, "Enter Confirm")
+	require.True(t, s.syncModal.Busy)
+	require.NotNil(t, cmd)
 
 	s = initial.OpenSyncModal()
 	for range syncMenuItemCount - 1 {
 		s, _ = s.Update(messages.PageMouseScrollMsg{Width: 44, Height: 8})
 	}
-	s, cmd = click(s, 44, 8, "Configure PostgreSQL")
+	s, cmd = click(s, 44, 8, "Configure Cloud Sync")
 	s = s.OpenSyncSettings(cmd().(messages.SyncSettingsLoadedMsg))
 	require.Equal(t, syncModePGConfig, s.syncModal.Mode)
 	s, _ = click(s, 44, 8, "Sync Profile Key")

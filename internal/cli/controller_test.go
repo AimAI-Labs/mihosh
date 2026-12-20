@@ -68,4 +68,21 @@ func TestBatch4ControllerCRUDAndSyncConfig(t *testing.T) {
 	entries, err := service.ListSavedControllers()
 	require.NoError(t, err)
 	assert.Empty(t, entries)
+
+	// sync config
+	runSync := func(args ...string) (string, error) {
+		var out bytes.Buffer
+		c := newSyncCommand()
+		c.SetOut(&out)
+		c.SetArgs(args)
+		err := c.ExecuteContext(t.Context())
+		return out.String(), err
+	}
+	out, err = runSync("config", "--dsn", "postgres://user:pass@127.0.0.1:5432/mihosh", "--key", "laptop", "-o", "json")
+	require.NoError(t, err)
+	assert.NotContains(t, out, ":pass@")
+	assert.Contains(t, out, "laptop")
+	out, err = runSync("config", "--clear-dsn", "-o", "json")
+	require.NoError(t, err)
+	assert.Contains(t, out, `"dsn": ""`)
 }

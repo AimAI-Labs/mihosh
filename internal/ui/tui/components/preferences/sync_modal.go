@@ -3,6 +3,7 @@ package preferences
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -21,6 +22,7 @@ const (
 	syncModeMenu syncModalMode = iota
 	syncModeExportPath
 	syncModeImportPath
+	syncModePullRevision
 	syncModePGConfig
 	syncModeRestoreReport
 )
@@ -37,8 +39,9 @@ type SyncModalState struct {
 	StatusErr    bool
 	Report       []string
 	ReportOffset int
+	NoRedact     bool
 
-	// Single-line path input (export/import)
+	// Single-line path / revision input (export/import/pull)
 	InputValue  string
 	InputCursor int
 
@@ -89,6 +92,8 @@ func (s State) handleSyncModalKey(msg tea.KeyMsg) (State, tea.Cmd) {
 		return s.handleSyncMenuKey(msg)
 	case syncModeExportPath, syncModeImportPath:
 		return s.handleSyncPathKey(msg)
+	case syncModePullRevision:
+		return s.handleSyncPullRevisionKey(msg)
 	case syncModePGConfig:
 		return s.handleSyncPGConfigKey(msg)
 	case syncModeRestoreReport:
@@ -124,6 +129,9 @@ func (s State) handleSyncMenuKey(msg tea.KeyMsg) (State, tea.Cmd) {
 			m.Cursor++
 		}
 		return s, nil
+	case msg.String() == "r":
+		m.NoRedact = !m.NoRedact
+		return s, nil
 	case key.Matches(msg, common.Keys.Enter):
 		m.StatusText = ""
 		m.StatusErr = false
@@ -139,14 +147,15 @@ func (s State) handleSyncMenuKey(msg tea.KeyMsg) (State, tea.Cmd) {
 			m.InputValue = ""
 			m.InputCursor = 0
 			return s, nil
-		case 2: // PG Push
+		case 2: // Cloud Push
 			m.Busy = true
 			m.StatusText = i18n.T("settings.sync.running_push")
-			return s, runSyncPushCmd(s.syncService())
-		case 3: // PG Pull
-			m.Busy = true
-			m.StatusText = i18n.T("settings.sync.running_pull")
-			return s, runSyncPullCmd(s.syncService())
+			return s, runSyncPushCmd(s.syncService(), !m.NoRedact)
+		case 3: // Cloud Pull (prompt optional revision)
+			m.Mode = syncModePullRevision
+			m.InputValue = ""
+			m.InputCursor = 0
+			return s, nil
 		case 4: // PG Status
 			m.Busy = true
 			m.StatusText = i18n.T("settings.sync.running_status")
@@ -192,10 +201,38 @@ func (s State) handleSyncPathKey(msg tea.KeyMsg) (State, tea.Cmd) {
 		m.StatusErr = false
 		if m.Mode == syncModeExportPath {
 			m.StatusText = i18n.T("settings.sync.running_export")
-			return s, runSyncExportCmd(s.syncService(), p)
+			return s, runSyncExportCmd(s.syncService(), p, !m.NoRedact)
 		}
 		m.StatusText = i18n.T("settings.sync.running_import")
 		return s, runSyncImportCmd(s.syncService(), p)
+	default:
+		editTextInput(&m.InputValue, &m.InputCursor, msg)
+		return s, nil
+	}
+}
+
+func (s State) handleSyncPullRevisionKey(msg tea.KeyMsg) (State, tea.Cmd) {
+	m := &s.syncModal
+	switch {
+	case key.Matches(msg, common.Keys.Escape):
+		m.Mode = syncModeMenu
+		return s, nil
+	case key.Matches(msg, common.Keys.Enter):
+		raw := strings.TrimSpace(m.InputValue)
+		var rev int64
+		if raw != "" {
+			parsed, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || parsed < 0 {
+				m.StatusText = i18n.T("cli.sync.pull.err_revision")
+				m.StatusErr = true
+				return s, nil
+			}
+			rev = parsed
+		}
+		m.Busy = true
+		m.StatusErr = false
+		m.StatusText = i18n.T("settings.sync.running_pull")
+		return s, runSyncPullCmd(s.syncService(), rev)
 	default:
 		editTextInput(&m.InputValue, &m.InputCursor, msg)
 		return s, nil
@@ -336,7 +373,7 @@ func (s State) handleSyncModalClick(pageX, pageY, pageWidth, pageHeight int) (St
 			m.Cursor = modal.menuStart + row
 			return s.handleSyncModalKey(tea.KeyMsg{Type: tea.KeyEnter})
 		}
-	case syncModeExportPath, syncModeImportPath:
+	case syncModeExportPath, syncModeImportPath, syncModePullRevision:
 		if row == 1 {
 			m.InputCursor = modalInputCursor(m.InputValue, x-1, m.InputCursor, modal.InnerWidth)
 		}
@@ -422,9 +459,9 @@ func syncDoneWithConfig(action, summary string, restored bool) messages.SyncDone
 	return done
 }
 
-func runSyncExportCmd(svc *service.SyncService, targetPath string) tea.Cmd {
+func runSyncExportCmd(svc *service.SyncService, targetPath string, redact bool) tea.Cmd {
 	return func() tea.Msg {
-		res, err := svc.ExportArchive(targetPath, true)
+		res, err := svc.ExportArchive(targetPath, redact)
 		if err != nil {
 			return messages.SyncDoneMsg{Action: "export", Err: err}
 		}
@@ -446,11 +483,11 @@ func runSyncImportCmd(svc *service.SyncService, sourcePath string) tea.Cmd {
 	}
 }
 
-func runSyncPushCmd(svc *service.SyncService) tea.Cmd {
+func runSyncPushCmd(svc *service.SyncService, redact bool) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		res, err := svc.Push(ctx, "", "", true)
+		res, err := svc.Push(ctx, "", "", redact)
 		if err != nil {
 			return messages.SyncDoneMsg{Action: "push", Err: err}
 		}
@@ -459,11 +496,11 @@ func runSyncPushCmd(svc *service.SyncService) tea.Cmd {
 	}
 }
 
-func runSyncPullCmd(svc *service.SyncService) tea.Cmd {
+func runSyncPullCmd(svc *service.SyncService, revision int64) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		res, err := svc.Pull(ctx, "", "")
+		res, err := svc.PullRevision(ctx, "", "", revision)
 		if err != nil {
 			return messages.SyncDoneMsg{Action: "pull", Err: err}
 		}

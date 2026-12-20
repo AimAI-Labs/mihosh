@@ -26,7 +26,12 @@ func buildSyncModal(state PageState, width, height int) syncDialog {
 	title := i18n.T("settings.sync.modal_title")
 	subtitle := common.DimStyle().Render(common.TruncateDisplay(i18n.T("settings.sync.modal_subtitle"), innerWidth))
 	separator := dialog.Divider(innerWidth)
-	pgSummary := common.MutedStyle().Render(formatSyncSummaryLine(state.Config, innerWidth))
+	pgSummaryText := formatSyncSummaryLine(state.Config, innerWidth)
+	redactTag := i18n.T("settings.sync.redact_on")
+	if m.NoRedact {
+		redactTag = i18n.T("settings.sync.redact_off")
+	}
+	pgSummary := common.MutedStyle().Render(common.TruncateDisplay(pgSummaryText+" · "+redactTag, innerWidth))
 
 	enter := common.InlineHelpHint{Key: "Enter", Desc: i18n.T("core.dialog.confirm")}
 	back := common.InlineHelpHint{Key: "Esc", Desc: i18n.T("settings.sync.back")}
@@ -37,7 +42,11 @@ func buildSyncModal(state PageState, width, height int) syncDialog {
 		bodyHeight = syncMenuItemCount
 		enter.Desc = i18n.T("core.inline.run")
 		back.Desc = i18n.T("settings.sync.close")
-		hints = []common.InlineHelpHint{{Key: "↑↓", Desc: i18n.T("core.inline.select")}, enter, back}
+		hints = []common.InlineHelpHint{
+			{Key: "↑↓", Desc: i18n.T("core.inline.select")},
+			{Key: "r", Desc: i18n.T("settings.sync.toggle_redact")},
+			enter, back,
+		}
 	case syncModePGConfig:
 		bodyHeight = 4
 		hints[0].Desc = i18n.T("core.inline.save")
@@ -112,6 +121,11 @@ func buildSyncModal(state PageState, width, height int) syncDialog {
 			labelKey = "settings.sync.import_path_label"
 		}
 		label := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoCyan())).Bold(true).Render(i18n.T(labelKey))
+		inputBox := renderModalInputLine(m.InputValue, m.InputCursor, innerWidth, true)
+		sections = append(sections, label, inputBox)
+
+	case syncModePullRevision:
+		label := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoCyan())).Bold(true).Render(i18n.T("settings.sync.revision_label"))
 		inputBox := renderModalInputLine(m.InputValue, m.InputCursor, innerWidth, true)
 		sections = append(sections, label, inputBox)
 

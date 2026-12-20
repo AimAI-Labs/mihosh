@@ -147,7 +147,50 @@ func newSyncCommandWithFactory(factory func() *service.SyncService) *cobra.Comma
 	statusSyncCmd.Flags().StringVar(&statusKey, "key", "", "")
 	statusSyncCmd.Flags().StringVarP(&statusOutput, "output", "o", string(outputFormatPlain), "")
 
-	syncCmd.AddCommand(exportCmd, importCmd, pushCmd, pullCmd, statusSyncCmd)
+	// 6. mihosh sync config
+	var cfgDSN, cfgKey, cfgOutput string
+	var cfgClearDSN bool
+	configSyncCmd := &cobra.Command{
+		Use:  "config",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := parseOutputFormat(cfgOutput)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			svc := factory()
+			dsnChanged := cmd.Flags().Changed("dsn")
+			keyChanged := cmd.Flags().Changed("key")
+			if !dsnChanged && !keyChanged && !cfgClearDSN {
+				dsn, key := svc.ResolveSettings("", "")
+				masked := service.RedactDSN(dsn)
+				return writeFieldResult(cmdOut(cmd), format, fmt.Sprintf("key=%s dsn=%s", key, masked),
+					outputField{"key", key}, outputField{"dsn", masked})
+			}
+			dsn, key := svc.ResolveSettings("", "")
+			if cfgClearDSN {
+				dsn = ""
+			} else if dsnChanged {
+				dsn = strings.TrimSpace(cfgDSN)
+			}
+			if keyChanged {
+				key = strings.TrimSpace(cfgKey)
+			}
+			if err := svc.SaveSettings(dsn, key); err != nil {
+				return wrapConfigError(err)
+			}
+			savedDSN, savedKey := svc.ResolveSettings("", "")
+			masked := service.RedactDSN(savedDSN)
+			return writeFieldResult(cmdOut(cmd), format, i18n.Tf("cli.sync.config.saved", savedKey, masked),
+				outputField{"key", savedKey}, outputField{"dsn", masked})
+		},
+	}
+	configSyncCmd.Flags().StringVar(&cfgDSN, "dsn", "", "")
+	configSyncCmd.Flags().StringVar(&cfgKey, "key", "", "")
+	configSyncCmd.Flags().BoolVar(&cfgClearDSN, "clear-dsn", false, "")
+	configSyncCmd.Flags().StringVarP(&cfgOutput, "output", "o", string(outputFormatPlain), "")
+
+	syncCmd.AddCommand(exportCmd, importCmd, pushCmd, pullCmd, statusSyncCmd, configSyncCmd)
 	return syncCmd
 }
 
