@@ -210,9 +210,15 @@ func localizeCommands() {
 		sub.Short = i18n.T("cli.sub.short")
 		for _, action := range sub.Commands() {
 			action.Short = i18n.T("cli.sub." + action.Name())
-			for _, flag := range []string{"stdin", "all", "template"} {
+			for _, flag := range []string{
+				"stdin", "all", "template", "use-proxy", "user-agent", "skip-tls-verify", "interval", "fetch",
+				"proxy", "direct",
+			} {
 				if option := action.Flags().Lookup(flag); option != nil {
-					option.Usage = i18n.T("cli.sub.flag_" + flag)
+					key := "cli.sub.flag_" + strings.ReplaceAll(flag, "-", "_")
+					if label := i18n.T(key); label != key {
+						option.Usage = label
+					}
 				}
 			}
 		}

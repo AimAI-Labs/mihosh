@@ -428,6 +428,12 @@ type BatchUpdateResult struct {
 // BatchUpdateRemoteProfiles fetches the specified remote profiles reusing UpdateProfile
 // with bounded concurrency.
 func (s *ProfileService) BatchUpdateRemoteProfiles(ctx context.Context, uids []string) BatchUpdateResult {
+	return s.BatchUpdateRemoteProfilesWithProxy(ctx, uids, nil)
+}
+
+// BatchUpdateRemoteProfilesWithProxy fetches the specified profiles with an optional
+// per-request proxy override using bounded concurrency.
+func (s *ProfileService) BatchUpdateRemoteProfilesWithProxy(ctx context.Context, uids []string, useProxy *bool) BatchUpdateResult {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -447,7 +453,7 @@ func (s *ProfileService) BatchUpdateRemoteProfiles(ctx context.Context, uids []s
 				if ctx.Err() != nil {
 					return
 				}
-				item, _ := s.UpdateProfile(ctx, uids[index])
+				item, _ := s.UpdateProfileWithProxy(ctx, uids[index], useProxy)
 				res.Items[index] = item
 			}
 		})
@@ -478,6 +484,12 @@ dispatch:
 
 // UpdateAllRemoteProfiles updates every configured remote subscription.
 func (s *ProfileService) UpdateAllRemoteProfiles(ctx context.Context) (BatchUpdateResult, error) {
+	return s.UpdateAllRemoteProfilesWithProxy(ctx, nil)
+}
+
+// UpdateAllRemoteProfilesWithProxy updates every configured remote subscription with an
+// optional per-request proxy override.
+func (s *ProfileService) UpdateAllRemoteProfilesWithProxy(ctx context.Context, useProxy *bool) (BatchUpdateResult, error) {
 	subs, _, err := s.ListProfiles()
 	if err != nil {
 		return BatchUpdateResult{}, err
@@ -488,7 +500,7 @@ func (s *ProfileService) UpdateAllRemoteProfiles(ctx context.Context) (BatchUpda
 			uids = append(uids, p.UID)
 		}
 	}
-	return s.BatchUpdateRemoteProfiles(ctx, uids), nil
+	return s.BatchUpdateRemoteProfilesWithProxy(ctx, uids, useProxy), nil
 }
 
 // UpdateDueRemoteProfiles checks and updates remote subscriptions whose configured

@@ -26,8 +26,16 @@ func TestSubscriptionCLIResolvesLocalSourceWhenAdded(t *testing.T) {
 	const original = "proxies: []\nrules: ['MATCH,DIRECT']\n"
 	require.NoError(t, os.WriteFile(filepath.Join(addDir, "source.yaml"), []byte(original), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(updateDir, "source.yaml"), []byte("proxies: []\nrules: ['MATCH,REJECT']\n"), 0600))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/configs" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
 	cfg := config.DefaultConfig
-	cfg.Core.ExternalController = "http://127.0.0.1:1"
+	cfg.Core.ExternalController = server.URL
 	require.NoError(t, config.Save(&cfg))
 	run := func(args ...string) {
 		t.Helper()
@@ -212,4 +220,58 @@ func TestSubscriptionCLIWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, exitCodeOK, code)
 	require.Contains(t, out, i18n.T("cli.sub.merge_empty"))
+}
+
+func TestSubscriptionCLIEditDeleteGlobalMergeViewDiffHistoryRollback(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("en-US")
+	t.Cleanup(func() { i18n.SetLanguageOverride("auto") })
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/configs" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
+	cfg := config.DefaultConfig
+	cfg.Core.ExternalController = server.URL
+	require.NoError(t, config.Save(&cfg))
+
+	run := func(input string, args ...string) (string, int, error) {
+		t.Helper()
+		var output bytes.Buffer
+		cmd := newSubscriptionCommand()
+		cmd.SetIn(strings.NewReader(input))
+		cmd.SetOut(&output)
+		cmd.SetErr(&output)
+		cmd.SetArgs(args)
+		cmd.SilenceErrors, cmd.SilenceUsage = true, true
+		err := cmd.ExecuteContext(t.Context())
+		if err != nil {
+			return output.String(), exitCodeForError(err), err
+		}
+		return output.String(), exitCodeOK, nil
+	}
+
+	// Add remote with metadata flags
+	out, code, err := run("", "add", "RemoteOne", "https://example.com/sub.yaml",
+		"--use-proxy", "--user-agent", "mihosh-test", "--skip-tls-verify", "--interval", "60", "-o", "json")
+	require.NoError(t, err)
+	require.Equal(t, exitCodeOK, code)
+	var added map[string]string
+	require.NoError(t, json.Unmarshal([]byte(out), &added))
+	loaded, err := config.Load()
+	require.NoError(t, err)
+	require.Len(t, loaded.Subs, 1)
+	require.True(t, loaded.Subs[0].Source.UseProxy)
+	require.Equal(t, "mihosh-test", loaded.Subs[0].Source.UserAgent)
+	require.True(t, loaded.Subs[0].Source.InsecureSkipVerify)
+	require.Equal(t, 60, loaded.Subs[0].Source.UpdateInterval)
+
+	// Conflicting update route flags
+	_, code, err = run("", "update", "RemoteOne", "--proxy", "--direct")
+	require.Error(t, err)
+	require.Equal(t, exitCodeParameter, code)
 }

@@ -130,6 +130,8 @@ func IsChainBuiltInProxy(name string) bool { return profile.IsChainBuiltInProxy(
 
 func ParseSourceKind(value string) SourceKind { return profile.ParseSourceKind(value) }
 
+func HasSupportedProxyURI(text string) bool { return profile.HasSupportedProxyURI(text) }
+
 func FormatUpdateInterval(minutes int) string { return profile.FormatUpdateInterval(minutes) }
 
 func EvaluateSubscriptionHealth(usage *SubscriptionUsage, now time.Time) *SubscriptionHealth {

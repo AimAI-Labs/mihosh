@@ -70,6 +70,11 @@ func newSubscriptionCommand() *cobra.Command {
 
 	var stdin bool
 	var fromTemplate bool
+	var addUseProxy bool
+	var addUserAgent string
+	var addSkipTLS bool
+	var addInterval int
+	var addFetch bool
 	add := &cobra.Command{
 		Use:  "add <name> [source]",
 		Args: cobra.RangeArgs(1, 2),
@@ -77,6 +82,9 @@ func newSubscriptionCommand() *cobra.Command {
 			format, err := parseOutputFormat(output)
 			if err != nil {
 				return wrapParameterError(err)
+			}
+			if addInterval < 0 {
+				return wrapParameterError(errors.New(i18n.T("cli.sub.err_interval")))
 			}
 			name := strings.TrimSpace(args[0])
 			if name == "" {
@@ -97,6 +105,12 @@ func newSubscriptionCommand() *cobra.Command {
 				if srcErr != nil {
 					return wrapParameterError(srcErr)
 				}
+				if source.Kind == service.SourceRemote {
+					source.UseProxy = addUseProxy
+					source.UserAgent = strings.TrimSpace(addUserAgent)
+					source.InsecureSkipVerify = addSkipTLS
+					source.UpdateInterval = addInterval
+				}
 				p, err = svc.AddProfile(name, source)
 			}
 			if errors.Is(err, service.ErrDuplicateProfileName) {
@@ -105,15 +119,31 @@ func newSubscriptionCommand() *cobra.Command {
 			if err != nil {
 				return wrapConfigError(errors.New(i18n.T("cli.sub.err_add")))
 			}
+			stage := "added"
+			if addFetch && p.Source.Kind == service.SourceRemote {
+				updateRes, updateErr := svc.UpdateProfile(cmd.Context(), p.UID)
+				if updateErr != nil {
+					stage = updateRes.Stage
+				} else if updateRes.Stage != "" {
+					stage = updateRes.Stage
+				}
+			}
 			return writeFieldResult(cmd.OutOrStdout(), format, p.UID+"\t"+subscriptionLabel(p.Name),
-				outputField{"uid", p.UID}, outputField{"name", subscriptionLabel(p.Name)}, outputField{"stage", "added"})
+				outputField{"uid", p.UID}, outputField{"name", subscriptionLabel(p.Name)}, outputField{"stage", stage})
 		},
 	}
 	add.Flags().BoolVar(&stdin, "stdin", false, "")
 	add.Flags().BoolVar(&fromTemplate, "template", false, "")
+	add.Flags().BoolVar(&addUseProxy, "use-proxy", false, "")
+	add.Flags().StringVar(&addUserAgent, "user-agent", "", "")
+	add.Flags().BoolVar(&addSkipTLS, "skip-tls-verify", false, "")
+	add.Flags().IntVar(&addInterval, "interval", 0, "")
+	add.Flags().BoolVar(&addFetch, "fetch", false, "")
 	sub.AddCommand(add)
 
 	var all bool
+	var updateProxy bool
+	var updateDirect bool
 	update := &cobra.Command{
 		Use:  "update [name-or-id]",
 		Args: cobra.MaximumNArgs(1),
@@ -125,10 +155,21 @@ func newSubscriptionCommand() *cobra.Command {
 			if (all && len(args) != 0) || (!all && len(args) != 1) {
 				return wrapParameterError(errors.New(i18n.T("cli.sub.err_update_args")))
 			}
+			if updateProxy && updateDirect {
+				return wrapParameterError(errors.New(i18n.T("cli.sub.err_update_route_conflict")))
+			}
+			var useProxyOverride *bool
+			if updateProxy {
+				v := true
+				useProxyOverride = &v
+			} else if updateDirect {
+				v := false
+				useProxyOverride = &v
+			}
 			svc := service.NewProfileService(nil)
 			var batch service.BatchUpdateResult
 			if all {
-				batch, err = svc.UpdateAllRemoteProfiles(cmd.Context())
+				batch, err = svc.UpdateAllRemoteProfilesWithProxy(cmd.Context(), useProxyOverride)
 				if err != nil {
 					return wrapConfigError(errors.New(i18n.T("cli.sub.err_load")))
 				}
@@ -137,7 +178,7 @@ func newSubscriptionCommand() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				batch = svc.BatchUpdateRemoteProfiles(cmd.Context(), []string{uid})
+				batch = svc.BatchUpdateRemoteProfilesWithProxy(cmd.Context(), []string{uid}, useProxyOverride)
 			}
 			rows := make([][]string, 0, len(batch.Items))
 			for _, item := range batch.Items {
@@ -159,6 +200,8 @@ func newSubscriptionCommand() *cobra.Command {
 		},
 	}
 	update.Flags().BoolVar(&all, "all", false, "")
+	update.Flags().BoolVar(&updateProxy, "proxy", false, "")
+	update.Flags().BoolVar(&updateDirect, "direct", false, "")
 	sub.AddCommand(update)
 
 	sub.AddCommand(&cobra.Command{
@@ -346,8 +389,14 @@ func subscriptionSource(input io.Reader, args []string, stdin bool) (service.Sub
 		text = args[0]
 	}
 	text = strings.TrimSpace(text)
+	if text == "" || strings.ContainsRune(text, '\x00') {
+		return service.SubSource{}, errors.New(i18n.T("cli.sub.err_source"))
+	}
 	kind := service.ParseSourceKind(text)
-	if text == "" || strings.ContainsAny(text, "\r\n\x00") || (stdin && kind != service.SourceRemote) ||
+	if kind != service.SourceRemote && service.HasSupportedProxyURI(text) {
+		return service.SubSource{Kind: service.SourceLocal, Path: text}, nil
+	}
+	if strings.ContainsAny(text, "\r\n") || (stdin && kind != service.SourceRemote) ||
 		(kind == service.SourceLocal && strings.Contains(text, "://")) {
 		return service.SubSource{}, errors.New(i18n.T("cli.sub.err_source"))
 	}
