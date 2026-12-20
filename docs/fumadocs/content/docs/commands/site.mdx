@@ -1,0 +1,80 @@
+---
+title: "mihosh site"
+description: Manage site latency test targets and probe site response times through Mihomo.
+---
+
+The `mihosh site` command manages the `site_tests` list used by both the CLI and the TUI Connections → Traffic tab, and probes latency through Mihomo's proxy port (respecting global `-c` / `--controller` and configured `timeout`).
+
+## Persistent Options
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+## Subcommands
+
+### `list`
+
+List active site latency test targets (custom `site_tests` when configured, or built-in defaults).
+
+```bash
+mihosh site list [flags]
+```
+
+- Table output columns: `NAME`, `URL`, `ICON`.
+- JSON output keys: `custom`, `sites`.
+
+### `test [name]`
+
+Probe latency concurrently for all configured sites, or for a single site matched case-insensitively by `name`.
+
+```bash
+mihosh site test [name] [flags]
+```
+
+- Table output columns: `NAME`, `DELAY_MS`, `URL`, `ERROR`.
+- JSON output key: `results` (each item contains `name`, `url`, `delay_ms`, and optional `error`).
+
+### `add <name> <url>`
+
+Add a new site test entry, or update an existing entry matched case-insensitively by `name`.
+
+```bash
+mihosh site add <name> <url> [flags]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--icon` | | Optional icon or short label displayed alongside the site in the TUI |
+
+### `delete <name>`
+
+Remove a site test entry matched case-insensitively by `name`.
+
+```bash
+mihosh site delete <name>
+```
+
+### `reset`
+
+Reset `site_tests` back to the built-in default sites.
+
+```bash
+mihosh site reset
+```
+
+## Examples
+
+```bash
+# List active test sites
+mihosh site list -o table
+
+# Probe all sites or a single site
+mihosh site test -o table
+mihosh site test GitHub -o json
+
+# Add, update, remove, or reset site targets
+mihosh site add GitHub https://github.com --icon GH
+mihosh site delete GitHub
+mihosh site reset
+```

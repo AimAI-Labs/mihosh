@@ -11,23 +11,27 @@ Mihosh provides a comprehensive command-line interface, allowing you to manage t
 | --- | --- |
 | `mihosh` | Start the interactive TUI |
 | `mihosh list` | List proxy groups and nodes |
-| `mihosh select` | Switch active node in a proxy group, or unfix an automatic group (`--unfix`) |
+| `mihosh select` | Switch active node, select fastest (`--fastest`), unfix an automatic group (`--unfix`), or skip auto-disconnect (`--no-disconnect`) |
+| `mihosh group` | Manage policy group pin, hide, and per-group custom test URL preferences |
+| `mihosh chain` | List, set, and clear multi-hop `dialer-proxy` chains |
 | `mihosh test` | Test current exit node or latency of a node / group |
-| `mihosh connections` | View active connections |
-| `mihosh rules` | List rules, locally simulate rule matches, or toggle runtime rule disable |
+| `mihosh site` | Manage site latency test targets and probe response times through Mihomo |
+| `mihosh connections` | View active connections and close connections by ID, filter, or `--all` |
+| `mihosh rules` | List, add, edit, delete, locally simulate matches, or toggle runtime rule disable |
 | `mihosh provider` | List, refresh, and health-check proxy and rule providers |
-| `mihosh logs` | Stream real-time Mihomo logs |
-| `mihosh unlock` | Probe streaming and AI service unlock status |
-| `mihosh mode` | Query or switch proxy mode (`rule` / `global` / `direct`) |
+| `mihosh logs` | Stream, filter (`--filter`), and export (`--export`) real-time Mihomo logs |
+| `mihosh unlock` | Probe streaming, AI, and custom unlock status across the current exit or multiple nodes (`--nodes`) |
+| `mihosh mode` | Query or switch proxy mode (`rule` / `global` / `direct`) with optional `--no-disconnect` |
 | `mihosh status` | View Mihomo core status and statusline widgets (`tmux` / `starship` / `waybar`) |
-| `mihosh dns` | Query DNS records via Mihomo `/dns/query` |
+| `mihosh dns` | Query DNS records via `/dns/query` and flush DNS or Fake-IP caches (`flush`) |
 | `mihosh trace` | Full-path routing X-ray trace (DNS, rules, policy chain, latency, optional `--probe`) |
-| `mihosh sub` | Manage subscriptions, URI/template imports (`--template`), update diffs, health status, and per-subscription merge files |
-| `mihosh core` / `mihosh setup` | Managed core installation, lifecycle, background service, system proxy, and TUN |
+| `mihosh sub` | Manage subscriptions (add/edit/delete/URI/template), merge overrides, previews, diffs, snapshots, and rollback |
+| `mihosh core` / `mihosh setup` | Managed core installation (`--start`), lifecycle, GEO, download network, overrides, shell proxy, service, system proxy, TUN, and API maintenance |
 | `mihosh config` | Show, set, or edit Mihosh / Mihomo configuration |
-| `mihosh sync` | Local archive backup/restore and PostgreSQL or WebDAV cloud sync |
+| `mihosh controller` | Manage saved remote controllers, access levels, and connectivity checks |
+| `mihosh sync` | Local archive backup/restore, PostgreSQL/WebDAV cloud sync, and saved sync settings (`config`) |
 | `mihosh service` | Manage background service and view logs (Linux `systemd` / macOS `launchd` managed mode) |
-| `mihosh doctor` | Configuration and connectivity health check |
+| `mihosh doctor` | Local or remote (`-c`) diagnostics and optional active HTTP egress probe (`--probe`) |
 | `mihosh activate` / `mihosh proxy` | Shell proxy activation (`bash` / `zsh` / `fish`), `on`/`off` toggle, and exit IP probe (plus legacy `on`/`off`/`env`) |
 | `mihosh run` | Run a single command with injected proxy env vars and optional temporary node switch |
 | `mihosh completion` | Generate shell completion scripts (`bash`, `zsh`, `fish`, `powershell`) |

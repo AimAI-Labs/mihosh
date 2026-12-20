@@ -1,0 +1,60 @@
+---
+title: "mihosh chain"
+description: List, configure, and clear multi-hop dialer-proxy chains.
+---
+
+The `mihosh chain` command manages multi-hop `dialer-proxy` chains saved in `chain-edits.yaml` and applies them to the active Mihomo configuration.
+
+Global `--controller` / `-c` is supported. Editing proxy chains on a remote controller requires an active subscription.
+
+## Persistent Options
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+## Subcommands
+
+### `list`
+
+List all configured proxy chains from `chain-edits.yaml`.
+
+```bash
+mihosh chain list [flags]
+```
+
+- Table output columns: `GROUP`, `ENABLED`, `NODES`.
+- JSON output key: `chains`.
+
+### `set <group> <hop1> <hop2> [hop3...]`
+
+Define an ordered multi-hop `dialer-proxy` chain (at least two hops), validate it, save it to `chain-edits.yaml`, and apply or reload Mihomo.
+
+```bash
+mihosh chain set <group> <hop1> <hop2> [hop3...]
+```
+
+JSON output includes `action`, `group`, `nodes`, `write_ok`, `applied`, `restarted`, `remote`, and `backup`.
+
+### `clear <group>`
+
+Disable and clear the saved proxy chain for `<group>`, then reapply the configuration.
+
+```bash
+mihosh chain clear <group>
+```
+
+JSON output includes `action`, `group`, `write_ok`, `applied`, and `remote`.
+
+## Examples
+
+```bash
+# List configured proxy chains
+mihosh chain list -o table
+
+# Set a two-hop chain (entry -> exit) for group Proxy
+mihosh chain set Proxy "Relay-HK" "Exit-US" -o json
+
+# Clear the chain for group Proxy
+mihosh chain clear Proxy
+```

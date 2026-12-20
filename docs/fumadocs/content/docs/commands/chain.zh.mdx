@@ -1,0 +1,60 @@
+---
+title: "mihosh chain"
+description: 查看、设置和清除多跳 dialer-proxy 代理链。
+---
+
+`mihosh chain` 用于管理保存在 `chain-edits.yaml` 中的多跳 `dialer-proxy` 代理链，并将其应用到当前生效的 Mihomo 配置。
+
+支持全局选项 `--controller` / `-c`。在远端控制器上修改代理链需要当前已存在激活订阅。
+
+## 通用选项
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--output` | `-o` | `plain` | 输出格式：`plain`、`table` 或 `json` |
+
+## 子命令
+
+### `list`
+
+列出 `chain-edits.yaml` 中已配置的全部代理链。
+
+```bash
+mihosh chain list [flags]
+```
+
+- 表格输出列：`GROUP`、`ENABLED`、`NODES`。
+- JSON 输出字段：`chains`。
+
+### `set <group> <hop1> <hop2> [hop3...]`
+
+为指定策略组定义有序多跳 `dialer-proxy` 代理链（至少两跳），经过校验后写入 `chain-edits.yaml` 并应用或重载 Mihomo。
+
+```bash
+mihosh chain set <group> <hop1> <hop2> [hop3...]
+```
+
+JSON 输出包含 `action`、`group`、`nodes`、`write_ok`、`applied`、`restarted`、`remote` 与 `backup`。
+
+### `clear <group>`
+
+禁用并清除 `<group>` 对应的代理链配置，随后重新应用配置。
+
+```bash
+mihosh chain clear <group>
+```
+
+JSON 输出包含 `action`、`group`、`write_ok`、`applied` 与 `remote`。
+
+## 示例
+
+```bash
+# 查看已配置的代理链
+mihosh chain list -o table
+
+# 为 Proxy 组设置两跳代理链（入口 -> 出口）
+mihosh chain set Proxy "Relay-HK" "Exit-US" -o json
+
+# 清除 Proxy 组的代理链
+mihosh chain clear Proxy
+```

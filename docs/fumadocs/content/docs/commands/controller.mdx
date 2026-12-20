@@ -1,0 +1,95 @@
+---
+title: "mihosh controller"
+description: Manage saved remote Mihomo controllers, access levels, and connectivity checks.
+---
+
+The `mihosh controller` command manages saved remote controller entries stored in `controllers.json` (`0600`) inside the Mihosh configuration directory.
+
+Saved controllers can be targeted from any CLI command using the global `-c` / `--controller` flag, or switched interactively inside the TUI with `Alt+C`. See [TUI Overview](/docs/tui#saved-controllers-and-instance-switching) for details on access levels.
+
+## Persistent Options
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+## Subcommands
+
+### `list`
+
+List saved remote controllers with secrets masked (`has_secret` in JSON, `set` / `unset` in table).
+
+```bash
+mihosh controller list [flags]
+```
+
+### `add <name> <address>`
+
+Save a new remote controller entry. Supported address formats: `http(s)://`, `host:port`, `unix:///path/to.sock`, and `ssh://[user@]host[:port]/127.0.0.1:9090`.
+
+```bash
+mihosh controller add <name> <address> [flags]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--secret` | | Controller API secret |
+| `--access` | `read-only` | Access level: `read-only` or `runtime-control` |
+
+### `edit <name>`
+
+Update an existing saved controller entry. At least one of `--new-name`, `--address`, `--secret`, or `--access` must be provided.
+
+```bash
+mihosh controller edit <name> [flags]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--new-name` | | Rename the saved controller |
+| `--address` | | Update the controller address |
+| `--secret` | | Update the API secret |
+| `--access` | | Update access level (`read-only` or `runtime-control`) |
+
+### `delete <name>`
+
+Delete a saved controller entry by name.
+
+```bash
+mihosh controller delete <name>
+```
+
+### `access <name> <read-only|runtime-control>`
+
+Update only the access level of a saved controller.
+
+```bash
+mihosh controller access <name> <read-only|runtime-control>
+```
+
+### `check <name>`
+
+Verify connectivity and authentication against a saved controller and print the reported Mihomo core version.
+
+```bash
+mihosh controller check <name>
+```
+
+## Examples
+
+```bash
+# Save controllers (HTTP, Unix socket, SSH tunnel)
+mihosh controller add prod-server http://10.0.0.5:9090 --secret "$SECRET" --access read-only
+mihosh controller add local-sock unix:///run/mihomo/api.sock
+mihosh controller add gateway ssh://ops@gateway/127.0.0.1:9090 --access runtime-control
+
+# List, check, update access level, edit, and delete
+mihosh controller list -o table
+mihosh controller check prod-server -o json
+mihosh controller access prod-server runtime-control
+mihosh controller edit prod-server --new-name prod-main
+mihosh controller delete local-sock
+
+# Target a saved controller in another command
+mihosh status -c prod-main -o json
+```

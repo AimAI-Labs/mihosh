@@ -1,0 +1,76 @@
+---
+title: "mihosh group"
+description: Manage policy group pinning, hiding, and per-group custom latency test URLs.
+---
+
+The `mihosh group` command manages persistent policy group preferences stored in `~/.mihosh/config.yaml` (`pinned_groups`, `hidden_groups`, and `group_test_urls`).
+
+## Persistent Options
+
+| Option | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--output` | `-o` | `plain` | Output format: `plain`, `table`, or `json` |
+
+## Subcommands
+
+### `list`
+
+List all policy groups that currently have pin, hide, or custom test URL preferences.
+
+```bash
+mihosh group list [flags]
+```
+
+- Table output columns: `GROUP`, `PINNED`, `HIDDEN`, `TEST_URL`.
+- JSON output keys: `pinned`, `hidden`, `test_urls`.
+
+### `pin <group>` / `unpin <group>`
+
+Pin a policy group to the top of the Nodes list or remove its pinned state.
+
+```bash
+mihosh group pin <group>
+mihosh group unpin <group>
+```
+
+### `hide <group>` / `unhide <group>`
+
+Hide a policy group from the default Nodes view or restore it.
+
+```bash
+mihosh group hide <group>
+mihosh group unhide <group>
+```
+
+### `test-url <group> [url]`
+
+Query, set, or clear a per-group custom latency test URL (`group_test_urls`). When `[url]` is omitted (and `--clear` is not passed), prints the current custom URL for `<group>`.
+
+```bash
+mihosh group test-url <group> [url] [flags]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--clear` | `false` | Clear the custom test URL and fall back to the global `test_url` (mutually exclusive with `[url]`) |
+
+<Callout type="info">
+Both `mihosh test group <group>` and `mihosh select --fastest <group>` automatically honor the per-group custom URL configured via `mihosh group test-url` (or `U` on the TUI Nodes page).
+</Callout>
+
+## Examples
+
+```bash
+# List saved group preferences as a table or JSON
+mihosh group list -o table
+mihosh group list -o json
+
+# Pin or hide a policy group
+mihosh group pin Proxy
+mihosh group hide Unused
+
+# Query, set, and clear a per-group latency test URL
+mihosh group test-url Streaming
+mihosh group test-url Streaming http://www.gstatic.com/generate_204
+mihosh group test-url Streaming --clear
+```

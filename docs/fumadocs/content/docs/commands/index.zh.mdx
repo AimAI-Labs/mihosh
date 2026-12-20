@@ -11,23 +11,27 @@ Mihosh 提供了丰富的命令行接口，让你无需打开 TUI 界面即可�
 | --- | --- |
 | `mihosh` | 启动交互式 TUI 界面 |
 | `mihosh list` | 列出代理组和节点 |
-| `mihosh select` | 切换代理组中的活跃节点，或解除自动策略组的固定节点（`--unfix`） |
+| `mihosh select` | 切换代理组活跃节点、自动选择最快节点（`--fastest`）、解除自动组固定（`--unfix`）或跳过自动断连（`--no-disconnect`） |
+| `mihosh group` | 管理策略组置顶、隐藏与按组自定义测速 URL 偏好 |
+| `mihosh chain` | 查看、设置和清除多跳 `dialer-proxy` 代理链 |
 | `mihosh test` | 测试当前生效节点出口信息，或测速指定节点 / 策略组 |
-| `mihosh connections` | 查看活跃连接 |
-| `mihosh rules` | 查看路由规则、本地模拟匹配或运行时切换禁用状态 |
+| `mihosh site` | 管理网站延迟测速列表并通过 Mihomo 并发探测 |
+| `mihosh connections` | 查看活跃连接，支持按 ID、筛选条件或 `--all` 关闭连接 |
+| `mihosh rules` | 查看、新增、编辑、删除路由规则，本地模拟匹配或运行时切换禁用状态 |
 | `mihosh provider` | 查看、刷新并健康检查代理集合与规则集合 |
-| `mihosh logs` | 实时监听并输出 Mihomo 日志流 |
-| `mihosh unlock` | 检测流媒体与 AI 服务解锁状态 |
-| `mihosh mode` | 查询或切换代理模式（`rule` / `global` / `direct`） |
+| `mihosh logs` | 实时监听 Mihomo 日志流，支持关键词过滤（`--filter`）与导出（`--export`） |
+| `mihosh unlock` | 检测当前出口或多节点（`--nodes`）的流媒体、AI 及自定义解锁状态 |
+| `mihosh mode` | 查询或切换代理模式（`rule` / `global` / `direct`），支持 `--no-disconnect` |
 | `mihosh status` | 查看 Mihomo 核心状态及状态栏微件（`tmux` / `starship` / `waybar`） |
-| `mihosh dns` | 基于 Mihomo `/dns/query` 查询 DNS 记录与 Fake-IP 映射 |
+| `mihosh dns` | 通过 `/dns/query` 查询 DNS 记录，并支持清理 DNS 与 Fake-IP 缓存（`flush`） |
 | `mihosh trace` | 全链路路由 X 光诊断（DNS、规则、策略链、延迟与可选 `--probe`） |
-| `mihosh sub` | 管理订阅、代理 URI/模板新建（`--template`）、更新变更与健康度，以及配置单订阅覆写文件 |
-| `mihosh core` / `mihosh setup` | 托管内核安装、生命周期、后台服务、系统代理与 TUN |
+| `mihosh sub` | 管理订阅（增删改、URI/模板）、覆写配置、预览、Diff、快照历史与回滚 |
+| `mihosh core` / `mihosh setup` | 托管内核安装（`--start`）、生命周期、GEO、下载网络、覆写、Shell 代理、服务、系统代理、TUN 与 API 维护 |
 | `mihosh config` | 查看、修改或编辑 Mihosh / Mihomo 配置 |
-| `mihosh sync` | 本地压缩包导入导出与 PostgreSQL / WebDAV 云端同步 |
+| `mihosh controller` | 管理已保存的远端控制器、访问权限级别与连通性检查 |
+| `mihosh sync` | 本地压缩包导入导出、PostgreSQL / WebDAV 云端同步及连接设置持久化（`config`） |
 | `mihosh service` | 管理后台服务与查看日志（Linux `systemd` / macOS 托管 `launchd`） |
-| `mihosh doctor` | 配置与连通性健康检查 |
+| `mihosh doctor` | 本机或远端（`-c`）健康检查，支持可选主动出口探测（`--probe`） |
 | `mihosh activate` / `mihosh proxy` | 终端代理初始化（`bash` / `zsh` / `fish`）、`on`/`off` 开关与出口 IP 检测（兼容旧命令 `on`/`off`/`env`） |
 | `mihosh run` | 在单次子命令中注入代理环境变量并支持临时切节点后自动恢复 |
 | `mihosh completion` | 生成 shell 自动补全脚本（`bash`、`zsh`、`fish`、`powershell`） |

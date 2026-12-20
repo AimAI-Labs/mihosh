@@ -1,0 +1,76 @@
+---
+title: "mihosh group"
+description: 管理策略组置顶、隐藏与按组自定义测速 URL 偏好。
+---
+
+`mihosh group` 用于管理保存在 `~/.mihosh/config.yaml` 中的策略组持久化偏好（`pinned_groups`、`hidden_groups` 与 `group_test_urls`）。
+
+## 通用选项
+
+| 选项 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--output` | `-o` | `plain` | 输出格式：`plain`、`table` 或 `json` |
+
+## 子命令
+
+### `list`
+
+列出所有已配置置顶、隐藏或自定义测速 URL 偏好的策略组。
+
+```bash
+mihosh group list [flags]
+```
+
+- 表格输出列：`GROUP`、`PINNED`、`HIDDEN`、`TEST_URL`。
+- JSON 输出字段：`pinned`、`hidden`、`test_urls`。
+
+### `pin <group>` / `unpin <group>`
+
+将指定策略组置顶到节点列表顶部，或取消置顶。
+
+```bash
+mihosh group pin <group>
+mihosh group unpin <group>
+```
+
+### `hide <group>` / `unhide <group>`
+
+在默认节点视图中隐藏指定策略组，或取消隐藏。
+
+```bash
+mihosh group hide <group>
+mihosh group unhide <group>
+```
+
+### `test-url <group> [url]`
+
+查看、设置或清除指定策略组的自定义延迟测速 URL（`group_test_urls`）。省略 `[url]` 且未传入 `--clear` 时，输出该策略组当前的自定义 URL。
+
+```bash
+mihosh group test-url <group> [url] [flags]
+```
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--clear` | `false` | 清除自定义测速 URL 并回退至全局 `test_url`（与 `[url]` 互斥） |
+
+<Callout type="info">
+`mihosh test group <group>` 与 `mihosh select --fastest <group>` 会自动使用通过 `mihosh group test-url`（或 TUI 节点页 `U`）配置的按组自定义测速 URL。
+</Callout>
+
+## 示例
+
+```bash
+# 以表格或 JSON 查看已保存的策略组偏好
+mihosh group list -o table
+mihosh group list -o json
+
+# 置顶或隐藏策略组
+mihosh group pin Proxy
+mihosh group hide Unused
+
+# 查看、设置和清除按组测速 URL
+mihosh group test-url Streaming
+mihosh group test-url Streaming http://www.gstatic.com/generate_204
+mihosh group test-url Streaming --clear
+```
