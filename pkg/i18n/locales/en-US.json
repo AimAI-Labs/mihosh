@@ -2075,5 +2075,12 @@
   "cli.group.err_name": "Policy group name cannot be empty",
   "cli.group.err_clear_args": "Do not pass a URL when using --clear",
   "cli.group.updated": "Updated group %s (%s)",
-  "cli.group.test_url_done": "Set test URL for group %s: %s"
+  "cli.group.test_url_done": "Set test URL for group %s: %s",
+  "cli.chain.short": "Manage dialer-proxy chains",
+  "cli.chain.list.short": "List configured proxy chains",
+  "cli.chain.set.short": "Set and apply a proxy chain for a group",
+  "cli.chain.clear.short": "Clear a group's proxy chain",
+  "cli.chain.empty": "No proxy chains configured",
+  "cli.chain.set_done": "Applied proxy chain for %s: %s",
+  "cli.chain.clear_done": "Cleared proxy chain for %s"
 }

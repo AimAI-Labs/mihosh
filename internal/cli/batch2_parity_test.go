@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/stretchr/testify/assert"
@@ -117,4 +120,34 @@ func TestBatch2GroupChainSiteAndDoctor(t *testing.T) {
 	assert.Contains(t, out.String(), "Proxy")
 	assert.Contains(t, out.String(), "Ads")
 	assert.Contains(t, out.String(), "https://example.com/204")
+
+	// Chain list & set/clear via remote active sub
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/configs":
+			w.WriteHeader(http.StatusNoContent)
+		case "/proxies/Proxy":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	cfg := config.DefaultConfig
+	cfg.Core.ExternalController = srv.URL
+	require.NoError(t, config.Save(&cfg))
+	rawPath := filepath.Join(dir, "chain-sub.yaml")
+	require.NoError(t, os.WriteFile(rawPath, []byte("proxies:\n  - name: A\n    type: ss\n  - name: B\n    type: ss\nproxy-groups:\n  - name: Proxy\n    type: select\n    proxies: [A, B]\nrules:\n  - MATCH,Proxy\n"), 0600))
+	ps := service.NewProfileService(nil)
+	p, err := ps.AddProfile("ChainSub", service.SubSource{Kind: service.SourceLocal, Path: rawPath})
+	require.NoError(t, err)
+	require.NoError(t, ps.FetchProfile(p.UID))
+	require.NoError(t, ps.SetActiveSub(p.UID))
+
+	out.Reset()
+	ch := newChainCommand()
+	ch.SetOut(&out)
+	ch.SetArgs([]string{"list", "-o", "json"})
+	require.NoError(t, ch.Execute())
+	assert.Contains(t, out.String(), `"chains": []`)
 }

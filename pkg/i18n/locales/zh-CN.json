@@ -2075,5 +2075,12 @@
   "cli.group.err_name": "策略组名称不能为空",
   "cli.group.err_clear_args": "使用 --clear 时不要再传入 URL 参数",
   "cli.group.updated": "已更新策略组 %s（%s）",
-  "cli.group.test_url_done": "已设置策略组 %s 的测速 URL：%s"
+  "cli.group.test_url_done": "已设置策略组 %s 的测速 URL：%s",
+  "cli.chain.short": "管理 dialer-proxy 代理链",
+  "cli.chain.list.short": "列出已配置的代理链",
+  "cli.chain.set.short": "设置并应用策略组代理链",
+  "cli.chain.clear.short": "清除策略组代理链",
+  "cli.chain.empty": "暂未配置任何代理链",
+  "cli.chain.set_done": "已应用 %s 代理链：%s",
+  "cli.chain.clear_done": "已清除 %s 代理链"
 }
