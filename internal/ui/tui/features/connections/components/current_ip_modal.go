@@ -106,6 +106,36 @@ func LayoutCurrentIPModal(state CurrentIPBarState, width, height, scroll int) Cu
 	if coords := currentIPModalCoordinates(state.Info); coords != "" {
 		contentLines = append(contentLines, wrapStyledLines(coords, innerWidth, mutedStyle)...)
 	}
+	contentLines = append(contentLines, "")
+	if state.ProbesLoading {
+		contentLines = append(contentLines, wrapStyledLines("⟳ "+i18n.T("conns.ip.probes_loading"), innerWidth, warnStyle)...)
+	} else if state.ProbesErr != "" {
+		contentLines = append(contentLines, wrapStyledLines("✗ "+state.ProbesErr, innerWidth, dangerStyle)...)
+	} else if len(state.Probes) > 0 {
+		contentLines = append(contentLines, labelStyle.Render(i18n.T("conns.ip.probes_title")))
+		for _, p := range state.Probes {
+			if p.Error != "" {
+				line := fmt.Sprintf("  %s: %s", p.Source, p.Error)
+				contentLines = append(contentLines, wrapStyledLines(line, innerWidth, dangerStyle)...)
+				continue
+			}
+			ipText := p.IP
+			if state.Masked && ipText != "" {
+				ipText = maskedIPPlaceholder
+			}
+			extra := strings.TrimSpace(p.Country)
+			if p.ASN > 0 {
+				if extra != "" {
+					extra += " "
+				}
+				extra += fmt.Sprintf("AS%d", p.ASN)
+			}
+			line := fmt.Sprintf("  %s: %s %s (%dms)", p.Source, ipText, extra, p.LatencyMS)
+			contentLines = append(contentLines, wrapStyledLines(line, innerWidth, valueStyle)...)
+		}
+	} else {
+		contentLines = append(contentLines, wrapStyledLines(i18n.T("conns.ip.probes_hint"), innerWidth, mutedStyle)...)
+	}
 	maxContentLines := max(0, viewportHeight-3)
 	maxScroll := max(0, len(contentLines)-maxContentLines)
 	res.MaxScroll = maxScroll

@@ -229,7 +229,7 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 	case messages.IPInfoMsg:
 		m.connsState = m.connsState.ApplyIPInfoMsg(msg)
 
-	case messages.CurrentIPInfoMsg:
+	case messages.CurrentIPInfoMsg, messages.CurrentIPProbesMsg:
 		var cmd tea.Cmd
 		m.connsState, cmd = m.connsState.Update(msg)
 		return m, cmd

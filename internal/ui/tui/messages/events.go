@@ -185,6 +185,12 @@ type CurrentIPInfoMsg struct {
 	Err       error
 }
 
+type CurrentIPProbesMsg struct {
+	RequestID uint64
+	Results   []service.ProxyProbeResult
+	Err       error
+}
+
 type SiteTestMsg struct {
 	Name    string
 	Delay   int

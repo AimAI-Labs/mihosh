@@ -2105,5 +2105,8 @@
   "cli.connections.err_proto": "Protocol must be tcp or udp",
   "cli.connections.close_one_done": "Closed connection %s",
   "cli.connections.close_all_done": "Closed all active connections",
-  "cli.connections.close_filter_done": "Closed %d/%d matching connections (%d failed)"
+  "cli.connections.close_filter_done": "Closed %d/%d matching connections (%d failed)",
+  "conns.ip.probes_title": "Multi-source Exit Probes",
+  "conns.ip.probes_loading": "Probing exit IP sources…",
+  "conns.ip.probes_hint": "Press m to compare multiple exit IP sources"
 }

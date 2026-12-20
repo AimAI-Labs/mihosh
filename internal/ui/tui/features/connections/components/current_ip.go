@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
@@ -13,13 +14,16 @@ import (
 
 const maskedIPPlaceholder = "••••••••"
 
-// CurrentIPBarState holds the display state for the single-line current IP info bar.
+// CurrentIPBarState holds the display state for the single-line current IP info bar and modal.
 type CurrentIPBarState struct {
-	Info      *model.IPInfo
-	Loading   bool
-	Err       string
-	Masked    bool
-	Countdown int
+	Info          *model.IPInfo
+	Loading       bool
+	Err           string
+	Masked        bool
+	Countdown     int
+	Probes        []service.ProxyProbeResult
+	ProbesLoading bool
+	ProbesErr     string
 }
 
 // CurrentIPBarLayout holds the rendered single-line bar and clickable X spans.

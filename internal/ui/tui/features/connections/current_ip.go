@@ -2,6 +2,7 @@ package connections
 
 import (
 	"context"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
@@ -18,19 +19,23 @@ const (
 )
 
 type currentIPState struct {
-	info        *model.IPInfo
-	loading     bool
-	err         string
-	masked      bool
-	countdown   int
-	fetched     bool
-	dirty       bool
-	requestID   uint64
-	cancel      context.CancelFunc
-	modalOpen   bool
-	modalScroll int
-	width       int
-	height      int
+	info          *model.IPInfo
+	loading       bool
+	err           string
+	masked        bool
+	countdown     int
+	fetched       bool
+	dirty         bool
+	requestID     uint64
+	cancel        context.CancelFunc
+	probes        []service.ProxyProbeResult
+	probesLoading bool
+	probesErr     string
+	probeReqID    uint64
+	modalOpen     bool
+	modalScroll   int
+	width         int
+	height        int
 }
 
 func (c *currentIPState) cancelFetch() {
@@ -48,6 +53,10 @@ func (c *currentIPState) invalidate() {
 	c.cancelFetch()
 	c.info = nil
 	c.err = ""
+	c.probes = nil
+	c.probesLoading = false
+	c.probesErr = ""
+	c.probeReqID++
 	c.countdown = 0
 	c.fetched = false
 	c.dirty = true
@@ -150,12 +159,48 @@ func (s State) tickCurrentIP() (State, tea.Cmd) {
 
 func (s State) currentIPBarState() components.CurrentIPBarState {
 	return components.CurrentIPBarState{
-		Info:      s.currentIP.info,
-		Loading:   s.currentIP.loading,
-		Err:       s.currentIP.err,
-		Masked:    s.currentIP.masked,
-		Countdown: s.currentIP.countdown,
+		Info:          s.currentIP.info,
+		Loading:       s.currentIP.loading,
+		Err:           s.currentIP.err,
+		Masked:        s.currentIP.masked,
+		Countdown:     s.currentIP.countdown,
+		Probes:        s.currentIP.probes,
+		ProbesLoading: s.currentIP.probesLoading,
+		ProbesErr:     s.currentIP.probesErr,
 	}
+}
+
+// RefreshCurrentIPProbes queries all configured exit-IP probe sources concurrently.
+func (s State) RefreshCurrentIPProbes() (State, tea.Cmd) {
+	if s.readOnly || s.currentIP.probesLoading {
+		return s, nil
+	}
+	s.currentIP.probeReqID++
+	reqID := s.currentIP.probeReqID
+	s.currentIP.probesLoading = true
+	s.currentIP.probesErr = ""
+	proxyAddr := s.proxyAddr
+	return s, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		results, err := service.TestProxySources(ctx, proxyAddr, 5*time.Second)
+		return messages.CurrentIPProbesMsg{RequestID: reqID, Results: results, Err: err}
+	}
+}
+
+// ApplyCurrentIPProbes updates the multi-source probe comparison inside the IP modal.
+func (s State) ApplyCurrentIPProbes(msg messages.CurrentIPProbesMsg) State {
+	if msg.RequestID != s.currentIP.probeReqID {
+		return s
+	}
+	s.currentIP.probesLoading = false
+	if msg.Err != nil {
+		s.currentIP.probesErr = msg.Err.Error()
+		return s
+	}
+	s.currentIP.probesErr = ""
+	s.currentIP.probes = msg.Results
+	return s
 }
 
 // CurrentIPModalOpen reports whether the current IP info popup dialog is active.
@@ -182,6 +227,8 @@ func (s State) handleCurrentIPModalKey(msg tea.KeyMsg) (State, tea.Cmd) {
 		return s.ToggleCurrentIPMask(), nil
 	case msg.String() == "r":
 		return s.RefreshCurrentIP()
+	case msg.String() == "m":
+		return s.RefreshCurrentIPProbes()
 	case key.Matches(msg, common.Keys.Up):
 		return s.scrollCurrentIPModal(true, s.currentIP.width, s.currentIP.height), nil
 	case key.Matches(msg, common.Keys.Down):

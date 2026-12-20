@@ -2105,5 +2105,8 @@
   "cli.connections.err_proto": "协议必须为 tcp 或 udp",
   "cli.connections.close_one_done": "已关闭连接 %s",
   "cli.connections.close_all_done": "已关闭全部活跃连接",
-  "cli.connections.close_filter_done": "已关闭 %d/%d 条匹配连接（失败 %d）"
+  "cli.connections.close_filter_done": "已关闭 %d/%d 条匹配连接（失败 %d）",
+  "conns.ip.probes_title": "多源出口 IP 探测",
+  "conns.ip.probes_loading": "正在探测多个出口 IP 源…",
+  "conns.ip.probes_hint": "按 m 对比多个出口 IP 探测源"
 }

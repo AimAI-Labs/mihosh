@@ -474,6 +474,8 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		return s.applyDNSQueryResult(msg)
 	case messages.CurrentIPInfoMsg:
 		return s.ApplyCurrentIPInfo(msg), nil
+	case messages.CurrentIPProbesMsg:
+		return s.ApplyCurrentIPProbes(msg), nil
 	case messages.ConnTickMsg:
 		return s.tickCurrentIP()
 	case messages.PageResizeMsg:
