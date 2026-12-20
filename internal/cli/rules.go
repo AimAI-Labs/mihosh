@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strconv"
 	"strings"
 
+	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	domainrules "github.com/AimAI-Labs/mihosh/internal/domain/rules"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -150,8 +152,277 @@ func newRulesCommand() *cobra.Command {
 	disableCmd.Flags().BoolVar(&enableFlag, "enable", false, "")
 	disableCmd.Flags().StringVarP(&disableOutputRaw, "output", "o", string(outputFormatPlain), "")
 
-	rulesCmd.AddCommand(listCmd, matchCmd, disableCmd)
+	var addIndex int
+	var addNoResolve bool
+	var addOutputRaw string
+	addCmd := &cobra.Command{
+		Use:  "add <type> [payload] <proxy>",
+		Args: cobra.RangeArgs(2, 3),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(addOutputRaw)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			if addIndex < 0 {
+				return wrapParameterError(errors.New(i18n.T("cli.rules.err_position")))
+			}
+			ruleType := normalizeRuleTypeForCLI(args[0])
+			var payload, proxy string
+			if ruleType == "MATCH" {
+				if len(args) == 2 {
+					proxy = strings.TrimSpace(args[1])
+				} else {
+					payload = strings.TrimSpace(args[1])
+					proxy = strings.TrimSpace(args[2])
+				}
+			} else {
+				if len(args) != 3 {
+					return wrapParameterError(errors.New(i18n.T("cli.rules.err_add_args")))
+				}
+				payload = strings.TrimSpace(args[1])
+				proxy = strings.TrimSpace(args[2])
+			}
+			if errKey, err := domainrules.ValidateFields(ruleType, payload, proxy, addNoResolve); err != nil {
+				return wrapParameterError(errors.New(i18n.T(errKey)))
+			}
+			line := domainrules.BuildLine(ruleType, payload, proxy, addNoResolve)
+			cfg, err := loadConfigOrDefault()
+			if err != nil {
+				return wrapConfigError(err)
+			}
+			client, err := loadClientWithError(cfg)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			index := addIndex
+			if index == 0 {
+				index = 1
+			}
+			res := service.NewConfigService().ApplyRuleEdit(cmd.Context(), nil, client, service.RuleEdit{
+				Rule:  line,
+				Index: index,
+			})
+			return finishRuleEditResult(cmd, format, "add", line, res)
+		},
+	}
+	addCmd.Flags().IntVar(&addIndex, "index", 1, "")
+	addCmd.Flags().BoolVar(&addNoResolve, "no-resolve", false, "")
+	addCmd.Flags().StringVarP(&addOutputRaw, "output", "o", string(outputFormatPlain), "")
+
+	var editType, editPayload, editProxy, editOutputRaw string
+	var editNoResolve bool
+	var editPosition int
+	editCmd := &cobra.Command{
+		Use:  "edit <index>",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(editOutputRaw)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			idx, err := strconv.Atoi(strings.TrimSpace(args[0]))
+			if err != nil || idx < 0 {
+				return wrapParameterError(fmt.Errorf("rule index must be a non-negative integer: %q", args[0]))
+			}
+			if editPosition < 0 {
+				return wrapParameterError(errors.New(i18n.T("cli.rules.err_position")))
+			}
+			typeChanged := cmd.Flags().Changed("type")
+			payloadChanged := cmd.Flags().Changed("payload")
+			proxyChanged := cmd.Flags().Changed("proxy")
+			noResolveChanged := cmd.Flags().Changed("no-resolve")
+			positionChanged := cmd.Flags().Changed("position")
+			if !typeChanged && !payloadChanged && !proxyChanged && !noResolveChanged && !positionChanged {
+				return wrapParameterError(errors.New(i18n.T("cli.rules.err_edit_empty")))
+			}
+			cfg, err := loadConfigOrDefault()
+			if err != nil {
+				return wrapConfigError(err)
+			}
+			client, err := loadClientWithError(cfg)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			resp, err := client.GetRules()
+			if err != nil {
+				return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.rules.err_list"), err))
+			}
+			if idx >= len(resp.Rules) {
+				return wrapParameterError(errors.New(i18n.Tf("cli.rules.err_index_range", idx, len(resp.Rules))))
+			}
+			target := resp.Rules[idx]
+			origType := normalizeRuleTypeForCLI(target.Type)
+			origNoResolve := lookupRuleNoResolve(origType, target.Payload, target.Proxy)
+			matchLine := domainrules.BuildMatchLine(origType, target.Payload, target.Proxy, origNoResolve)
+
+			nextType, nextPayload, nextProxy, nextNoResolve := origType, target.Payload, target.Proxy, origNoResolve
+			if typeChanged {
+				nextType = normalizeRuleTypeForCLI(editType)
+			}
+			if payloadChanged {
+				nextPayload = strings.TrimSpace(editPayload)
+			}
+			if proxyChanged {
+				nextProxy = strings.TrimSpace(editProxy)
+			}
+			if noResolveChanged {
+				nextNoResolve = editNoResolve
+			}
+			if nextType == "MATCH" {
+				nextPayload = ""
+				nextNoResolve = false
+			} else if !domainrules.IsIPRuleType(nextType) {
+				nextNoResolve = false
+			}
+			if errKey, err := domainrules.ValidateFields(nextType, nextPayload, nextProxy, nextNoResolve); err != nil {
+				return wrapParameterError(errors.New(i18n.T(errKey)))
+			}
+			newLine := domainrules.BuildLine(nextType, nextPayload, nextProxy, nextNoResolve)
+			res := service.NewConfigService().ApplyRuleEdit(cmd.Context(), nil, client, service.RuleEdit{
+				Match: matchLine,
+				Rule:  newLine,
+				Index: editPosition,
+			})
+			return finishRuleEditResult(cmd, format, "edit", newLine, res)
+		},
+	}
+	editCmd.Flags().StringVar(&editType, "type", "", "")
+	editCmd.Flags().StringVar(&editPayload, "payload", "", "")
+	editCmd.Flags().StringVar(&editProxy, "proxy", "", "")
+	editCmd.Flags().BoolVar(&editNoResolve, "no-resolve", false, "")
+	editCmd.Flags().IntVar(&editPosition, "position", 0, "")
+	editCmd.Flags().StringVarP(&editOutputRaw, "output", "o", string(outputFormatPlain), "")
+
+	var deleteOutputRaw string
+	deleteCmd := &cobra.Command{
+		Use:  "delete <index>",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(deleteOutputRaw)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			idx, err := strconv.Atoi(strings.TrimSpace(args[0]))
+			if err != nil || idx < 0 {
+				return wrapParameterError(fmt.Errorf("rule index must be a non-negative integer: %q", args[0]))
+			}
+			cfg, err := loadConfigOrDefault()
+			if err != nil {
+				return wrapConfigError(err)
+			}
+			client, err := loadClientWithError(cfg)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			resp, err := client.GetRules()
+			if err != nil {
+				return wrapNetworkError(fmt.Errorf("%s: %w", i18n.T("cli.rules.err_list"), err))
+			}
+			if idx >= len(resp.Rules) {
+				return wrapParameterError(errors.New(i18n.Tf("cli.rules.err_index_range", idx, len(resp.Rules))))
+			}
+			target := resp.Rules[idx]
+			origType := normalizeRuleTypeForCLI(target.Type)
+			origNoResolve := lookupRuleNoResolve(origType, target.Payload, target.Proxy)
+			matchLine := domainrules.BuildMatchLine(origType, target.Payload, target.Proxy, origNoResolve)
+			res := service.NewConfigService().ApplyRuleEdit(cmd.Context(), nil, client, service.RuleEdit{
+				Match: matchLine,
+			})
+			return finishRuleEditResult(cmd, format, "delete", matchLine, res)
+		},
+	}
+	deleteCmd.Flags().StringVarP(&deleteOutputRaw, "output", "o", string(outputFormatPlain), "")
+
+	rulesCmd.AddCommand(listCmd, matchCmd, disableCmd, addCmd, editCmd, deleteCmd)
 	return rulesCmd
+}
+
+func normalizeRuleTypeForCLI(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if norm, ok := domainrules.NormalizeType(trimmed); ok {
+		return norm
+	}
+	return strings.ToUpper(trimmed)
+}
+
+func lookupRuleNoResolve(normType, payload, proxy string) bool {
+	flags := service.RuleNoResolveFlags()
+	if len(flags) == 0 {
+		return false
+	}
+	key, _ := domainrules.ParseKey(domainrules.BuildLine(normType, payload, proxy, false))
+	return flags[key]
+}
+
+type ruleEditOutput struct {
+	Action             string `json:"action"`
+	Rule               string `json:"rule"`
+	WriteOK            bool   `json:"write_ok"`
+	Applied            bool   `json:"applied"`
+	Restarted          bool   `json:"restarted,omitempty"`
+	NeedsRestart       bool   `json:"needs_restart,omitempty"`
+	Remote             bool   `json:"remote,omitempty"`
+	RemoteNotPersisted bool   `json:"remote_not_persisted,omitempty"`
+	Restored           bool   `json:"restored,omitempty"`
+	BackupName         string `json:"backup_name,omitempty"`
+}
+
+func finishRuleEditResult(cmd *cobra.Command, format outputFormat, action, ruleLine string, res service.MihomoOverridesSaveResult) error {
+	out := cmd.OutOrStdout()
+	if out == nil {
+		out = os.Stdout
+	}
+	payload := ruleEditOutput{
+		Action:             action,
+		Rule:               ruleLine,
+		WriteOK:            res.WriteOK,
+		Applied:            res.Applied,
+		Restarted:          res.Restarted,
+		NeedsRestart:       res.NeedsRestart,
+		Remote:             res.Remote,
+		RemoteNotPersisted: res.RemoteNotPersisted,
+		Restored:           res.Restored,
+		BackupName:         res.BackupName,
+	}
+	if res.Err != nil {
+		if format == outputFormatJSON {
+			_ = writeJSON(out, map[string]any{
+				"action":   action,
+				"rule":     ruleLine,
+				"write_ok": res.WriteOK,
+				"applied":  res.Applied,
+				"restored": res.Restored,
+				"remote":   res.Remote,
+				"error":    res.Err.Error(),
+			})
+		}
+		if errors.Is(res.Err, service.ErrRemoteRuleEditRequiresSubscription) || errors.Is(res.Err, service.ErrRuleEditTarget) {
+			return wrapConfigError(res.Err)
+		}
+		return wrapGeneralError(res.Err)
+	}
+	switch format {
+	case outputFormatJSON:
+		return writeJSON(out, payload)
+	case outputFormatTable:
+		tw := newTabWriter(out)
+		_, _ = fmt.Fprintln(tw, "ACTION\tRULE\tWRITE_OK\tAPPLIED\tRESTARTED\tNEEDS_RESTART\tREMOTE\tBACKUP")
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%t\t%t\t%t\t%t\t%t\t%s\n",
+			payload.Action, payload.Rule, payload.WriteOK, payload.Applied, payload.Restarted, payload.NeedsRestart, payload.Remote, payload.BackupName)
+		return tw.Flush()
+	default:
+		switch action {
+		case "add":
+			_, err := fmt.Fprintln(out, i18n.Tf("cli.rules.add_done", ruleLine))
+			return err
+		case "edit":
+			_, err := fmt.Fprintln(out, i18n.Tf("cli.rules.edit_done", ruleLine))
+			return err
+		default:
+			_, err := fmt.Fprintln(out, i18n.Tf("cli.rules.delete_done", ruleLine))
+			return err
+		}
+	}
 }
 
 func renderRulesList(w io.Writer, ruleList []model.Rule, format outputFormat) error {

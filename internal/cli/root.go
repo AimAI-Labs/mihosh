@@ -190,6 +190,22 @@ func resolveCommandEndpoint(cfg *config.Config, client *api.Client) (config.Miho
 }
 
 func localizeCommands() {
+	if rules, _, err := rootCmd.Find([]string{"rules"}); err == nil && rules != nil {
+		rules.Short = i18n.T("cli.rules.short")
+		for _, action := range rules.Commands() {
+			if key := "cli.rules." + action.Name() + ".short"; i18n.T(key) != key {
+				action.Short = i18n.T(key)
+			}
+			for _, flag := range []string{"index", "no-resolve", "type", "payload", "proxy", "position", "port", "process", "enable", "output"} {
+				if option := action.Flags().Lookup(flag); option != nil {
+					key := "cli.rules.flag_" + strings.ReplaceAll(flag, "-", "_")
+					if label := i18n.T(key); label != key {
+						option.Usage = label
+					}
+				}
+			}
+		}
+	}
 	if sub, _, err := rootCmd.Find([]string{"sub"}); err == nil {
 		sub.Short = i18n.T("cli.sub.short")
 		for _, action := range sub.Commands() {

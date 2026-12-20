@@ -2,13 +2,12 @@ package rules
 
 import (
 	"fmt"
-	"net/netip"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	domainrules "github.com/AimAI-Labs/mihosh/internal/domain/rules"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -31,13 +30,6 @@ var ruleTypePresets = []string{
 	"SRC-PORT",
 	"MATCH",
 }
-
-// geoipCodeRe 匹配 ISO 3166-1 alpha-2 国家代码（两位大写字母）。
-var geoipCodeRe = regexp.MustCompile(`^[A-Z]{2}$`)
-
-// geositeNameRe 匹配 GEOSITE 站点标识符（字母数字、连字符、点、下划线，且以字母数字开头）。
-var geositeNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
-var portRangeRe = regexp.MustCompile(`^(\d+)(?:[-/](\d+))?$`)
 
 // defaultProxyPolicy 是策略提取失败或列表为空时的兆底值。
 const defaultProxyPolicy = "DIRECT"
@@ -436,73 +428,8 @@ func (f addForm) resolveIndex() int {
 func (f addForm) validate() (bool, string) {
 	ruleType := strings.ToUpper(f.currentType())
 	payload := strings.TrimSpace(f.fields[addFieldPayload].Value())
-
-	if !f.isMatchType() {
-		if payload == "" {
-			return false, "rules.add_err_payload"
-		}
-	}
-
-	// 1. 防逗号注入
-	if strings.Contains(payload, ",") {
-		return false, "rules.add_err_comma"
-	}
-
-	// 2. IP 格式强校验
-	if strings.HasSuffix(ruleType, "IP-CIDR") || ruleType == "IP-CIDR6" {
-		if _, err := netip.ParsePrefix(payload); err != nil {
-			return false, "rules.add_err_ip"
-		}
-	}
-
-	// 3. 端口格式校验
-	if ruleType == "DST-PORT" || ruleType == "SRC-PORT" {
-		matches := portRangeRe.FindStringSubmatch(payload)
-		if len(matches) == 0 {
-			return false, "rules.add_err_port"
-		}
-		p1, _ := strconv.Atoi(matches[1])
-		if p1 < 0 || p1 > 65535 {
-			return false, "rules.add_err_port"
-		}
-		if matches[2] != "" {
-			p2, _ := strconv.Atoi(matches[2])
-			if p2 < 0 || p2 > 65535 {
-				return false, "rules.add_err_port"
-			}
-		}
-	}
-
-	// 4. 域名/关键字格式校验
-	if strings.HasPrefix(ruleType, "DOMAIN") {
-		if strings.ContainsAny(payload, " \t") {
-			return false, "rules.add_err_domain"
-		}
-	}
-
-	// 5. GEOIP 国家代码校验（两位大写字母）
-	if ruleType == "GEOIP" {
-		if !geoipCodeRe.MatchString(strings.ToUpper(payload)) {
-			return false, "rules.add_err_geoip"
-		}
-	}
-
-	// 6. GEOSITE 站点标识符校验
-	if ruleType == "GEOSITE" {
-		if !geositeNameRe.MatchString(payload) {
-			return false, "rules.add_err_geosite"
-		}
-	}
-
-	// 7. 进程名/路径校验（不允许空格）
-	if ruleType == "PROCESS-NAME" || ruleType == "PROCESS-PATH" {
-		if strings.ContainsAny(payload, " \t") {
-			return false, "rules.add_err_process"
-		}
-	}
-
-	if f.currentProxy() == "" {
-		return false, "rules.add_err_proxy"
+	if key, err := domainrules.ValidateFields(ruleType, payload, f.currentProxy(), f.noResolve); err != nil {
+		return false, key
 	}
 	if idxRaw := strings.TrimSpace(f.fields[addFieldIndex].Value()); idxRaw != "" {
 		if n, err := strconv.Atoi(idxRaw); err != nil || n < 1 {

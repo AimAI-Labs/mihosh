@@ -1,17 +1,15 @@
 package rules
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
+	domainrules "github.com/AimAI-Labs/mihosh/internal/domain/rules"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	tea "github.com/charmbracelet/bubbletea"
 )
-
-var customRuleType = regexp.MustCompile(`^[A-Z][A-Z0-9-]*$`)
 
 type ruleTypeChoice struct {
 	name   string
@@ -38,7 +36,7 @@ func typeChoices(query string, available []string) []ruleTypeChoice {
 		match := choices[exact]
 		copy(choices[1:exact+1], choices[:exact])
 		choices[0] = match
-	} else if customRuleType.MatchString(query) {
+	} else if domainrules.ValidateType(query) {
 		choices = append(choices, ruleTypeChoice{name: query, custom: true})
 	}
 	return choices

@@ -43,6 +43,7 @@ type (
 	GeneratedConfig         = profile.GeneratedConfig
 	Profile                 = profile.Profile
 	ProxyChain              = profile.ProxyChain
+	RuleEdit                = profile.RuleEdit
 	Snapshot                = profile.Snapshot
 	SnapshotKind            = profile.SnapshotKind
 	SourceKind              = profile.SourceKind
