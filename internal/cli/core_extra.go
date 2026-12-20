@@ -8,9 +8,12 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
+	coreinfra "github.com/AimAI-Labs/mihosh/internal/infrastructure/core"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/spf13/cobra"
 )
@@ -193,5 +196,164 @@ func newCoreExtraCommands(output *string) []*cobra.Command {
 	geoUpdateCmd.Flags().BoolVar(&geoAPI, "api", false, "")
 	geoCmd.AddCommand(geoUpdateCmd)
 
-	return []*cobra.Command{delCmd, extCmd, basicCmd, geoCmd}
+	// C15: core network show | set | probe
+	netCmd := &cobra.Command{Use: "network"}
+	netCmd.AddCommand(&cobra.Command{
+		Use:  "show",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := parseOutputFormat(*output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			cfg, err := loadConfigOrDefault()
+			if err != nil {
+				return wrapConfigError(err)
+			}
+			accels := make([]string, 0, len(cfg.Core.Accelerators))
+			for _, a := range cfg.Core.Accelerators {
+				accels = append(accels, a.URL)
+			}
+			route := cfg.Core.DownloadRoute
+			if route == "" {
+				route = "auto"
+			}
+			proxyMasked := service.RedactDSN(cfg.Core.Proxy)
+			if format == outputFormatJSON {
+				return writeJSON(cmdOut(cmd), map[string]any{
+					"route":           route,
+					"proxy":           proxyMasked,
+					"accelerators":    accels,
+					"timeout_seconds": cfg.Core.DownloadTimeoutSeconds,
+				})
+			}
+			return writeFieldResult(cmdOut(cmd), format,
+				fmt.Sprintf("route=%s proxy=%s timeout=%ds", route, proxyMasked, cfg.Core.DownloadTimeoutSeconds),
+				outputField{"route", route},
+				outputField{"proxy", proxyMasked},
+				outputField{"accelerators", strings.Join(accels, ",")},
+				outputField{"timeout_seconds", strconv.Itoa(cfg.Core.DownloadTimeoutSeconds)})
+		},
+	})
+	var netRoute, netProxy, netAccels string
+	var netTimeout int
+	netSetCmd := &cobra.Command{
+		Use:  "set",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := parseOutputFormat(*output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			routeChanged := cmd.Flags().Changed("route")
+			proxyChanged := cmd.Flags().Changed("proxy")
+			accelsChanged := cmd.Flags().Changed("accelerators")
+			timeoutChanged := cmd.Flags().Changed("timeout")
+			if !routeChanged && !proxyChanged && !accelsChanged && !timeoutChanged {
+				return wrapParameterError(errors.New(i18n.T("cli.core.err_network_empty")))
+			}
+			svc := service.NewCoreService()
+			defer svc.Close()
+			if routeChanged {
+				if err := svc.SaveDownloadRoute(strings.ToLower(strings.TrimSpace(netRoute))); err != nil {
+					return wrapParameterError(err)
+				}
+			}
+			if proxyChanged || accelsChanged || timeoutChanged {
+				cfg, err := loadConfigOrDefault()
+				if err != nil {
+					return wrapConfigError(err)
+				}
+				proxy := cfg.Core.Proxy
+				if proxyChanged {
+					proxy = netProxy
+				}
+				accels := cfg.Core.Accelerators
+				if accelsChanged {
+					accels = nil
+					for _, raw := range strings.Split(netAccels, ",") {
+						if u := strings.TrimSpace(raw); u != "" {
+							accels = append(accels, coreinfra.Accelerator{URL: u, Metadata: true, Asset: true})
+						}
+					}
+				}
+				timeoutSec := cfg.Core.DownloadTimeoutSeconds
+				if timeoutChanged {
+					timeoutSec = netTimeout
+				}
+				if err := svc.SaveNetwork(proxy, accels, timeoutSec); err != nil {
+					return wrapParameterError(err)
+				}
+			}
+			return writeFieldResult(cmdOut(cmd), format, i18n.T("cli.core.network_saved"), outputField{"saved", "true"})
+		},
+	}
+	netSetCmd.Flags().StringVar(&netRoute, "route", "", "")
+	netSetCmd.Flags().StringVar(&netProxy, "proxy", "", "")
+	netSetCmd.Flags().StringVar(&netAccels, "accelerators", "", "")
+	netSetCmd.Flags().IntVar(&netTimeout, "timeout", 0, "")
+	netCmd.AddCommand(netSetCmd)
+	netCmd.AddCommand(&cobra.Command{
+		Use:  "probe [url]",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := parseOutputFormat(*output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			var targets []string
+			if len(args) == 1 {
+				targets = []string{strings.TrimSpace(args[0])}
+			} else {
+				for _, a := range service.DefaultAccelerators() {
+					targets = append(targets, a.URL)
+				}
+			}
+			type probeRow struct {
+				URL       string `json:"url"`
+				LatencyMS int64  `json:"latency_ms"`
+				OK        bool   `json:"ok"`
+				Error     string `json:"error,omitempty"`
+			}
+			rows := make([]probeRow, len(targets))
+			var wg sync.WaitGroup
+			for i, addr := range targets {
+				wg.Add(1)
+				go func(idx int, u string) {
+					defer wg.Done()
+					ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Second)
+					defer cancel()
+					dur, pErr := service.ProbeAccelerator(ctx, u)
+					row := probeRow{URL: u, LatencyMS: dur.Milliseconds(), OK: pErr == nil}
+					if pErr != nil {
+						row.Error = pErr.Error()
+					}
+					rows[idx] = row
+				}(i, addr)
+			}
+			wg.Wait()
+			out := cmdOut(cmd)
+			if format == outputFormatJSON {
+				return writeJSON(out, map[string]any{"results": rows})
+			}
+			if format == outputFormatTable {
+				tw := newTabWriter(out)
+				_, _ = fmt.Fprintln(tw, "URL\tOK\tLATENCY_MS\tERROR")
+				for _, r := range rows {
+					_, _ = fmt.Fprintf(tw, "%s\t%t\t%d\t%s\n", r.URL, r.OK, r.LatencyMS, r.Error)
+				}
+				return tw.Flush()
+			}
+			for _, r := range rows {
+				if r.OK {
+					_, _ = fmt.Fprintf(out, "%s: %dms\n", r.URL, r.LatencyMS)
+				} else {
+					_, _ = fmt.Fprintf(out, "%s: ERROR (%s)\n", r.URL, r.Error)
+				}
+			}
+			return nil
+		},
+	})
+
+	return []*cobra.Command{delCmd, extCmd, basicCmd, geoCmd, netCmd}
 }

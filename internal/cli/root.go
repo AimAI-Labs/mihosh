@@ -260,7 +260,7 @@ func localizeCommands() {
 					nested.Short = label
 				}
 			}
-			for _, flagName := range []string{"version", "file", "sha256", "address", "secret", "port", "api"} {
+			for _, flagName := range []string{"version", "file", "sha256", "address", "secret", "port", "api", "route", "proxy", "accelerators", "timeout"} {
 				if flag := child.Flags().Lookup(flagName); flag != nil {
 					if label := i18n.T("cli.core." + flagName); label != "cli.core."+flagName {
 						flag.Usage = label

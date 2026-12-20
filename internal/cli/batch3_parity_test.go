@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -48,7 +49,16 @@ func TestBatch3CoreMaintenanceAndDNSFlush(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int32(1), geos.Load())
 
-	out, err := runCore("shell-proxy", "status", "-o", "json")
+	_, err = runCore("network", "set", "--route", "direct", "--timeout", "120", "-o", "json")
+	require.NoError(t, err)
+	out, err := runCore("network", "show", "-o", "json")
+	require.NoError(t, err)
+	var netOut map[string]any
+	require.NoError(t, json.Unmarshal([]byte(out), &netOut))
+	assert.Equal(t, "direct", netOut["route"])
+	assert.Equal(t, float64(120), netOut["timeout_seconds"])
+
+	out, err = runCore("shell-proxy", "status", "-o", "json")
 	require.NoError(t, err)
 	assert.Contains(t, out, `"enabled": "false"`)
 
