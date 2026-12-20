@@ -2124,5 +2124,11 @@
   "trace.hint_type": "DNS Type",
   "cli.setup.flag_start": "Start the managed core after installing and configuring it",
   "cli.core.delete.short": "Delete an inactive installed managed core version",
-  "cli.core.delete_done": "Deleted core version %s"
+  "cli.core.external.short": "Switch to or connect an external Mihomo controller",
+  "cli.core.basic.short": "Reset managed core to the minimal direct configuration",
+  "cli.core.address": "External controller HTTP(S) URL or host:port (blank for auto-discovery)",
+  "cli.core.secret": "External controller secret",
+  "cli.core.port": "External mixed proxy port",
+  "cli.core.delete_done": "Deleted core version %s",
+  "cli.core.external_done": "Switched to external core mode"
 }

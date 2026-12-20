@@ -2124,5 +2124,11 @@
   "trace.hint_type": "DNS 类型",
   "cli.setup.flag_start": "安装并配置托管内核后立即启动",
   "cli.core.delete.short": "删除未激活的已安装托管内核版本",
-  "cli.core.delete_done": "已删除内核版本 %s"
+  "cli.core.external.short": "切换或连接至外部 Mihomo 控制器",
+  "cli.core.basic.short": "重置托管内核为最简基础直连配置",
+  "cli.core.address": "外部控制器 HTTP(S) URL 或 host:port（留空自动发现）",
+  "cli.core.secret": "外部控制器密钥",
+  "cli.core.port": "外部 mixed 代理端口",
+  "cli.core.delete_done": "已删除内核版本 %s",
+  "cli.core.external_done": "已切换至外部内核模式"
 }

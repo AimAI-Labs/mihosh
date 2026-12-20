@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"context"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -38,5 +40,57 @@ func newCoreExtraCommands(output *string) []*cobra.Command {
 	}
 	delCmd.Flags().StringVar(&delVersion, "version", "", "")
 
-	return []*cobra.Command{delCmd}
+	// C13: core external
+	var extAddr, extSecret string
+	var extPort int
+	extCmd := &cobra.Command{
+		Use:  "external",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := parseOutputFormat(*output)
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			svc := service.NewCoreService()
+			defer svc.Close()
+			if strings.TrimSpace(extAddr) == "" {
+				err = svc.UseExternal()
+			} else {
+				err = svc.ConnectExternal(extAddr, extSecret, extPort)
+			}
+			if err != nil {
+				return wrapParameterError(err)
+			}
+			return writeFieldResult(cmdOut(cmd), format, i18n.T("cli.core.external_done"),
+				outputField{"mode", "external"}, outputField{"controller", strings.TrimSpace(extAddr)})
+		},
+	}
+	extCmd.Flags().StringVar(&extAddr, "address", "", "")
+	extCmd.Flags().StringVar(&extSecret, "secret", "", "")
+	extCmd.Flags().IntVar(&extPort, "port", 7890, "")
+
+	// C13: core basic
+	basicCmd := &cobra.Command{
+		Use:  "basic",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return coreActionResult(cmd, *output, "basic-config", func(ctx context.Context) (any, error) {
+				svc := service.NewCoreService()
+				defer svc.Close()
+				res, err := svc.UseBasicConfig(ctx)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]string{
+					"action":  "basic-config",
+					"stage":   "complete",
+					"backup":  res.BackupName,
+					"applied": strconv.FormatBool(res.CoreApplied),
+					"result":  "ok",
+				}, nil
+			})
+		},
+	}
+
+	return []*cobra.Command{delCmd, extCmd, basicCmd}
 }
