@@ -2113,5 +2113,9 @@
   "cli.unlock.err_max_nodes": "At most %d nodes may be tested at once",
   "conns.ip.probes_title": "Multi-source Exit Probes",
   "conns.ip.probes_loading": "Probing exit IP sources…",
-  "conns.ip.probes_hint": "Press m to compare multiple exit IP sources"
+  "conns.ip.probes_hint": "Press m to compare multiple exit IP sources",
+  "trace.type_label": "Type:",
+  "trace.port_label": "Port:",
+  "trace.process_label": "Process:",
+  "trace.hint_type": "DNS Type"
 }

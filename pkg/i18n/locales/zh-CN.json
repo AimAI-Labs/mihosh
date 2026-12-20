@@ -2113,5 +2113,9 @@
   "cli.unlock.err_max_nodes": "单次最多测试 %d 个节点",
   "conns.ip.probes_title": "多源出口 IP 探测",
   "conns.ip.probes_loading": "正在探测多个出口 IP 源…",
-  "conns.ip.probes_hint": "按 m 对比多个出口 IP 探测源"
+  "conns.ip.probes_hint": "按 m 对比多个出口 IP 探测源",
+  "trace.type_label": "类型:",
+  "trace.port_label": "端口:",
+  "trace.process_label": "进程:",
+  "trace.hint_type": "DNS 类型"
 }

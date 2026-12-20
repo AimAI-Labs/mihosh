@@ -30,9 +30,25 @@ func layoutTraceModal(s State, width, height int) dialog.ModalLayout {
 
 	input := s.input
 	input.Width = max(12, innerW-4)
+	portIn := s.portInput
+	portIn.Width = 6
+	procIn := s.processInput
+	procIn.Width = max(8, min(20, innerW/3))
+	typeVal := "[" + s.currentRecordType() + "]"
+	if s.editing && s.editField == traceFieldType {
+		typeVal = okStyle.Render(typeVal)
+	} else {
+		typeVal = valStyle.Render(typeVal)
+	}
+	metaLine := fmt.Sprintf("%s %s  %s %s  %s %s",
+		labelStyle.Render(i18n.T("trace.type_label")), typeVal,
+		labelStyle.Render(i18n.T("trace.port_label")), portIn.View(),
+		labelStyle.Render(i18n.T("trace.process_label")), procIn.View(),
+	)
 	lines := []string{
 		labelStyle.Render(i18n.T("trace.target_label")),
 		input.View(),
+		common.TruncateDisplay(metaLine, innerW),
 		"",
 	}
 
@@ -145,12 +161,14 @@ func layoutTraceModal(s State, width, height int) dialog.ModalLayout {
 	var hints []common.InlineHelpHint
 	if s.editing {
 		hints = []common.InlineHelpHint{
+			{Key: "Tab", Desc: i18n.T("help.sub_add.field")},
 			{Key: "Enter", Desc: i18n.T("trace.hint_run"), Tone: common.InlineHelpTonePrimary},
 			{Key: "Esc", Desc: i18n.T("core.dialog.cancel"), Tone: common.InlineHelpToneWarning},
 		}
 	} else {
 		hints = []common.InlineHelpHint{
 			{Key: "/", Desc: i18n.T("trace.hint_edit")},
+			{Key: "t", Desc: i18n.T("trace.hint_type")},
 			{Key: "p", Desc: i18n.T("trace.hint_probe"), Tone: common.InlineHelpToneInfo},
 		}
 		if s.matchedGroup() != "" {
