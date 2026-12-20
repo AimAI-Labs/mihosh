@@ -517,8 +517,8 @@ func TestCoreServiceQuickMenuMatchesServiceStateAndWraps(t *testing.T) {
 				actions            string
 			}{
 				{false, false, "install"},
-				{true, false, "start,enable,boot,disable,uninstall"},
-				{true, true, "stop,restart,enable,boot,disable,uninstall"},
+				{true, false, "start,enable,boot,disable,uninstall,logs"},
+				{true, true, "stop,restart,enable,boot,disable,uninstall,logs"},
 			} {
 				s := State{Status: service.CoreStatus{ServiceUnit: "example.service", ServiceInstalled: status.installed, ServiceRunning: status.running}}
 				card, controls, _ := s.systemdPanel(width, 20)

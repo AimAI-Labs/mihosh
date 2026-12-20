@@ -2168,5 +2168,12 @@
   "cli.dns.flush.short": "Flush Mihomo DNS or FakeIP cache",
   "cli.dns.flush.flag_fakeip": "Flush FakeIP cache instead of DNS cache",
   "cli.dns.flush.flag_all": "Flush both DNS and FakeIP caches",
-  "cli.dns.flush.done": "Flushed %s cache"
+  "cli.dns.flush.done": "Flushed %s cache",
+  "core.service.logs": "Logs",
+  "core.service.status": "Status",
+  "core.service.quick.logs": "Logs",
+  "core.service.quick.status": "Status",
+  "core.service.logs_title": "Service Logs (read-only)",
+  "core.service.logs_loading": "Loading service logs…",
+  "core.service.logs_hint": "Press L to view journalctl service logs (read-only)"
 }

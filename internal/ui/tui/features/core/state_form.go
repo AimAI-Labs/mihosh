@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -198,7 +199,19 @@ func (s State) updateForm(msg tea.KeyMsg) (State, tea.Cmd) {
 	if s.form == "details" {
 		switch msg.String() {
 		case "esc", "enter":
+			s.externalLogsMode = false
 			return s.closeForm(), nil
+		case "L":
+			if runtime.GOOS == "linux" && s.Status.Mode == "external" {
+				s.externalLogsMode = !s.externalLogsMode
+				s.dialogScroll = 0
+				if s.externalLogsMode {
+					return s, func() tea.Msg {
+						out, err := service.FetchServiceLogs(context.Background(), false, "mihomo.service", 200)
+						return messages.CoreServiceLogMsg{Unit: "external:mihomo.service", Output: out, Err: err}
+					}
+				}
+			}
 		case "up", "k", "down", "j":
 			page, _ := s.formDialog(s.viewWidth, s.viewHeight)
 			delta := 1

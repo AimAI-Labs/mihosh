@@ -18,6 +18,7 @@ import (
 
 type State struct {
 	serviceLog          messages.CoreServiceLogMsg
+	serviceLogsMode     bool
 	serviceSelection    serviceStatusSelection
 	doctor              doctorState
 	serviceScroll       int
@@ -62,6 +63,8 @@ type State struct {
 	editor               preferences.State
 	sysStatusPending     bool
 	externalSystemStatus string
+	externalLogs         string
+	externalLogsMode     bool
 	sysStatusGeneration  uint64
 }
 
@@ -105,7 +108,15 @@ func (s State) Refresh() tea.Cmd {
 		return tea.Batch(status, s.refreshGeoData())
 	}
 	if s.tab == 4 {
-		return tea.Batch(status, s.editor.Refresh(), preferences.FetchManagedSysStatusCmd())
+		logCmd := preferences.FetchManagedSysStatusCmd()
+		if s.serviceLogsMode {
+			unit := s.Status.ServiceUnit
+			logCmd = func() tea.Msg {
+				out, err := service.FetchServiceLogs(context.Background(), true, unit, 200)
+				return messages.CoreServiceLogMsg{Unit: unit, Output: out, Err: err}
+			}
+		}
+		return tea.Batch(status, s.editor.Refresh(), logCmd)
 	}
 	return status
 }
@@ -386,6 +397,14 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 		}
 		return s, nil
 	case messages.CoreServiceLogMsg:
+		if msg.Unit == "external:mihomo.service" {
+			if msg.Err != nil && strings.TrimSpace(msg.Output) == "" {
+				s.externalLogs = msg.Err.Error()
+			} else {
+				s.externalLogs = cleanServiceStatus(msg.Output)
+			}
+			return s, nil
+		}
 		msg.Output = cleanServiceStatus(msg.Output)
 		if msg.Unit != s.serviceLog.Unit || msg.Output != s.serviceLog.Output {
 			s.serviceSelection = serviceStatusSelection{}

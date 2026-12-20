@@ -1,22 +1,42 @@
 package service
 
-import "testing"
+import (
+	"context"
+	"runtime"
+	"testing"
 
-func TestReadCoreLogsDoesNotWaitForOperationAndKeepsExitOutput(t *testing.T) {
-	svc := NewCoreService()
-	defer svc.Close()
-	svc.mu.Lock()
-	svc.logging.Store(true)
-	_, _ = svc.logs.Write([]byte("startup\n"))
-	output, start, running := svc.ReadLogs(0)
-	svc.mu.Unlock()
-	if output != "startup\n" || start != 0 || !running {
-		t.Fatal("startup output unavailable")
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestFetchServiceLogsAndTailLines(t *testing.T) {
+	assert.Equal(t, "c\nd", tailLines("a\nb\nc\nd\n", 2))
+	assert.Equal(t, "a\nb", tailLines("a\r\nb\r\n", 5))
+
+	if runtime.GOOS != "linux" {
+		t.Skip("journalctl command runner test targets Linux")
 	}
-	svc.logging.Store(false)
-	_, _ = svc.logs.Write([]byte("final error"))
-	output, start, running = svc.ReadLogs(uint64(len(output)))
-	if output != "final error" || start != 8 || running {
-		t.Fatal("exit output unavailable")
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	orig := runServiceLogCmdFn
+	t.Cleanup(func() { runServiceLogCmdFn = orig })
+
+	var capturedName string
+	var capturedArgs []string
+	runServiceLogCmdFn = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		capturedName = name
+		capturedArgs = args
+		return []byte("line1\nline2\n"), nil
 	}
+
+	out, err := FetchServiceLogs(t.Context(), false, "mihomo", 50)
+	require.NoError(t, err)
+	assert.Equal(t, "line1\nline2", out)
+	assert.Equal(t, "journalctl", capturedName)
+	assert.Equal(t, []string{"-u", "mihomo.service", "-n", "50", "--no-pager"}, capturedArgs)
+
+	out, err = FetchServiceLogs(t.Context(), true, "", 0)
+	require.NoError(t, err)
+	assert.Equal(t, "line1\nline2", out)
+	assert.Contains(t, capturedArgs, "--user")
+	assert.Contains(t, capturedArgs, "200")
 }

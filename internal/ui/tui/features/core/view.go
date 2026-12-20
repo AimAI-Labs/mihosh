@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
@@ -217,8 +218,18 @@ func (s State) coreDetails(width int) string {
 			}
 			appendDetail("core.autostart", i18n.T(autoStart), autoColor)
 		}
+	} else if s.externalLogsMode {
+		header := lipgloss.NewStyle().Foreground(theme.Resolve(t.Primary)).Bold(true).Render(i18n.T("core.service.logs_title"))
+		body := s.externalLogs
+		if strings.TrimSpace(body) == "" {
+			body = i18n.T("core.service.logs_loading")
+		}
+		rows = append(rows, "", header, wrap(body, innerWidth))
 	} else if s.externalSystemStatus != "" {
 		rows = append(rows, "", wrap(s.externalSystemStatus, innerWidth))
+		if runtime.GOOS == "linux" {
+			rows = append(rows, mutedStyle.Render(i18n.T("core.service.logs_hint")))
+		}
 	}
 	warning := lipgloss.NewStyle().Foreground(theme.Resolve(t.Warning))
 	hasWarning := s.controllerUnavailable() || s.Status.RecoveryPending

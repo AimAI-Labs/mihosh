@@ -2168,5 +2168,12 @@
   "cli.dns.flush.short": "清空 Mihomo DNS 或 FakeIP 缓存",
   "cli.dns.flush.flag_fakeip": "仅清空 FakeIP 缓存",
   "cli.dns.flush.flag_all": "同时清空 DNS 与 FakeIP 缓存",
-  "cli.dns.flush.done": "已清空 %s 缓存"
+  "cli.dns.flush.done": "已清空 %s 缓存",
+  "core.service.logs": "日志",
+  "core.service.status": "状态",
+  "core.service.quick.logs": "日志",
+  "core.service.quick.status": "状态",
+  "core.service.logs_title": "服务日志（只读）",
+  "core.service.logs_loading": "正在读取服务日志…",
+  "core.service.logs_hint": "按 L 查看 journalctl 服务日志（只读）"
 }

@@ -43,6 +43,13 @@ func (s State) serviceQuickGroups() []serviceQuickGroup {
 	if common.ClipboardAvailable() && strings.TrimSpace(ansi.Strip(s.serviceStatusOutput())) != "" {
 		groups = append(groups, serviceQuickGroup{actions: []string{"copy"}})
 	}
+	if s.Status.ServiceInstalled {
+		viewAction := "logs"
+		if s.serviceLogsMode {
+			viewAction = "status"
+		}
+		groups = append(groups, serviceQuickGroup{actions: []string{viewAction}})
+	}
 	return groups
 }
 
@@ -108,6 +115,11 @@ func (s State) updateServiceCardKey(msg tea.KeyMsg) (State, tea.Cmd) {
 			return s, nil
 		}
 		return s, s.Refresh()
+	case "L":
+		if !s.Status.ServiceInstalled {
+			return s, nil
+		}
+		return s.toggleServiceLogsMode()
 	case "left":
 		if len(actions) > 0 {
 			s.serviceActionIdx = max(0, s.serviceActionIdx-1)
@@ -152,8 +164,18 @@ func (s State) runServiceCardAction(action string) (State, tea.Cmd) {
 	if action == "copy" {
 		return s, copyServiceStatus(ansi.Strip(s.serviceStatusOutput()))
 	}
+	if action == "logs" || action == "status" {
+		return s.toggleServiceLogsMode()
+	}
 	s.args = []string{action}
 	return s.begin("service")
+}
+
+func (s State) toggleServiceLogsMode() (State, tea.Cmd) {
+	s.serviceLogsMode = !s.serviceLogsMode
+	s.serviceScroll = 0
+	s.serviceSelection = serviceStatusSelection{}
+	return s, s.Refresh()
 }
 
 func (s State) updateEditorMouse(msg tea.Msg, top int) (State, tea.Cmd) {
