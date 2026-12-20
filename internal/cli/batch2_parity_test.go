@@ -87,3 +87,34 @@ func TestBatch2SelectModeDisconnectAndFastest(t *testing.T) {
 	assert.Equal(t, int32(1), closedAll.Load())
 	assert.Contains(t, out.String(), `"closed": "2"`)
 }
+
+func TestBatch2GroupChainSiteAndDoctor(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("en-US")
+	t.Cleanup(func() { i18n.SetLanguageOverride("auto") })
+	dir := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", dir)
+
+	// Group prefs
+	var out bytes.Buffer
+	g := newGroupCommand()
+	g.SetOut(&out)
+	g.SetArgs([]string{"pin", "Proxy"})
+	require.NoError(t, g.Execute())
+	g = newGroupCommand()
+	g.SetOut(&out)
+	g.SetArgs([]string{"hide", "Ads"})
+	require.NoError(t, g.Execute())
+	g = newGroupCommand()
+	g.SetOut(&out)
+	g.SetArgs([]string{"test-url", "Proxy", "https://example.com/204"})
+	require.NoError(t, g.Execute())
+	out.Reset()
+	g = newGroupCommand()
+	g.SetOut(&out)
+	g.SetArgs([]string{"list", "-o", "json"})
+	require.NoError(t, g.Execute())
+	assert.Contains(t, out.String(), "Proxy")
+	assert.Contains(t, out.String(), "Ads")
+	assert.Contains(t, out.String(), "https://example.com/204")
+}

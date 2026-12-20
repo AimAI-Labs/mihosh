@@ -2062,5 +2062,18 @@
   "cli.select.err_fastest_args": "Expected exactly one <group> argument with --fastest",
   "cli.select.err_fastest": "Failed to fetch group latency data",
   "cli.select.err_no_fastest": "No node with valid positive latency found in group %s",
-  "cli.select.fastest_success": "Switched %s to fastest node %s (%dms)"
+  "cli.select.fastest_success": "Switched %s to fastest node %s (%dms)",
+  "cli.group.short": "Manage policy group pin, hide, and custom test URL preferences",
+  "cli.group.list.short": "List group preferences",
+  "cli.group.pin.short": "Pin a policy group to the top",
+  "cli.group.unpin.short": "Unpin a policy group",
+  "cli.group.hide.short": "Hide a policy group",
+  "cli.group.unhide.short": "Unhide a policy group",
+  "cli.group.test-url.short": "Get, set, or clear a per-group latency test URL",
+  "cli.group.flag_clear": "Clear the group's custom test URL",
+  "cli.group.empty": "No group preferences configured",
+  "cli.group.err_name": "Policy group name cannot be empty",
+  "cli.group.err_clear_args": "Do not pass a URL when using --clear",
+  "cli.group.updated": "Updated group %s (%s)",
+  "cli.group.test_url_done": "Set test URL for group %s: %s"
 }

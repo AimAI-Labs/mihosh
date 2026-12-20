@@ -54,12 +54,17 @@ var testCmd = &cobra.Command{
 		if err != nil {
 			return wrapParameterError(err)
 		}
-		proxySvc := service.NewProxyService(client, cfg.TestURL, cfg.Timeout)
-
 		action, target, err := resolveTestAction(args)
 		if err != nil {
 			return wrapParameterError(err)
 		}
+		effectiveTestURL := cfg.TestURL
+		if action == actionGroup && cfg.GroupTestURLs != nil {
+			if custom := strings.TrimSpace(cfg.GroupTestURLs[target]); custom != "" {
+				effectiveTestURL = custom
+			}
+		}
+		proxySvc := service.NewProxyService(client, effectiveTestURL, cfg.Timeout)
 
 		ep, err := resolveCommandEndpoint(cfg, client)
 		if err != nil {
@@ -92,7 +97,13 @@ var testGroupCmd = &cobra.Command{
 		if err != nil {
 			return wrapParameterError(err)
 		}
-		proxySvc := service.NewProxyService(client, cfg.TestURL, cfg.Timeout)
+		effectiveTestURL := cfg.TestURL
+		if cfg.GroupTestURLs != nil {
+			if custom := strings.TrimSpace(cfg.GroupTestURLs[args[0]]); custom != "" {
+				effectiveTestURL = custom
+			}
+		}
+		proxySvc := service.NewProxyService(client, effectiveTestURL, cfg.Timeout)
 
 		ep, err := resolveCommandEndpoint(cfg, client)
 		if err != nil {

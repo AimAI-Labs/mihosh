@@ -2062,5 +2062,18 @@
   "cli.select.err_fastest_args": "使用 --fastest 时请提供且仅提供一个 <group> 参数",
   "cli.select.err_fastest": "获取策略组延迟信息失败",
   "cli.select.err_no_fastest": "策略组 %s 中未找到有效正延迟节点",
-  "cli.select.fastest_success": "已将 %s 切换至最快节点 %s（%dms）"
+  "cli.select.fastest_success": "已将 %s 切换至最快节点 %s（%dms）",
+  "cli.group.short": "管理策略组置顶、隐藏与自定义测速 URL",
+  "cli.group.list.short": "列出策略组偏好设置",
+  "cli.group.pin.short": "置顶策略组",
+  "cli.group.unpin.short": "取消置顶策略组",
+  "cli.group.hide.short": "隐藏策略组",
+  "cli.group.unhide.short": "取消隐藏策略组",
+  "cli.group.test-url.short": "查看、设置或清除分组自定义测速 URL",
+  "cli.group.flag_clear": "清除该分组的自定义测速 URL",
+  "cli.group.empty": "暂未配置任何策略组偏好",
+  "cli.group.err_name": "策略组名称不能为空",
+  "cli.group.err_clear_args": "使用 --clear 时不要再传入 URL 参数",
+  "cli.group.updated": "已更新策略组 %s（%s）",
+  "cli.group.test_url_done": "已设置策略组 %s 的测速 URL：%s"
 }

@@ -104,6 +104,7 @@ func init() {
 	rootCmd.AddCommand(newUnlockCommand())
 	rootCmd.AddCommand(newRunCommand())
 	rootCmd.AddCommand(newTraceCommand())
+	rootCmd.AddCommand(newGroupCommand())
 	rootCmd.AddCommand(newUpdateCommand())
 	rootCmd.AddCommand(newUninstallCommand())
 }
@@ -415,6 +416,17 @@ func localizeCommands() {
 	}
 	if f := modeCmd.Flags().Lookup("no-disconnect"); f != nil {
 		f.Usage = i18n.T("cli.select.flag_no_disconnect")
+	}
+	if grp, _, err := rootCmd.Find([]string{"group"}); err == nil && grp != nil {
+		grp.Short = i18n.T("cli.group.short")
+		for _, sub := range grp.Commands() {
+			if key := "cli.group." + sub.Name() + ".short"; i18n.T(key) != key {
+				sub.Short = i18n.T(key)
+			}
+			if f := sub.Flags().Lookup("clear"); f != nil {
+				f.Usage = i18n.T("cli.group.flag_clear")
+			}
+		}
 	}
 	if f := statusCmd.Flags().Lookup("output"); f != nil {
 		f.Usage = i18n.T("cli.status.flag_output")
