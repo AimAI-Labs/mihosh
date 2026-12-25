@@ -41,59 +41,70 @@ func (s State) handleDeleteKey(msg tea.KeyMsg) (State, tea.Cmd) {
 	return s, nil
 }
 
-func (s State) clickDeleteConfirm(x, y int) (State, tea.Cmd) {
-	menu := s.ToPageState(s.pageWidth, s.pageHeight).deleteLayout()
-	left, top, right, bottom := menu.popup.Bounds()
-	switch {
-	case x < left || x >= right || y < top || y >= bottom:
+const deleteModalMaxWidth = 58
+
+func deleteConfirmHints() []common.InlineHelpHint {
+	return []common.InlineHelpHint{
+		{Key: "Enter/y", Desc: i18n.T("help.sub_delete.confirm"), Tone: common.InlineHelpToneDanger},
+		{Key: "Esc/n", Desc: i18n.T("help.sub_delete.cancel"), Tone: common.InlineHelpToneWarning},
+	}
+}
+
+func (s State) clickDeleteConfirm(x, y, width, height int) (State, tea.Cmd) {
+	lay := s.ToPageState(width, height).deleteLayout()
+	if lay.ClickOutside(x, y) {
 		s.deleteUID = ""
-	case menu.confirm.Contains(x-left-2, y-top-menu.buttonY):
+		return s, nil
+	}
+	if confirm, cancel := lay.HitButton(x, y); confirm {
 		return s.confirmDelete()
-	case menu.cancel.Contains(x-left-2, y-top-menu.buttonY):
+	} else if cancel {
 		s.deleteUID = ""
+		return s, nil
+	}
+	if keyMsg, ok := lay.HitHint(x, y); ok {
+		return s.handleDeleteKey(keyMsg)
 	}
 	return s, nil
 }
 
-type deleteConfirmLayout struct {
-	popup           dialog.Dialog
-	buttonY         int
-	confirm, cancel dialog.ButtonHit
-}
-
-func (s PageState) deleteLayout() deleteConfirmLayout {
-	width := dialog.PanelWidth(s.Width, 58)
-	inner := width - 4
-	height := max(1, s.Height-1)
+func (s PageState) deleteLayout() dialog.ModalLayout {
+	panelW := dialog.PanelWidth(s.Width, deleteModalMaxWidth)
+	innerW := max(1, panelW-4)
 	t := theme.Current()
-	confirmStyle := lipgloss.NewStyle().Foreground(theme.Resolve(t.Background)).Background(theme.Resolve(t.Danger)).Bold(true)
-	buttons, confirm, cancel := dialog.ChoiceButtons(inner, confirmStyle)
-	budget := max(0, height-2-len(buttons))
+	confirmStyle := lipgloss.NewStyle().
+		Foreground(theme.Resolve(t.Background)).
+		Background(theme.Resolve(t.Danger)).
+		Bold(true)
 
-	var rows []string
+	var body []string
 	if index := deleteTargetIndex(s.Subs, s.DeleteUID); index >= 0 {
 		name := strings.Join(strings.Fields(ansi.Strip(s.Subs[index].Name)), " ")
-		active := s.DeleteUID == s.ActiveUID
-		if active {
-			name = "(" + i18n.T("sub.delete_active") + ") " + name
-		}
-		rows = append(rows, common.TokyoTextStyle().Bold(true).Render(ansi.Truncate(name, inner, "…")))
-		if active {
-			for _, line := range strings.Split(ansi.Wrap(i18n.T("sub.delete_warn_active"), inner, ""), "\n") {
-				rows = append(rows, common.WarningStyle().Render(line))
+		if s.DeleteUID == s.ActiveUID {
+			target := common.WarningStyle().Bold(true).Render("("+i18n.T("sub.delete_active")+")") +
+				" " + common.TokyoTextStyle().Bold(true).Render(name)
+			body = append(body, ansi.Truncate(target, innerW, "…"))
+			for _, line := range strings.Split(ansi.Wrap(i18n.T("sub.delete_warn_active"), innerW, ""), "\n") {
+				body = append(body, common.WarningStyle().Render(line))
 			}
+		} else {
+			body = append(body, common.TokyoTextStyle().Bold(true).Render(ansi.Truncate(name, innerW, "…")))
 		}
 	}
-	for _, line := range strings.Split(ansi.Wrap(i18n.T("sub.delete_confirm_hint"), inner, ""), "\n") {
-		rows = append(rows, common.TokyoMutedStyle().Render(line))
+	for _, line := range strings.Split(ansi.Wrap(i18n.T("sub.delete_confirm_hint"), innerW, ""), "\n") {
+		body = append(body, common.TokyoMutedStyle().Render(line))
 	}
-	if len(rows) < budget {
-		rows = append(rows, common.TokyoMutedStyle().Render(strings.Repeat("─", inner)))
-	}
-	rows = rows[:min(len(rows), budget)]
-	buttonY := len(rows) + 1
-	rows = append(rows, buttons...)
-	popup := dialog.PanelWithColors(i18n.T("sub.delete_title"), strings.Join(rows, "\n"),
-		width, s.Width, height, common.Danger(), common.Danger())
-	return deleteConfirmLayout{popup: popup, buttonY: buttonY, confirm: confirm, cancel: cancel}
+	return dialog.Modal(dialog.ModalSpec{
+		Title:         i18n.T("sub.delete_title"),
+		Body:          body,
+		ShowButtons:   true,
+		ConfirmStyle:  confirmStyle,
+		FooterHints:   deleteConfirmHints(),
+		MaxWidth:      deleteModalMaxWidth,
+		Width:         s.Width,
+		Height:        s.Height,
+		ReserveBottom: 1,
+		BorderColor:   common.Danger(),
+		TitleColor:    common.Danger(),
+	})
 }

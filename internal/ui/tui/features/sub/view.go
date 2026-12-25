@@ -83,7 +83,7 @@ func RenderSubPage(state PageState) string {
 		result = renderEditFormOverlay(result, state, state.Width, state.Height)
 	}
 	if state.DeleteUID != "" {
-		return state.deleteLayout().popup.Overlay(result, true)
+		return state.deleteLayout().Overlay(result)
 	}
 	if state.MergeChoice.open {
 		return layoutMergeChoiceModal(state.MergeChoice, state.Width, state.Height).Overlay(result)
@@ -165,10 +165,7 @@ func (s State) InlineHelpHints(width int) []common.InlineHelpHint {
 		}
 	}
 	if s.deleteUID != "" {
-		return []common.InlineHelpHint{
-			{Key: "Enter/y", Desc: i18n.T("help.sub_delete.confirm"), Tone: common.InlineHelpToneDanger},
-			{Key: "Esc/n", Desc: i18n.T("help.sub_delete.cancel")},
-		}
+		return deleteConfirmHints()
 	}
 	if s.showAddForm || s.showEditForm {
 		return []common.InlineHelpHint{

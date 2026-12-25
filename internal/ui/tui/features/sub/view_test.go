@@ -644,27 +644,75 @@ func TestRenderSubPage_DeleteConfirmShowsClickableButtons(t *testing.T) {
 			out := ansi.Strip(RenderSubPage(state))
 			lines := strings.Split(out, "\n")
 			menu := state.deleteLayout()
-			left, top, right, bottom := menu.popup.Bounds()
+			left, top, right, bottom := menu.Dialog.Bounds()
 			popup := make([]string, 0, bottom-top)
 			for _, line := range lines[top:bottom] {
 				popup = append(popup, ansi.Cut(line, left, right))
 			}
-			assert.Contains(t, strings.Join(popup, "\n"), "("+i18n.T("sub.delete_active")+") 订阅A")
-			assert.NotContains(t, strings.Join(popup, "\n"), "订阅B")
+			popupText := strings.Join(popup, "\n")
+			assert.Contains(t, popupText, "("+i18n.T("sub.delete_active")+") 订阅A")
+			assert.NotContains(t, popupText, "订阅B")
+			if viewport.width == 100 && viewport.height == 22 {
+				require.GreaterOrEqual(t, menu.HintTop, 0)
+				assert.Contains(t, popupText, i18n.T("sub.delete_title"))
+				for _, line := range strings.Split(ansi.Wrap(i18n.T("sub.delete_warn_active"), menu.InnerWidth, ""), "\n") {
+					assert.Contains(t, popupText, line)
+				}
+				for _, line := range strings.Split(ansi.Wrap(i18n.T("sub.delete_confirm_hint"), menu.InnerWidth, ""), "\n") {
+					assert.Contains(t, popupText, line)
+				}
+				assert.Contains(t, popupText, i18n.T("help.sub_delete.confirm"))
+				assert.Contains(t, popupText, i18n.T("help.sub_delete.cancel"))
+			}
 			for _, button := range []struct {
 				x, y, width int
 				label       string
 			}{
-				{menu.confirm.X, menu.confirm.Y, menu.confirm.Width, "core.dialog.confirm"},
-				{menu.cancel.X, menu.cancel.Y, menu.cancel.Width, "core.dialog.cancel"},
+				{menu.Confirm.X, menu.Confirm.Y, menu.Confirm.Width, "core.dialog.confirm"},
+				{menu.Cancel.X, menu.Cancel.Y, menu.Cancel.Width, "core.dialog.cancel"},
 			} {
-				line := popup[menu.buttonY+button.y]
+				line := popup[1+menu.ButtonsTop+button.y]
 				assert.Equal(t, i18n.T(button.label), strings.TrimSpace(ansi.Cut(line, 2+button.x, 2+button.x+button.width)))
 			}
 			assert.LessOrEqual(t, lipgloss.Height(out), viewport.height)
 			for _, line := range lines {
 				assert.LessOrEqual(t, lipgloss.Width(line), viewport.width)
 			}
+		}
+
+		// Inactive subscription omits active badge and warning while keeping hints and buttons.
+		inactive := State{}.ApplySubs(sampleSubs(), "a1")
+		inactive.selected = 1
+		inactive = inactive.openDeleteConfirm()
+		state := inactive.ToPageState(100, 22)
+		menu := state.deleteLayout()
+		left, top, right, bottom := menu.Dialog.Bounds()
+		lines := strings.Split(ansi.Strip(RenderSubPage(state)), "\n")
+		popup := make([]string, 0, bottom-top)
+		for _, line := range lines[top:bottom] {
+			popup = append(popup, ansi.Cut(line, left, right))
+		}
+		popupText := strings.Join(popup, "\n")
+		assert.Contains(t, popupText, "订阅B")
+		assert.NotContains(t, popupText, i18n.T("sub.delete_active"))
+		for _, line := range strings.Split(ansi.Wrap(i18n.T("sub.delete_warn_active"), menu.InnerWidth, ""), "\n") {
+			assert.NotContains(t, popupText, line)
+		}
+		for _, line := range strings.Split(ansi.Wrap(i18n.T("sub.delete_confirm_hint"), menu.InnerWidth, ""), "\n") {
+			assert.Contains(t, popupText, line)
+		}
+		assert.Contains(t, popupText, i18n.T("help.sub_delete.confirm"))
+		assert.Contains(t, popupText, i18n.T("help.sub_delete.cancel"))
+		require.GreaterOrEqual(t, menu.HintTop, 0)
+		for _, button := range []struct {
+			x, y, width int
+			label       string
+		}{
+			{menu.Confirm.X, menu.Confirm.Y, menu.Confirm.Width, "core.dialog.confirm"},
+			{menu.Cancel.X, menu.Cancel.Y, menu.Cancel.Width, "core.dialog.cancel"},
+		} {
+			line := popup[1+menu.ButtonsTop+button.y]
+			assert.Equal(t, i18n.T(button.label), strings.TrimSpace(ansi.Cut(line, 2+button.x, 2+button.x+button.width)))
 		}
 	}
 }

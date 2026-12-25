@@ -228,3 +228,88 @@ func TestFormatInputRowAdaptsToNarrowWidth(t *testing.T) {
 		require.LessOrEqual(t, lipgloss.Width(line), 28)
 	}
 }
+
+func TestModalPreservesButtonsOnShortViewports(t *testing.T) {
+	i18n.Init()
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+
+	hints := []common.InlineHelpHint{
+		{Key: "Enter/y", Desc: "confirm", Tone: common.InlineHelpToneDanger},
+		{Key: "Esc/n", Desc: "cancel", Tone: common.InlineHelpToneWarning},
+	}
+
+	for _, lang := range []string{"zh-CN", "en-US"} {
+		i18n.SetLanguageOverride(lang)
+		for _, vp := range []struct{ width, height int }{{20, 5}, {24, 8}} {
+			t.Run(lang, func(t *testing.T) {
+				lay := dialog.Modal(dialog.ModalSpec{
+					Title:         "Delete",
+					Body:          []string{"target", "warning line", "hint line 1", "hint line 2"},
+					ShowButtons:   true,
+					FooterHints:   hints,
+					MaxWidth:      58,
+					Width:         vp.width,
+					Height:        vp.height,
+					ReserveBottom: 1,
+				})
+				plain := ansi.Strip(lay.Dialog.View())
+				lines := strings.Split(plain, "\n")
+				require.LessOrEqual(t, len(lines), vp.height-1)
+				for _, line := range lines {
+					require.LessOrEqual(t, lipgloss.Width(line), vp.width)
+				}
+
+				left, top, right, bottom := lay.Dialog.Bounds()
+				require.GreaterOrEqual(t, lay.ButtonsTop, 0)
+				require.Equal(t, -1, lay.HintTop)
+				require.Nil(t, lay.Hints)
+
+				for _, btn := range []struct {
+					hit   dialog.ButtonHit
+					label string
+				}{
+					{lay.Cancel, i18n.T("core.dialog.cancel")},
+					{lay.Confirm, i18n.T("core.dialog.confirm")},
+				} {
+					bx := left + 2 + btn.hit.X
+					by := top + 1 + lay.ButtonsTop + btn.hit.Y
+					require.GreaterOrEqual(t, by, top+1)
+					require.Less(t, by, bottom-1)
+					require.LessOrEqual(t, bx+btn.hit.Width, right-2)
+					require.Equal(t, btn.label, strings.TrimSpace(ansi.Cut(lines[by], bx, bx+btn.hit.Width)))
+					hitConfirm, hitCancel := lay.HitButton(bx, by)
+					require.Equal(t, btn.label == i18n.T("core.dialog.confirm"), hitConfirm)
+					require.Equal(t, btn.label == i18n.T("core.dialog.cancel"), hitCancel)
+				}
+				_, hitHint := lay.HitHint(left+2, bottom-2)
+				require.False(t, hitHint)
+			})
+		}
+	}
+
+	// Tight viewport omits the blank separator so both buttons and footer hints fit cleanly.
+	tight := dialog.Modal(dialog.ModalSpec{
+		Title:         "Tight",
+		Body:          []string{"line 1", "line 2"},
+		ShowButtons:   true,
+		FooterHints:   hints,
+		MaxWidth:      60,
+		Width:         60,
+		Height:        7,
+		ReserveBottom: 1,
+	})
+	require.Equal(t, 2, tight.ButtonsTop)
+	require.Equal(t, 3, tight.HintTop)
+	require.Len(t, tight.Hints, 1)
+	tightLines := strings.Split(ansi.Strip(tight.Dialog.View()), "\n")
+	require.Len(t, tightLines, 6)
+
+	left, top, _, _ := tight.Dialog.Bounds()
+	confirmHit, cancelHit := tight.HitButton(left+2+tight.Confirm.X, top+1+tight.ButtonsTop+tight.Confirm.Y)
+	require.True(t, confirmHit)
+	require.False(t, cancelHit)
+	hintStart := tight.InnerWidth - lipgloss.Width(common.FormatInlineHintRow(tight.Hints[0]))
+	keyMsg, hitHint := tight.HitHint(left+2+hintStart, top+1+tight.HintTop)
+	require.True(t, hitHint)
+	require.Equal(t, tea.KeyEnter, keyMsg.Type)
+}

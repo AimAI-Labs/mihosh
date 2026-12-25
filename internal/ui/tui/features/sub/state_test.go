@@ -258,11 +258,11 @@ func TestDeleteConfirmMouseTargetsOnlySelectedSubscription(t *testing.T) {
 	s, _ = s.Update(newRuneKey("d"))
 	require.Equal(t, active, s.deleteUID)
 	menu := s.ToPageState(width, height).deleteLayout()
-	left, top, _, _ := menu.popup.Bounds()
+	left, top, _, _ := menu.Dialog.Bounds()
 	s, cmd := s.HandleMouseLeft(left+2, top+1, width, height)
 	require.Nil(t, cmd)
 	require.Equal(t, active, s.deleteUID)
-	s, cmd = s.HandleMouseLeft(left+2+menu.cancel.X, top+menu.buttonY+menu.cancel.Y, width, height)
+	s, cmd = s.HandleMouseLeft(left+2+menu.Cancel.X, top+1+menu.ButtonsTop+menu.Cancel.Y, width, height)
 	require.Nil(t, cmd)
 	require.Empty(t, s.deleteUID)
 	remaining, activeUID, err := svc.ListProfiles()
@@ -271,7 +271,7 @@ func TestDeleteConfirmMouseTargetsOnlySelectedSubscription(t *testing.T) {
 	require.Equal(t, active, activeUID)
 
 	s, _ = s.Update(newRuneKey("d"))
-	s, cmd = s.HandleMouseLeft(left+2+menu.confirm.X, top+menu.buttonY+menu.confirm.Y, width, height)
+	s, cmd = s.HandleMouseLeft(left+2+menu.Confirm.X, top+1+menu.ButtonsTop+menu.Confirm.Y, width, height)
 	require.NotNil(t, cmd)
 	require.Empty(t, s.deleteUID)
 	require.Empty(t, s.openDeleteConfirm().deleteUID)
@@ -298,6 +298,32 @@ func TestDeleteConfirmKeyboardAndOutsideClick(t *testing.T) {
 	s, cmd = s.openDeleteConfirm().Update(tea.KeyMsg{Type: tea.KeyEnter})
 	require.NotNil(t, cmd)
 	require.Empty(t, s.deleteUID)
+	require.Equal(t, "a1", cmd().(messages.SubDeleteDoneMsg).UID)
+}
+
+func TestDeleteConfirmFooterHintsClickable(t *testing.T) {
+	i18n.Init()
+	const width, height = 100, 22
+	s := State{}.ApplySubs(sampleSubs(), "a1").openDeleteConfirm()
+	menu := s.ToPageState(width, height).deleteLayout()
+	require.GreaterOrEqual(t, menu.HintTop, 0)
+	require.Len(t, menu.Hints, 1)
+	require.Len(t, menu.Hints[0], 2)
+
+	left, top, _, _ := menu.Dialog.Bounds()
+	hintY := top + 1 + menu.HintTop
+	hintStart := menu.InnerWidth - ansi.StringWidth(common.FormatInlineHintRow(menu.Hints[0]))
+	escOffset := ansi.StringWidth(menu.Hints[0][0].Key+" "+menu.Hints[0][0].Desc) + 3
+
+	// Clicking Esc/n hint cancels deletion.
+	canceled, cmd := s.HandleMouseLeft(left+2+hintStart+escOffset, hintY, width, height)
+	require.Nil(t, cmd)
+	require.Empty(t, canceled.deleteUID)
+
+	// Clicking Enter/y hint confirms deletion.
+	confirmed, cmd := s.HandleMouseLeft(left+2+hintStart, hintY, width, height)
+	require.NotNil(t, cmd)
+	require.Empty(t, confirmed.deleteUID)
 	require.Equal(t, "a1", cmd().(messages.SubDeleteDoneMsg).UID)
 }
 

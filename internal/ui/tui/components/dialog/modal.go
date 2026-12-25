@@ -104,39 +104,70 @@ func Modal(spec ModalSpec) ModalLayout {
 		titleColor = common.TokyoForeground()
 	}
 
-	sections := append([]string(nil), spec.Body...)
+	innerBudget := max(0, viewportH-2)
+	body := append([]string(nil), spec.Body...)
+
+	var buttonRows []string
+	var confirm, cancel ButtonHit
+	if spec.ShowButtons {
+		buttonRows, confirm, cancel = ChoiceButtons(innerW, confirmStyle)
+	}
+
+	var hints [][]common.InlineHelpHint
+	footerRows := 0
+	switch {
+	case len(spec.FooterHints) > 0:
+		hints = common.WrapInlineHints(spec.FooterHints, innerW)
+		footerRows = len(hints)
+	case spec.FooterText != "":
+		footerRows = 1
+	}
+
+	if spec.ShowButtons && len(buttonRows) > 0 && innerBudget > 0 {
+		maxBody := max(0, innerBudget-len(buttonRows))
+		if len(body) > maxBody {
+			body = body[:maxBody]
+		}
+	}
+
+	sections := append([]string(nil), body...)
 	bodyCount := len(sections)
 
 	buttonsTop := -1
-	var confirm, cancel ButtonHit
 	if spec.ShowButtons {
 		if len(sections) > 0 {
-			sections = append(sections, "")
+			canKeepBlankWithFooter := viewportH >= len(sections)+len(buttonRows)+footerRows+3
+			footerFitsOnlyWithoutBlank := footerRows > 0 && viewportH >= len(sections)+len(buttonRows)+footerRows+2 && !canKeepBlankWithFooter
+			if viewportH >= len(sections)+len(buttonRows)+3 && !footerFitsOnlyWithoutBlank {
+				sections = append(sections, "")
+			}
 		}
-		var buttonRows []string
-		buttonRows, confirm, cancel = ChoiceButtons(innerW, confirmStyle)
 		buttonsTop = len(sections)
 		sections = append(sections, buttonRows...)
 	}
 
 	hintTop := -1
-	var hints [][]common.InlineHelpHint
 	switch {
 	case len(spec.FooterHints) > 0:
-		hints = common.WrapInlineHints(spec.FooterHints, innerW)
-		if viewportH >= len(sections)+len(hints)+3 {
-			sections = append(sections, Divider(innerW))
-		}
-		hintTop = len(sections)
-		for _, row := range hints {
-			sections = append(sections, rightAlign(common.FormatInlineHintRow(row), innerW))
+		if !spec.ShowButtons || viewportH >= len(sections)+len(hints)+2 {
+			if viewportH >= len(sections)+len(hints)+3 {
+				sections = append(sections, Divider(innerW))
+			}
+			hintTop = len(sections)
+			for _, row := range hints {
+				sections = append(sections, rightAlign(common.FormatInlineHintRow(row), innerW))
+			}
+		} else {
+			hints = nil
 		}
 	case spec.FooterText != "":
-		if viewportH >= len(sections)+4 {
-			sections = append(sections, Divider(innerW))
+		if !spec.ShowButtons || viewportH >= len(sections)+3 {
+			if viewportH >= len(sections)+4 {
+				sections = append(sections, Divider(innerW))
+			}
+			footer := common.TokyoMutedStyle().Render(ansi.Truncate(spec.FooterText, innerW, "…"))
+			sections = append(sections, rightAlign(footer, innerW))
 		}
-		footer := common.TokyoMutedStyle().Render(ansi.Truncate(spec.FooterText, innerW, "…"))
-		sections = append(sections, rightAlign(footer, innerW))
 	}
 
 	for i := range sections {

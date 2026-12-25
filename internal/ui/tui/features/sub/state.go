@@ -614,7 +614,7 @@ func (s State) HandleMouseScroll(up bool) State {
 func (s State) HandleMouseLeft(pageX, pageY, pageWidth, pageHeight int) (State, tea.Cmd) {
 	s.pageWidth, s.pageHeight = pageWidth, pageHeight
 	if s.deleteUID != "" {
-		return s.clickDeleteConfirm(pageX, pageY)
+		return s.clickDeleteConfirm(pageX, pageY, pageWidth, pageHeight)
 	}
 	if s.mergeChoice.open {
 		return s.clickMergeChoice(pageX, pageY, pageWidth, pageHeight)
