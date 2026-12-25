@@ -3,29 +3,19 @@ title: 国际化
 description: 多语言支持
 ---
 
-Mihosh 支持完整的国际化 (i18n)，界面会根据环境自动切换语言。
-
-## 支持的语言
-
-- 英文 (`en-US`)
-- 简体中文 (`zh-CN`)
+Mihosh 的交互界面和 [CLI 根帮助](/docs/commands) 共用 `language` 设置。运行 `mihosh --help`、`mihosh -h` 或 `mihosh help` 时，用法、选项说明、示例和命令简介会按该设置显示。命令名和选项名保持不变。
 
 ## 配置语言
 
-默认情况下，Mihosh 会通过 `go-locale` 读取操作系统的语言设置，自动匹配合适的语言（配置为 `auto`）。
+选择下列一条命令设置语言。手动选择的语言优先于系统设置，从下次运行命令起生效。
 
-你可以通过命令覆盖自动检测：
-```bash
-mihosh config set language en-US
-```
-或是：
-```bash
-mihosh config set language zh-CN
-```
-恢复自动检测：
-```bash
-mihosh config set language auto
-```
+| 语言 | 命令 |
+| --- | --- |
+| 简体中文 | `mihosh config set language zh-CN` |
+| 英文 | `mihosh config set language en-US` |
+| 跟随系统（默认） | `mihosh config set language auto` |
+
+`auto` 在中文系统环境下显示简体中文，其他情况显示英文。运行 `mihosh --help` 即可检查当前显示语言。
 
 ## 实现细节
 

@@ -3,13 +3,67 @@ title: 命令参考
 description: Mihosh 所有可用命令的概览与快速参考。
 ---
 
-Mihosh 提供了丰富的命令行接口，让你无需打开 TUI 界面即可管理 Mihomo 代理核心、配置、备份同步、DNS 排查与终端代理环境。
+直接运行 `mihosh` 打开交互界面。要在终端查看命令列表、常用选项和示例，运行 `mihosh --help`（简写 `mihosh -h`）。
+
+## 查看帮助
+
+在命令末尾加上 `--help` 可以查看该命令的全部选项，包括只有长名称的选项。
+
+```bash
+mihosh --help
+mihosh test --help
+mihosh service logs --help
+```
+
+`mihosh help service logs` 和 `mihosh service logs --help` 显示相同的帮助。根帮助使用 Mihosh 的[语言设置](/docs/advanced/i18n)，支持 `zh-CN`、`en-US` 和跟随系统的 `auto`。
+
+## 根命令与全局选项
+
+| 简写 | 完整选项 | 用途 |
+| --- | --- | --- |
+| `-h` | `--help` | 显示根命令或指定子命令的帮助 |
+| `-v` | `--version` | 运行 `mihosh -v` 查看版本号 |
+| `-c` | `--controller <别名>` | 为本次调用选择[已保存的控制器](/docs/commands/controller)，可用于各子命令 |
+
+## 常用子命令选项
+
+| 简写 | 完整选项 | 适用命令 | 用途 |
+| --- | --- | --- | --- |
+| `-o` | `--output <格式>` | [`test`](/docs/commands/test)、`status` 等 | 选择纯文本 `plain`、表格 `table` 或 `json` |
+| `-t` | `--type <类型>` | [`dns query`](/docs/commands/dns) | 指定 DNS 记录类型，默认 `A` |
+| `-n` | `--lines <行数>` | [`service logs`](/docs/commands/service) | 显示最近 N 行日志，默认 200 行 |
+| `-f` | `--follow` | [`service logs`](/docs/commands/service) | 持续显示新增日志 |
+| `-y` | `--yes` | [`uninstall`](/docs/commands/uninstall) | 跳过卸载确认。仅预览卸载计划时请用 `--dry-run` |
+
+`-o` 的可用格式和默认值随子命令而异。例如，`mihosh test` 默认使用 `plain`，`mihosh service` 默认使用 `table`，`mihosh service logs` 不支持 JSON。
+
+## 使用示例
+
+```bash
+# 查看当前节点、出口 IP、国家或地区、城市、ASN 和组织
+mihosh test
+mihosh test -o table
+mihosh test -o json
+
+# 对比多个数据源返回的出口 IP
+mihosh proxy test
+
+# 查询 IPv6 地址
+mihosh dns query example.com -t AAAA
+
+# 显示最近 50 行服务日志并跟踪新增日志
+mihosh service logs -n 50 -f
+
+# 使用已保存的控制器别名 prod-server
+mihosh status -c prod-server -o json
+```
 
 ## 命令一览
 
 | 命令 | 说明 |
 | --- | --- |
 | `mihosh` | 启动交互式 TUI 界面 |
+| `mihosh help [命令]` | 查看根命令或指定命令的帮助 |
 | `mihosh list` | 列出代理组和节点 |
 | `mihosh select` | 切换代理组活跃节点、自动选择最快节点（`--fastest`）、解除自动组固定（`--unfix`）或跳过自动断连（`--no-disconnect`） |
 | `mihosh group` | 管理策略组置顶、隐藏与按组自定义测速 URL 偏好 |
@@ -39,21 +93,7 @@ Mihosh 提供了丰富的命令行接口，让你无需打开 TUI 界面即可�
 | `mihosh update` | 检查并更新 Mihosh（自动适配二进制下载与 Homebrew） |
 | `mihosh uninstall` | 一键卸载 Mihosh（支持保留配置） |
 
-## 全局选项
-
-| 选项 | 简写 | 说明 |
-| --- | --- | --- |
-| `--controller <name-or-url>` | `-c` | 临时指定本次命令目标控制器（支持已保存名称或 `http(s)://`、`host:port`、`unix:///path/to.sock`、`ssh://[user@]host[:port]/127.0.0.1:9090`） |
-
-```bash
-mihosh status -c prod-server -o json
-mihosh rules list -c ssh://ops@gateway/127.0.0.1:9090 -o table
-mihosh list -c unix:///run/mihomo/api.sock
-```
-
-## 输出格式与环境变量
-
-绝大多数查询和管理命令均支持 `--output` / `-o`，可选 `plain`、`table`、`json`，便于脚本化处理。
+## 环境变量
 
 如需指定自定义配置目录（默认 `~/.mihosh`），请将环境变量 `MIHOSH_CONFIG_DIR` 设为绝对路径：
 

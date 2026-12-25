@@ -3,13 +3,67 @@ title: "Command Reference"
 description: Overview and quick reference for all available Mihosh commands.
 ---
 
-Mihosh provides a comprehensive command-line interface, allowing you to manage the Mihomo proxy core, subscriptions, backups, DNS diagnostics, and shell proxy integration without opening the TUI.
+Run `mihosh` to open the interactive interface. Run `mihosh --help` (or `mihosh -h`) to list commands, common flags, and examples in the terminal.
+
+## Getting Help
+
+Append `--help` to a command to see all its flags, including those without a shorthand.
+
+```bash
+mihosh --help
+mihosh test --help
+mihosh service logs --help
+```
+
+`mihosh help service logs` and `mihosh service logs --help` show the same help. Root help follows the Mihosh [language setting](/docs/advanced/i18n). Choose `en-US` or `zh-CN` explicitly, or use `auto` to follow the system locale.
+
+## Root and Global Flags
+
+| Shorthand | Flag | Purpose |
+| --- | --- | --- |
+| `-h` | `--help` | Show help for Mihosh or a specific subcommand |
+| `-v` | `--version` | Run `mihosh -v` to print the version |
+| `-c` | `--controller <alias>` | Select a [saved controller](/docs/commands/controller) for this invocation. Available across subcommands. |
+
+## Common Subcommand Flags
+
+| Shorthand | Flag | Command | Purpose |
+| --- | --- | --- | --- |
+| `-o` | `--output <format>` | [`test`](/docs/commands/test), `status`, and others | Choose plain text (`plain`), a table (`table`), or JSON (`json`) |
+| `-t` | `--type <type>` | [`dns query`](/docs/commands/dns) | Set the DNS record type (default `A`) |
+| `-n` | `--lines <count>` | [`service logs`](/docs/commands/service) | Show the last N lines (default 200) |
+| `-f` | `--follow` | [`service logs`](/docs/commands/service) | Follow new log entries |
+| `-y` | `--yes` | [`uninstall`](/docs/commands/uninstall) | Skip uninstall confirmation. Use `--dry-run` to preview the plan. |
+
+Available formats and defaults for `-o` vary by command. For example, `mihosh test` defaults to `plain`, `mihosh service` defaults to `table`, and `mihosh service logs` does not support JSON.
+
+## Examples
+
+```bash
+# Show the current node, exit IP, country or region, city, ASN, and organization
+mihosh test
+mihosh test -o table
+mihosh test -o json
+
+# Compare exit IPs reported by multiple providers
+mihosh proxy test
+
+# Look up IPv6 addresses
+mihosh dns query example.com -t AAAA
+
+# Show the last 50 service log lines and follow new entries
+mihosh service logs -n 50 -f
+
+# Use the saved controller alias prod-server
+mihosh status -c prod-server -o json
+```
 
 ## Command Overview
 
 | Command | Description |
 | --- | --- |
 | `mihosh` | Start the interactive TUI |
+| `mihosh help [command]` | Show help for Mihosh or a specific command |
 | `mihosh list` | List proxy groups and nodes |
 | `mihosh select` | Switch active node, select fastest (`--fastest`), unfix an automatic group (`--unfix`), or skip auto-disconnect (`--no-disconnect`) |
 | `mihosh group` | Manage policy group pin, hide, and per-group custom test URL preferences |
@@ -39,21 +93,7 @@ Mihosh provides a comprehensive command-line interface, allowing you to manage t
 | `mihosh update` | Check for and install Mihosh updates (supports binary and Homebrew installs) |
 | `mihosh uninstall` | One-click uninstall with optional configuration preservation |
 
-## Global Flags
-
-| Flag | Shorthand | Description |
-| --- | --- | --- |
-| `--controller <name-or-url>` | `-c` | Target a saved controller by name or an explicit address (`http(s)://`, `host:port`, `unix:///path/to.sock`, or `ssh://[user@]host[:port]/127.0.0.1:9090`) for this invocation |
-
-```bash
-mihosh status -c prod-server -o json
-mihosh rules list -c ssh://ops@gateway/127.0.0.1:9090 -o table
-mihosh list -c unix:///run/mihomo/api.sock
-```
-
-## Output Formats & Environment
-
-Most query and management commands support `--output` / `-o` with `plain`, `table`, or `json` for interactive reading or scripting.
+## Environment Variables
 
 To use an isolated configuration directory instead of the default `~/.mihosh`, set the `MIHOSH_CONFIG_DIR` environment variable to an absolute path:
 
