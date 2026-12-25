@@ -199,7 +199,7 @@ func (m Model) statusMenuLayout() statusMenuView {
 	case statusMenuMetricDetail:
 		title, footer, width = i18n.T("statusbar.metric."+s.metric), i18n.T("statusbar.metric_detail_help"), 56
 	case statusMenuHistory:
-		footer, width = i18n.T("statusbar.history_help"), 72
+		footer, width = i18n.T("statusbar.history_help"), min(96, max(72, m.width*72/100))
 	}
 	width = min(width, m.width)
 	inner := max(0, width-4)
@@ -244,12 +244,13 @@ func (m Model) statusMenuLayout() statusMenuView {
 	if title != "" {
 		rowTop++
 	}
-	scrollable := s.kind == statusMenuHistory || s.kind == statusMenuMetricDetail
+	scrollable := s.kind == statusMenuMetricDetail
 	visible := min(count, max(0, barTop-rowTop-2))
+	focus := max(0, min(s.focus, max(0, count-1)))
 	first := max(0, min(s.offset, count-visible))
 	if !scrollable {
-		first = max(0, min(first, s.focus))
-		first = max(first, s.focus-visible+1)
+		first = max(0, min(first, focus))
+		first = max(first, focus-visible+1)
 	}
 	palette := theme.Current()
 	focusStyle := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary)).Bold(true)
@@ -262,17 +263,24 @@ func (m Model) statusMenuLayout() statusMenuView {
 			border = palette.Border
 		}
 	}
+	var scrollbarLines []string
+	rowW := inner
+	if s.kind == statusMenuHistory && m.notice.HistoryLen() > 0 && count > visible && inner >= 20 {
+		rowW = inner - 2
+		scrollbarLines = strings.Split(common.BuildVerticalScrollbar(visible, count, first, true), "\n")
+	}
 	for i := first; i < first+visible; i++ {
 		if s.kind == statusMenuHistory {
 			if m.notice.HistoryLen() == 0 {
-				lines = append(lines, i18n.T("statusbar.history_empty"))
+				lines = append(lines, muted.Render(i18n.T("statusbar.history_empty")))
 			} else {
-				entry := m.notice.HistoryAt(i)
-				stamp := entry.Time.Local().Format("01-02 15:04:05")
-				msg := messages.NoticeMsg{Text: entry.Text, Level: messages.NoticeLevel(entry.Level)}
-				lines = append(lines, stamp+notice.Render(msg, max(1, inner-len(stamp))))
+				row := renderHistoryRow(m.notice.HistoryAt(i), rowW, i == focus)
+				if len(scrollbarLines) > i-first {
+					row += " " + scrollbarLines[i-first]
+				}
+				lines = append(lines, row)
 			}
-		} else if !scrollable && i == s.focus {
+		} else if !scrollable && i == focus {
 			lines = append(lines, focusStyle.Render(rows[i]))
 		} else {
 			lines = append(lines, rows[i])
@@ -280,6 +288,60 @@ func (m Model) statusMenuLayout() statusMenuView {
 	}
 	popup := dialog.Popup(lines, muted.Render(footer), width, m.width, m.height, s.anchor, barTop, border)
 	return statusMenuView{popup: popup, first: first, visible: visible, count: count, rowTop: rowTop}
+}
+
+func renderHistoryRow(entry service.NoticeHistoryEntry, width int, focused bool) string {
+	if width <= 0 {
+		return ""
+	}
+	palette := theme.Current()
+	text := strings.Join(strings.Fields(ansi.Strip(entry.Text)), " ")
+	levelColor := theme.Resolve(notice.LevelColor(messages.NoticeLevel(entry.Level)))
+	if width < 6 {
+		truncated := ansi.Truncate(text, width, "…")
+		bodyStyle := lipgloss.NewStyle().Foreground(levelColor)
+		if focused {
+			bodyStyle = bodyStyle.Background(theme.Resolve(palette.Selected)).Bold(true)
+			return bodyStyle.Render(common.PadString(truncated, width))
+		}
+		return bodyStyle.Render(truncated)
+	}
+	prefix := common.SymbolSelectInactive
+	if focused {
+		prefix = common.SymbolSelectActive
+	}
+	stamp := ""
+	switch {
+	case width >= 30:
+		stamp = entry.Time.Local().Format("01-02 15:04:05")
+	case width >= 20:
+		stamp = entry.Time.Local().Format("15:04:05")
+	}
+	stampPart := ""
+	if stamp != "" {
+		stampPart = stamp + " "
+	}
+	dot := "● "
+	prefixW := lipgloss.Width(prefix)
+	stampW := lipgloss.Width(stampPart)
+	dotW := lipgloss.Width(dot)
+	body := ansi.Truncate(text, max(0, width-prefixW-stampW-dotW), "…")
+	prefixStyle := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Primary))
+	stampStyle := lipgloss.NewStyle().Foreground(theme.Resolve(palette.Muted))
+	bodyStyle := lipgloss.NewStyle().Foreground(levelColor)
+	if focused {
+		bg := theme.Resolve(palette.Selected)
+		prefixStyle = prefixStyle.Background(bg).Bold(true)
+		stampStyle = stampStyle.Background(bg)
+		bodyStyle = bodyStyle.Background(bg).Bold(true)
+		used := prefixW + stampW + dotW + lipgloss.Width(body)
+		pad := ""
+		if used < width {
+			pad = lipgloss.NewStyle().Background(bg).Render(strings.Repeat(" ", width-used))
+		}
+		return prefixStyle.Render(prefix) + stampStyle.Render(stampPart) + bodyStyle.Render(dot+body) + pad
+	}
+	return prefixStyle.Render(prefix) + stampStyle.Render(stampPart) + bodyStyle.Render(dot+body)
 }
 
 func (m Model) handleStatusMenuKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -368,11 +430,37 @@ func (m *Model) moveStatusMenu(delta int) {
 		return
 	}
 	view := m.statusMenuLayout()
-	if m.statusMenu.kind == statusMenuHistory || m.statusMenu.kind == statusMenuMetricDetail {
+	if m.statusMenu.kind == statusMenuMetricDetail {
 		m.statusMenu.offset = max(0, min(view.first+delta, view.count-view.visible))
-	} else {
-		m.statusMenu.focus = max(0, min(m.statusMenu.focus+delta, view.count-1))
+		return
 	}
+	m.statusMenu.focus = max(0, min(m.statusMenu.focus+delta, max(0, view.count-1)))
+	if m.statusMenu.kind == statusMenuHistory {
+		first := view.first
+		if m.statusMenu.focus < first {
+			first = m.statusMenu.focus
+		} else if view.visible > 0 && m.statusMenu.focus >= first+view.visible {
+			first = m.statusMenu.focus - view.visible + 1
+		}
+		m.statusMenu.offset = max(0, min(first, max(0, view.count-view.visible)))
+	}
+}
+
+func (m *Model) scrollStatusMenuHistory(delta int) {
+	view := m.statusMenuLayout()
+	if view.count <= view.visible {
+		m.moveStatusMenu(delta)
+		return
+	}
+	offset := max(0, min(view.first+delta, view.count-view.visible))
+	m.statusMenu.offset = offset
+	focus := max(0, min(m.statusMenu.focus, view.count-1))
+	if focus < offset {
+		focus = offset
+	} else if view.visible > 0 && focus >= offset+view.visible {
+		focus = offset + view.visible - 1
+	}
+	m.statusMenu.focus = focus
 }
 
 func (m Model) handleStatusMenuMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
@@ -388,10 +476,18 @@ func (m Model) handleStatusMenuMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			m.statusMenu.palette = m.statusMenu.palette.Move(-1)
 			return m, nil
 		}
+		if s.kind == statusMenuHistory {
+			m.scrollStatusMenuHistory(-1)
+			return m, nil
+		}
 		m.moveStatusMenu(-1)
 	case isMouseWheelDown(msg):
 		if s.kind == statusMenuPalette {
 			m.statusMenu.palette = m.statusMenu.palette.Move(1)
+			return m, nil
+		}
+		if s.kind == statusMenuHistory {
+			m.scrollStatusMenuHistory(1)
 			return m, nil
 		}
 		m.moveStatusMenu(1)
@@ -435,7 +531,15 @@ func (m Model) handleStatusMenuMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		row := msg.Y - top - view.rowTop
-		if row >= 0 && row < view.visible && s.kind != statusMenuHistory {
+		if row >= 0 && row < view.visible {
+			if s.kind == statusMenuHistory {
+				if m.notice.HistoryLen() > 0 {
+					idx := view.first + row
+					s.focus = idx
+					m.notice.OpenHistoryDetails(idx)
+				}
+				return m, nil
+			}
 			s.focus = view.first + row
 			if s.kind == statusMenuMetrics {
 				switch msg.X {
@@ -448,6 +552,9 @@ func (m Model) handleStatusMenuMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m.changeStatusMenu(0)
 		}
 		if row == view.visible {
+			if s.kind == statusMenuHistory {
+				return m, nil
+			}
 			return m.saveStatusMenu()
 		}
 	}
@@ -479,6 +586,12 @@ func (m Model) changeStatusMenu(direction int) (tea.Model, tea.Cmd) {
 		}
 		s.draft = draft
 		s.focus = slices.Index(s.metricRows(), metric)
+	case statusMenuHistory:
+		if direction == 0 && m.notice.HistoryLen() > 0 {
+			idx := max(0, min(s.focus, m.notice.HistoryLen()-1))
+			s.focus = idx
+			m.notice.OpenHistoryDetails(idx)
+		}
 	}
 	return m, nil
 }

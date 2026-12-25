@@ -106,18 +106,9 @@ func (m Model) handleGlobalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	// 报错弹窗拦截
+	// 报错/消息详情弹窗拦截
 	if m.notice.DetailsOpen {
-		switch msg.String() {
-		case "esc", "enter", "q":
-			m.notice.Clear()
-			return m, nil
-		}
-		if key.Matches(msg, common.Keys.Quit) {
-			m.onAppQuit()
-			return m, tea.Quit
-		}
-		return m, nil
+		return m.handleNoticeDetailKey(msg)
 	}
 
 	// 更新弹窗拦截

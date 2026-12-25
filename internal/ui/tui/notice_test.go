@@ -268,3 +268,50 @@ func TestRollbackReflectsApplicationScope(t *testing.T) {
 		require.NotNil(t, cmd)
 	}
 }
+
+func TestGlobalNonErrorNoticeClickOpensUnifiedDetailModal(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("zh-CN")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+
+	m := Model{width: 48, height: 24, currentPage: layout.PageCore}
+	longWarning := "配置已写入磁盘，但当前运行中的内核需要重启后才能完整应用所有监听端口变更"
+	next, cmd := m.Update(messages.NoticeMsg{Text: longWarning, Level: messages.NoticeWarning})
+	require.NotNil(t, cmd)
+	m = next.(Model)
+
+	next, _ = m.Update(tea.MouseMsg{X: 1, Y: m.mainPageLayout().noticeRow(), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = next.(Model)
+	require.True(t, m.notice.DetailsOpen)
+	view := ansi.Strip(m.View())
+	require.Contains(t, view, i18n.T("status.notice.detail_title"))
+	require.Contains(t, view, i18n.T("status.notice.level.warning"))
+	require.Contains(t, view, "监听端口变更")
+
+	// Expiry must not dismiss an open live notice detail modal.
+	next, _ = m.Update(messages.NoticeExpiredMsg{ID: m.notice.ID})
+	m = next.(Model)
+	require.True(t, m.notice.DetailsOpen)
+	require.Equal(t, longWarning, m.notice.Message.Text)
+
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = next.(Model)
+	require.False(t, m.notice.DetailsOpen)
+	require.Empty(t, m.notice.Message.Text)
+
+	// Clicking a transient stream notice opens a detached modal without setting m.notice.Message.
+	ws := api.NewWSClient("127.0.0.1:9090", "")
+	m.wsClient = ws
+	m.wsFailures[service.WSTraffic] = errors.New("stream closed")
+	streamText := m.streamNotice().Text
+	require.NotEmpty(t, streamText)
+	next, _ = m.Update(tea.MouseMsg{X: 1, Y: m.mainPageLayout().noticeRow(), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = next.(Model)
+	require.True(t, m.notice.DetailsOpen)
+	require.True(t, m.notice.Detail.FromHistory)
+	require.Contains(t, ansi.Strip(m.View()), streamText)
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = next.(Model)
+	require.False(t, m.notice.DetailsOpen)
+	require.Empty(t, m.notice.Message.Text)
+}

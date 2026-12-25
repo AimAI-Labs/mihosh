@@ -63,9 +63,9 @@ func (m Model) View() string {
 		return m.trace.Overlay(fullPage, m.width, m.height)
 	}
 
-	// ── 报错弹窗叠加 ──
+	// ── 报错/消息详情弹窗叠加 ──
 	if m.notice.DetailsOpen {
-		fullPage = overlayErrorPopup(fullPage, m.width, m.height, m.notice.Message.Detail)
+		fullPage = m.layoutNoticeDetail().modal.Overlay(fullPage)
 	}
 
 	// ── 更新弹窗叠加 ──
@@ -135,40 +135,6 @@ func clampToHeight(content string, h int) string {
 		lines = lines[:h]
 	}
 	return strings.Join(lines, "\n")
-}
-
-// overlayErrorPopup 将报错信息完整弹窗居中叠加在 base 页面之上
-func overlayErrorPopup(base string, width, height int, errText string) string {
-	// ── 1. 弹窗尺寸计算 ──
-	popupWidth := width * 60 / 100
-	if popupWidth < 40 {
-		popupWidth = 40
-	}
-	if popupWidth > 80 {
-		popupWidth = 80
-	}
-	if popupWidth > width {
-		popupWidth = max(1, width)
-	}
-
-	// ── 2. 内容换行与截断 ──
-	contentWidth := max(1, popupWidth-4) // border 2 + padding 2
-	wrappedErr := lipgloss.NewStyle().Width(contentWidth).Render(errText)
-	errLines := strings.Split(wrappedErr, "\n")
-
-	maxLines := height * 60 / 100
-	if maxLines < 5 {
-		maxLines = 5
-	}
-	if len(errLines) > maxLines {
-		errLines = errLines[:maxLines]
-		errLines = append(errLines, lipgloss.NewStyle().Foreground(common.TokyoMuted()).Render("..."))
-	}
-
-	body := strings.Join(errLines, "\n")
-
-	title := i18n.T("status.err.detail")
-	return dialog.PanelWithColors(title, body, popupWidth, width, height, common.TokyoRed(), common.TokyoRed()).Overlay(base, true)
 }
 
 // overlayUpdateDialog 将更新弹窗完整弹窗居中叠加在 base 页面之上

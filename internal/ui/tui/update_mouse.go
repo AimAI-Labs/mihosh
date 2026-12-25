@@ -54,12 +54,9 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	// 报错弹窗打开时吞掉所有鼠标事件
+	// 报错/消息详情弹窗打开时拦截所有鼠标事件
 	if m.notice.DetailsOpen {
-		if isMouseLeftPress(msg) {
-			m.notice.Clear()
-		}
-		return m, nil
+		return m.handleNoticeDetailMouse(msg)
 	}
 	// 更新弹窗打开时吞掉所有鼠标事件
 	if m.showUpdateDialog {
@@ -98,7 +95,11 @@ func (m Model) handleGlobalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 					return m.dispatchToPage(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
 				}
 			}
-			m.notice.OpenDetails(msg.X, m.width)
+			if m.notice.Message.Text != "" {
+				m.notice.OpenDetails(msg.X, m.width)
+			} else if stream := m.streamNotice(); stream.Text != "" {
+				m.notice.OpenTransientDetails(stream, msg.X, m.width)
+			}
 		}
 		return m, nil
 	}

@@ -652,3 +652,144 @@ func TestMemoryWSMsgPropagatesOSLimit(t *testing.T) {
 	require.Contains(t, stripped, "16.0 MB")
 	require.Contains(t, stripped, "128.0 MB")
 }
+
+func TestStatusBarHistoryClickAndEnterOpenDetailDialog(t *testing.T) {
+	i18n.Init()
+	i18n.SetLanguageOverride("zh-CN")
+	t.Cleanup(func() { i18n.SetLanguageOverride("") })
+
+	root := t.TempDir()
+	t.Setenv("MIHOSH_CONFIG_DIR", root)
+
+	// Empty history click does nothing.
+	empty := Model{width: 80, height: 18, currentPage: layout.PageNodes}
+	empty, _ = clickStatusMenu(empty, empty.statusBar().History.Start, empty.mainPageLayout().statusRow()+1)
+	require.Equal(t, statusMenuHistory, empty.statusMenu.kind)
+	ev := empty.statusMenuLayout()
+	eLeft, eTop, _, _ := ev.popup.Bounds()
+	empty, _ = clickStatusMenu(empty, eLeft+2, eTop+ev.rowTop)
+	require.False(t, empty.notice.DetailsOpen)
+	require.Equal(t, statusMenuHistory, empty.statusMenu.kind)
+
+	m := Model{width: 90, height: 20, currentPage: layout.PageNodes}
+	closeHistory, err := m.OpenNoticeHistory()
+	require.NoError(t, err)
+
+	longWarn := "订阅更新完成但部分配置需要重启内核生效，请检查监听端口与本地覆写规则是否冲突：" + strings.Repeat("端口冲突详情/", 16)
+	m.notice.Publish(messages.NoticeMsg{Text: longWarn, Level: messages.NoticeWarning})
+	rawErr := "启动内核 · cannot bind proxy port 7890: listen tcp 127.0.0.1:7890: bind: address already in use\n" +
+		`{"secret":"fixture-secret","details":"bind failed"}` + "\n" +
+		strings.Repeat("排查建议：检查已有进程是否占用了本地代理端口。\n", 20)
+	m.notice.Publish(messages.NoticeMsg{Text: "启动内核 · cannot bind proxy port 7890", Detail: rawErr, Level: messages.NoticeError})
+
+	bar := m.statusBar()
+	m, _ = clickStatusMenu(m, bar.History.Start, m.mainPageLayout().statusRow()+1)
+	require.Equal(t, statusMenuHistory, m.statusMenu.kind)
+
+	histView := m.statusMenuLayout()
+	histLeft, histTop, _, _ := histView.popup.Bounds()
+	histText := ansi.Strip(m.View())
+	require.Contains(t, histText, i18n.T("status.err.history_summary"))
+	require.Contains(t, histText, "…")
+	require.NotContains(t, histText, "fixture-secret")
+
+	// Single-click row 0 (error entry) -> opens centered error detail with full session detail.
+	m, _ = clickStatusMenu(m, histLeft+4, histTop+histView.rowTop)
+	require.True(t, m.notice.DetailsOpen)
+	require.True(t, m.notice.Detail.FromHistory)
+	detailView := ansi.Strip(m.View())
+	require.Contains(t, detailView, i18n.T("status.err.detail"))
+	require.Contains(t, detailView, i18n.T("status.notice.level.error"))
+	require.Contains(t, detailView, "cannot bind proxy port 7890")
+	require.Contains(t, detailView, i18n.T("status.notice.scroll_pos")[:3])
+
+	// Scroll detail modal via keyboard and mouse wheel.
+	lay := m.layoutNoticeDetail()
+	require.Greater(t, lay.maxScroll, 0)
+	next, _ := m.update(tea.KeyMsg{Type: tea.KeyDown})
+	m = next.(Model)
+	require.Equal(t, 1, m.notice.Detail.Scroll)
+	next, _ = m.update(tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	m = next.(Model)
+	require.Equal(t, 2, m.notice.Detail.Scroll)
+	next, _ = m.update(tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
+	m = next.(Model)
+	require.Equal(t, 1, m.notice.Detail.Scroll)
+	next, _ = m.update(tea.KeyMsg{Type: tea.KeyUp})
+	m = next.(Model)
+	require.Equal(t, 0, m.notice.Detail.Scroll)
+
+	// Dismiss via Esc -> returns to statusMenuHistory preserving focus and live notice.
+	next, _ = m.update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = next.(Model)
+	require.False(t, m.notice.DetailsOpen)
+	require.Equal(t, statusMenuHistory, m.statusMenu.kind)
+	require.Equal(t, 0, m.statusMenu.focus)
+	require.Equal(t, messages.NoticeError, m.notice.Message.Level)
+
+	// Move down to row 1 (warning entry) and open via Enter.
+	next, _ = m.update(tea.KeyMsg{Type: tea.KeyDown})
+	m = next.(Model)
+	require.Equal(t, 1, m.statusMenu.focus)
+	next, _ = m.update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = next.(Model)
+	require.True(t, m.notice.DetailsOpen)
+	warnText := ansi.Strip(m.View())
+	require.Contains(t, warnText, i18n.T("status.notice.detail_title"))
+	require.Contains(t, warnText, i18n.T("status.notice.level.warning"))
+	require.Contains(t, warnText, "端口冲突详情")
+
+	// Dismiss by clicking outside the modal.
+	warnLay := m.layoutNoticeDetail()
+	left, top, _, _ := warnLay.modal.Dialog.Bounds()
+	clickX, clickY := max(0, left-1), max(0, top-1)
+	if left == 0 && top == 0 {
+		clickX, clickY = m.width-1, m.height-1
+	}
+	m, _ = clickStatusMenu(m, clickX, clickY)
+	require.False(t, m.notice.DetailsOpen)
+	require.Equal(t, statusMenuHistory, m.statusMenu.kind)
+	require.Equal(t, 1, m.statusMenu.focus)
+
+	// Re-open with Enter and dismiss by clicking the Esc footer hint.
+	next, _ = m.update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = next.(Model)
+	require.True(t, m.notice.DetailsOpen)
+	warnLay = m.layoutNoticeDetail()
+	require.GreaterOrEqual(t, warnLay.modal.HintTop, 0)
+	dLeft, dTop, _, _ := warnLay.modal.Dialog.Bounds()
+	hintRow := warnLay.modal.Hints[len(warnLay.modal.Hints)-1]
+	hintX := dLeft + 2 + warnLay.modal.InnerWidth - 1
+	require.NotEmpty(t, hintRow)
+	hintY := dTop + 1 + warnLay.modal.HintTop + len(warnLay.modal.Hints) - 1
+	m, _ = clickStatusMenu(m, hintX, hintY)
+	require.False(t, m.notice.DetailsOpen)
+	require.Equal(t, statusMenuHistory, m.statusMenu.kind)
+	require.Equal(t, 1, m.statusMenu.focus)
+
+	// Bounds & UTF-8 checks on narrow and wide screens with CJK content.
+	for _, size := range [][2]int{{40, 12}, {120, 30}} {
+		m.width, m.height = size[0], size[1]
+		for _, open := range []bool{false, true} {
+			if open {
+				m.notice.OpenHistoryDetails(0)
+			} else {
+				m.notice.CloseDetails()
+			}
+			rendered := m.View()
+			require.True(t, utf8.ValidString(rendered), "size %v open=%v invalid UTF-8", size, open)
+			require.NotContains(t, rendered, string(utf8.RuneError))
+			lines := strings.Split(ansi.Strip(rendered), "\n")
+			require.Len(t, lines, m.height)
+			for _, line := range lines {
+				require.LessOrEqual(t, lipgloss.Width(line), m.width, "size %v open=%v overflowed width: %q", size, open, line)
+			}
+		}
+	}
+
+	require.NoError(t, closeHistory())
+	data, err := os.ReadFile(filepath.Join(root, "runtime", "notice-history.json"))
+	require.NoError(t, err)
+	require.NotContains(t, string(data), "fixture-secret")
+	require.NotContains(t, string(data), "7890")
+}
