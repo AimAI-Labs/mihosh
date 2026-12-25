@@ -110,6 +110,38 @@ func init() {
 	rootCmd.AddCommand(newControllerCommand())
 	rootCmd.AddCommand(newUpdateCommand())
 	rootCmd.AddCommand(newUninstallCommand())
+
+	rootCmd.InitDefaultHelpCmd()
+	rootCmd.InitDefaultHelpFlag()
+	rootCmd.InitDefaultVersionFlag()
+	// Cobra 会把根命令的用法函数传给子命令，保留子命令各自的用法和参数列表。
+	defaultUsage := rootCmd.UsageFunc()
+	rootCmd.SetUsageFunc(func(cmd *cobra.Command) error {
+		if cmd.HasParent() {
+			return defaultUsage(cmd)
+		}
+		return writeRootUsage(cmd)
+	})
+}
+
+func writeRootUsage(cmd *cobra.Command) error {
+	var commands strings.Builder
+	commands.WriteString(i18n.T("cli.root.commands"))
+	for _, child := range cmd.Commands() {
+		if child.IsAvailableCommand() || child.Name() == "help" {
+			fmt.Fprintf(&commands, "\n  %-*s %s", child.NamePadding(), child.Name(), child.Short)
+		}
+	}
+	usage := strings.Join([]string{
+		i18n.T("cli.root.usage"),
+		i18n.T("cli.root.flags") + "\n" + strings.TrimRight(cmd.LocalFlags().FlagUsages(), "\n"),
+		i18n.T("cli.root.options"),
+		i18n.T("cli.root.examples"),
+		commands.String(),
+		i18n.T("cli.root.more"),
+	}, "\n\n")
+	_, err := fmt.Fprintln(cmd.OutOrStderr(), usage)
+	return err
 }
 
 // Execute 执行命令
@@ -374,6 +406,15 @@ func localizeCommands() {
 	}
 	rootCmd.Short = i18n.T("cli.root.short")
 	rootCmd.Long = i18n.T("cli.root.long")
+	rootCmd.Flags().Lookup("help").Usage = i18n.T("cli.root.flag_help")
+	if f := rootCmd.Flags().Lookup("version"); f != nil {
+		f.Usage = i18n.T("cli.root.flag_version")
+	}
+	for _, name := range []string{"help", "logs", "provider", "run", "unlock"} {
+		if cmd, _, err := rootCmd.Find([]string{name}); err == nil {
+			cmd.Short = i18n.T("cli." + name + ".short")
+		}
+	}
 	if f := rootCmd.PersistentFlags().Lookup("controller"); f != nil {
 		f.Usage = i18n.T("cli.root.flag_controller")
 	}
