@@ -25,7 +25,7 @@
 
 
   "cli.root.short": "Mihosh - Mihomo Terminal Manager",
-  "cli.root.long": "A full-featured CLI manager for mihomo.",
+  "cli.root.long": "A full-featured CLI manager for mihomo.\n\nCommon options\n  -o, --output <format>  Choose the output format on supported subcommands\n      plain              Plain text (default)\n      table              Table\n      json               JSON data\n\nExamples\n  mihosh test            Show the current node and exit IP\n  mihosh test -o table   Show the results as a table\n  mihosh test -o json    Print the results as JSON\n  mihosh proxy test      Check the exit IP with multiple providers",
   "cli.root.flag_controller": "Target saved controller alias (from controllers.json)",
   "cli.root.err_load_config": "Failed to load config",
   "cli.root.err_start": "Failed to start",
