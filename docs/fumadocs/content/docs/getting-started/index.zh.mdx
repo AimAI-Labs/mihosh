@@ -33,6 +33,17 @@ Mihosh 是一款基于 Mihomo 的全功能终端 UI (TUI) 与 CLI 代理管理�
   </Step>
 </Steps>
 
+## 查看命令帮助和出口 IP
+
+运行 `mihosh --help` 查看命令和常用选项。根帮助跟随 [Mihosh 的语言设置](/docs/advanced/i18n)。要查看某条命令的全部选项，在命令后加上 `--help`。
+
+```bash
+mihosh --help
+mihosh test --help
+```
+
+连接 Mihomo 并选好节点后，运行 [`mihosh test -o table`](/docs/commands/test) 查看当前节点和出口 IP。`-o` 是 `--output` 的简写。
+
 ## 下一步
 
 - 查看详细的 [配置指南](/docs/getting-started/configuration)

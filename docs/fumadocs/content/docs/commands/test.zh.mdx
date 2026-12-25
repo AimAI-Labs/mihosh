@@ -15,11 +15,24 @@ mihosh test [node <节点名> | group <策略组名>] [flags]
 
 ### 测试当前生效节点
 
-不带参数时，验证当前选中节点并查询代理链路与出口 IP 信息：
+运行 `mihosh test` 会先测试当前节点的延迟，再通过 Mihomo 的混合端口（`mixed-port`）查询出口 IP。分流规则会影响查询实际使用的出口。
 
 ```bash
 mihosh test
+mihosh test -o table
+mihosh test -o json
 ```
+
+表格中的 `IP`、`COUNTRY`、`CITY`、`ASN` 和 `ORG` 对应 JSON 中 `ip_info` 下的字段。安装 `jq` 后，可在 Bash 或 Zsh 中将这五项显示在一行。
+
+```bash
+mihosh test -o json | jq -r '
+  select(.found) | .ip_info |
+  "IP: \(.ip) | Country: \(.country) | City: \(.city) | ASN: \(.as) | ORG: \(.org)"
+'
+```
+
+如果没有找到当前节点，JSON 会返回 `"found": false`，上面的筛选命令会跳过该结果。要对比多个数据源返回的出口 IP，请使用 [`mihosh proxy test`](/docs/commands/sysproxy)。
 
 ### 测试指定节点
 
@@ -46,8 +59,8 @@ mihosh test group <策略组名>
 ## 示例
 
 ```bash
-# 测试当前生效节点及出口 IP
-mihosh test
+# 查看可用选项
+mihosh test --help
 
 # 测试指定节点延迟
 mihosh test node "香港 01"
@@ -55,9 +68,8 @@ mihosh test node "香港 01"
 # 测试整个策略组
 mihosh test group Proxy
 
-# 以表格或 JSON 格式输出
+# 以表格显示策略组测速结果
 mihosh test group Proxy -o table
-mihosh test -o json
 ```
 
 <Callout type="info">

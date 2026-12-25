@@ -15,11 +15,24 @@ mihosh test [node <name> | group <name>] [flags]
 
 ### Test Current Active Node
 
-Without arguments, tests the currently selected proxy node and prints its proxy chain and exit IP details:
+Run `mihosh test` to check the selected node’s latency, then look up the exit IP through Mihomo’s mixed port (`mixed-port`). Routing rules can affect which exit handles the lookup.
 
 ```bash
 mihosh test
+mihosh test -o table
+mihosh test -o json
 ```
+
+The `IP`, `COUNTRY`, `CITY`, `ASN`, and `ORG` rows correspond to fields under `ip_info` in the JSON output. With `jq` installed, use this Bash or Zsh command to print all five on one line.
+
+```bash
+mihosh test -o json | jq -r '
+  select(.found) | .ip_info |
+  "IP: \(.ip) | Country: \(.country) | City: \(.city) | ASN: \(.as) | ORG: \(.org)"
+'
+```
+
+If Mihosh cannot find a selected node, it returns `"found": false` and the filter skips that result. To compare exit IPs from multiple providers, use [`mihosh proxy test`](/docs/commands/sysproxy).
 
 ### Test Specific Node
 
@@ -46,8 +59,8 @@ mihosh test group <name>
 ## Examples
 
 ```bash
-# Test current active node and exit IP info
-mihosh test
+# List available options
+mihosh test --help
 
 # Test latency of a specific node
 mihosh test node "Hong Kong 01"
@@ -55,9 +68,8 @@ mihosh test node "Hong Kong 01"
 # Test an entire proxy group
 mihosh test group Proxy
 
-# Display results as a table or JSON
+# Show group latency results as a table
 mihosh test group Proxy -o table
-mihosh test -o json
 ```
 
 <Callout type="info">
