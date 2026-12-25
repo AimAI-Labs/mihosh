@@ -276,7 +276,7 @@ func (m Model) statusMenuLayout() statusMenuView {
 			} else {
 				row := renderHistoryRow(m.notice.HistoryAt(i), rowW, i == focus)
 				if len(scrollbarLines) > i-first {
-					row += " " + scrollbarLines[i-first]
+					row = common.PadString(row, rowW) + " " + scrollbarLines[i-first]
 				}
 				lines = append(lines, row)
 			}

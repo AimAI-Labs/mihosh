@@ -17,6 +17,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/api"
 	"github.com/AimAI-Labs/mihosh/internal/infrastructure/config"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
@@ -792,4 +793,44 @@ func TestStatusBarHistoryClickAndEnterOpenDetailDialog(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(data), "fixture-secret")
 	require.NotContains(t, string(data), "7890")
+}
+
+func TestStatusBarHistoryScrollbarAlignsRightEdge(t *testing.T) {
+	i18n.Init()
+	m := Model{width: 90, height: 14, currentPage: layout.PageNodes}
+	entries := []string{
+		"短消息",
+		"已添加订阅",
+		"配置已同步：检测到外部节点/模式变化",
+		"⟳ 正在测速：自动选择 (已完成 3/38)",
+		"◔ 7 条测速记录 (1 失败) [f]查看",
+		"short ascii line",
+		"待验证 (+36 / -0 节点) · 2 天内到期",
+		"very long line " + strings.Repeat("abcdef", 18),
+		"已切换订阅并重载核心",
+		"⟳ 正在测速：NL | 荷兰 | 1x (已完成 5/38)",
+	}
+	for i, text := range entries {
+		m.notice.Publish(messages.NoticeMsg{Text: text, Level: messages.NoticeLevel(i % 3)})
+	}
+	bar := m.statusBar()
+	m, _ = clickStatusMenu(m, bar.History.Start, m.mainPageLayout().statusRow()+1)
+	require.Equal(t, statusMenuHistory, m.statusMenu.kind)
+
+	view := m.statusMenuLayout()
+	require.Greater(t, view.count, view.visible)
+	left, top, right, _ := view.popup.Bounds()
+	lines := strings.Split(view.popup.View(), "\n")
+	frame := theme.Frame()
+	wantTrackSuffix := common.SymbolScrollbarTrack + " " + frame.Right
+	wantThumbSuffix := common.SymbolScrollbarThumb + " " + frame.Right
+
+	for row := 0; row < view.visible; row++ {
+		plain := ansi.Strip(ansi.Cut(lines[top+view.rowTop+row], left, right))
+		require.Equal(t, right-left, lipgloss.Width(plain), "row %d width mismatch: %q", row, plain)
+		require.True(t,
+			strings.HasSuffix(plain, wantTrackSuffix) || strings.HasSuffix(plain, wantThumbSuffix),
+			"row %d scrollbar misaligned: %q", row, plain,
+		)
+	}
 }
