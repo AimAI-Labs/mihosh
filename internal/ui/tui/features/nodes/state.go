@@ -1,11 +1,13 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
@@ -126,6 +128,7 @@ type State struct {
 	NodeFilterMode       bool
 	FilterEngine         FilterEngine
 	FilteredProxyIndices []int // 过滤结果的索引缓存（对应 CurrentProxies 的下标）
+	filteredNames        []string
 	// 链式代理（页面局部状态）
 	Chains     map[string]service.ProxyChain
 	ChainModal ChainModalState
@@ -252,11 +255,7 @@ func (s State) displayProxies() []string {
 	if s.NodeFilter == "" {
 		return s.CurrentProxies
 	}
-	result := make([]string, len(s.FilteredProxyIndices))
-	for i, idx := range s.FilteredProxyIndices {
-		result[i] = s.CurrentProxies[idx]
-	}
-	return result
+	return s.filteredNames
 }
 
 // ToPageState 转换为渲染层所需的 PageState
@@ -635,10 +634,10 @@ func (s State) handleNodeFilterMode(msg tea.KeyMsg) (State, tea.Cmd) {
 
 // updateFilteredProxies 重建搜索过滤索引缓存
 func (s *State) updateFilteredProxies() {
-	if s.FilteredProxyIndices == nil {
-		s.FilteredProxyIndices = make([]int, 0, 64)
-	} else {
-		s.FilteredProxyIndices = s.FilteredProxyIndices[:0]
+	s.FilteredProxyIndices = s.FilteredProxyIndices[:0]
+	s.filteredNames = nil
+	if cap(s.FilteredProxyIndices) > max(64, 4*len(s.CurrentProxies)) {
+		s.FilteredProxyIndices = nil
 	}
 	if s.NodeFilter == "" {
 		return
@@ -648,6 +647,14 @@ func (s *State) updateFilteredProxies() {
 	for i, name := range s.CurrentProxies {
 		if match(name) {
 			s.FilteredProxyIndices = append(s.FilteredProxyIndices, i)
+		}
+	}
+	if len(s.FilteredProxyIndices) == len(s.CurrentProxies) {
+		s.filteredNames = s.CurrentProxies
+	} else {
+		s.filteredNames = make([]string, len(s.FilteredProxyIndices))
+		for i, idx := range s.FilteredProxyIndices {
+			s.filteredNames[i] = s.CurrentProxies[idx]
 		}
 	}
 }
@@ -1145,12 +1152,14 @@ func (s State) LaunchBatchTests() (State, tea.Cmd) {
 
 // updateCurrentProxies 更新当前策略组的节点列表（指针接收者，修改自身）
 func (s *State) updateCurrentProxies() {
-	s.OriginalProxies = nil
-	s.CurrentProxies = nil
 	if s.SelectedGroup >= 0 && s.SelectedGroup < len(s.GroupNames) {
 		group := s.Groups[s.GroupNames[s.SelectedGroup]]
-		s.OriginalProxies = append([]string(nil), group.All...)
+		if !slices.Equal(s.OriginalProxies, group.All) {
+			s.OriginalProxies = slices.Clone(group.All)
+		}
 		s.applySortOrder()
+	} else {
+		s.OriginalProxies, s.CurrentProxies = nil, nil
 	}
 	s.updateFilteredProxies()
 }
@@ -1169,32 +1178,82 @@ func (s *State) cycleSortOrder() {
 	s.doubleClickDetector = common.DoubleClickDetector[MouseTarget]{}
 }
 
+// 排序临时区只存下标和延迟，不持有节点数据。超大策略组的缓冲区不入池。
+var proxySortScratch = sync.Pool{New: func() any { return new([]int) }}
+
 // applySortOrder 根据当前排序模式重新排列 CurrentProxies
 func (s *State) applySortOrder() {
-	s.CurrentProxies = s.OriginalProxies
-	switch s.ProxySortOrder {
-	case SortOrderNameAsc:
-		s.CurrentProxies = slices.Clone(s.OriginalProxies)
-		sort.SliceStable(s.CurrentProxies, func(i, j int) bool {
-			return strings.ToLower(s.CurrentProxies[i]) < strings.ToLower(s.CurrentProxies[j])
-		})
-	case SortOrderDelayAsc, SortOrderAvailable:
-		s.CurrentProxies = slices.Clone(s.OriginalProxies)
-		if s.ProxySortOrder == SortOrderAvailable {
-			s.CurrentProxies = slices.DeleteFunc(s.CurrentProxies, func(name string) bool {
-				return s.getProxyDelayUnsafe(name) <= 0
-			})
-		}
-		sort.SliceStable(s.CurrentProxies, func(i, j int) bool {
-			a := s.getProxyDelayUnsafe(s.CurrentProxies[i])
-			b := s.getProxyDelayUnsafe(s.CurrentProxies[j])
-			if a > 0 && b > 0 {
-				return a < b
-			}
-			// 测速成功的节点优先，其次是未测速和失败的节点。
-			return a > b
-		})
+	names := s.OriginalProxies
+	if s.ProxySortOrder <= SortOrderOriginal || s.ProxySortOrder >= sortOrderCount || len(names) == 0 {
+		s.CurrentProxies = names
+		return
 	}
+	// 每个排序键只计算一次；相同键按原始下标保持稳定顺序。
+	buf := proxySortScratch.Get().(*[]int)
+	n := len(names)
+	if cap(*buf) < 2*n {
+		*buf = make([]int, 2*n)
+	}
+	if cap(*buf) <= 32<<10 {
+		defer proxySortScratch.Put(buf)
+	}
+	order := (*buf)[:0:n]
+	var result []string
+	if s.ProxySortOrder == SortOrderNameAsc {
+		result = make([]string, n)
+		keys := result
+		for i, name := range names {
+			keys[i] = strings.ToLower(name)
+			order = append(order, i)
+		}
+		slices.SortFunc(order, func(i, j int) int {
+			if keys[i] == keys[j] {
+				return i - j
+			}
+			return strings.Compare(keys[i], keys[j])
+		})
+	} else {
+		delays := (*buf)[n : 2*n]
+		for i, name := range names {
+			d := s.getProxyDelayUnsafe(name)
+			if s.ProxySortOrder == SortOrderAvailable && d <= 0 {
+				continue
+			}
+			delays[i] = d
+			order = append(order, i)
+		}
+		slices.SortFunc(order, func(i, j int) int {
+			a, b := delays[i], delays[j]
+			if a == b {
+				return i - j
+			}
+			if a > 0 && b > 0 {
+				return cmp.Compare(a, b)
+			}
+			return cmp.Compare(b, a)
+		})
+		// 延迟有变化但顺序不变时，继续使用上一帧的只读列表。
+		if sameProxyOrder(s.CurrentProxies, names, order) {
+			return
+		}
+		result = make([]string, len(order))
+	}
+	for i, idx := range order {
+		result[i] = names[idx]
+	}
+	s.CurrentProxies = result
+}
+
+func sameProxyOrder(current, names []string, order []int) bool {
+	if len(current) != len(order) {
+		return false
+	}
+	for i, idx := range order {
+		if current[i] != names[idx] {
+			return false
+		}
+	}
+	return true
 }
 
 // getProxyDelayUnsafe 获取节点的最新延迟值（未测速为0，超时/失败为-1或0）
