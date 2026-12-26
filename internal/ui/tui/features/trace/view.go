@@ -28,11 +28,11 @@ func layoutTraceModal(s State, width, height int) dialog.ModalLayout {
 	errStyle := common.TokyoRedStyle()
 	okStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoGreen()))
 
-	input := s.input
+	input := s.input.Snapshot()
 	input.Width = max(12, innerW-4)
-	portIn := s.portInput
+	portIn := s.portInput.Snapshot()
 	portIn.Width = 6
-	procIn := s.processInput
+	procIn := s.processInput.Snapshot()
 	procIn.Width = max(8, min(20, innerW/3))
 	typeVal := "[" + s.currentRecordType() + "]"
 	if s.editing && s.editField == traceFieldType {

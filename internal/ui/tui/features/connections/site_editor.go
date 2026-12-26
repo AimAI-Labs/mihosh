@@ -23,8 +23,8 @@ type siteEditorState struct {
 	items     []model.SiteTestConfig
 	cursor    int
 	adding    bool
-	nameInput textinput.Model
-	urlInput  textinput.Model
+	nameInput common.TextInput
+	urlInput  common.TextInput
 	focus     int // 0=name, 1=url
 	errText   string
 	saving    bool
@@ -60,12 +60,12 @@ func (s *State) openSiteEditor() {
 	}
 }
 
-func newSiteEditorInput(placeholder string) textinput.Model {
+func newSiteEditorInput(placeholder string) common.TextInput {
 	in := textinput.New()
 	in.Placeholder = placeholder
 	in.CharLimit = 256
 	in.Width = 42
-	return in
+	return common.TextInput{Model: &in}
 }
 
 func (s State) handleSiteEditorKey(msg tea.KeyMsg) (State, tea.Cmd) {
@@ -216,9 +216,9 @@ func layoutSiteEditorDialog(ed siteEditorState, width, height int) siteEditorLay
 	if ed.adding {
 		lines = append(lines, labelStyle.Render(i18n.T("conns.site_editor.add_title")))
 		lay.nameRow = len(lines)
-		lines = append(lines, dialog.FormatInputRow(i18n.T("conns.site_editor.name_label"), ed.nameInput, innerW, ed.focus == 0))
+		lines = append(lines, dialog.FormatInputRow(i18n.T("conns.site_editor.name_label"), ed.nameInput.Snapshot(), innerW, ed.focus == 0))
 		lay.urlRow = len(lines)
-		lines = append(lines, dialog.FormatInputRow(i18n.T("conns.site_editor.url_label"), ed.urlInput, innerW, ed.focus == 1))
+		lines = append(lines, dialog.FormatInputRow(i18n.T("conns.site_editor.url_label"), ed.urlInput.Snapshot(), innerW, ed.focus == 1))
 		if ed.errText != "" {
 			lines = append(lines, errStyle.Render(common.TruncateDisplay(ed.errText, innerW)))
 		}

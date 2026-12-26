@@ -17,7 +17,7 @@ type groupTestURLModal struct {
 	open      bool
 	group     string
 	globalURL string
-	input     textinput.Model
+	input     common.TextInput
 	errText   string
 	saving    bool
 }
@@ -39,7 +39,7 @@ func newGroupTestURLModal(group, currentURL, globalURL string) groupTestURLModal
 		open:      true,
 		group:     group,
 		globalURL: globalURL,
-		input:     ti,
+		input:     common.TextInput{Model: &ti},
 	}
 }
 
@@ -119,7 +119,7 @@ func layoutGroupTestURLDialog(m groupTestURLModal, width, height int) dialog.Mod
 		common.TruncateDisplay(fmt.Sprintf("%s %s", labelStyle.Render(i18n.T("nodes.group_url.group")+":"), m.group), innerW),
 		common.TruncateDisplay(fmt.Sprintf("%s %s", mutedStyle.Render(i18n.T("nodes.group_url.global_default")+":"), m.globalURL), innerW),
 		"",
-		dialog.FormatInputRow(i18n.T("nodes.group_url.url_label"), m.input, innerW, true),
+		dialog.FormatInputRow(i18n.T("nodes.group_url.url_label"), m.input.Snapshot(), innerW, true),
 		mutedStyle.Render(common.TruncateDisplay(i18n.T("nodes.group_url.clear_hint"), innerW)),
 	}
 	if m.errText != "" {

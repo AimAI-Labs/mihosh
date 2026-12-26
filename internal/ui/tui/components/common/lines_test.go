@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -29,6 +30,20 @@ func TestLineLayoutMatchesTerminalWidths(t *testing.T) {
 	hints := []InlineHelpHint{{Key: "↑↓", Desc: "切换"}, {Key: "?", Desc: "Help"}, {Key: "↵", Desc: "确定"}}
 	if InlineHintsWidth(hints) != lipgloss.Width(FormatInlineHintRow(hints)) {
 		t.Fatal("hint measurements differ from rendered text")
+	}
+}
+
+func TestFilterListInputDoesNotChangePreviousFrame(t *testing.T) {
+	list := NewFilterList()
+	initial := list
+	list.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	list.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("测")})
+	focused := list
+	list.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	list.ResetFilter()
+	if initial.FilterMode() || initial.FilterValue() != "" || !focused.filterInput.Focused() ||
+		focused.FilterValue() != "测" || list.FilterMode() || list.FilterValue() != "" {
+		t.Fatal("editing or resetting a filter changed a different frame")
 	}
 }
 

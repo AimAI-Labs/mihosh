@@ -40,7 +40,7 @@ func (d dnsQueryView) popup(width, height int) (dialog.Dialog, dnsPopupLayout) {
 	dimStyle := common.DimStyle()
 
 	// Domain input row
-	in := d.input
+	in := d.input.Snapshot()
 	domainLabel := i18n.T("conns.dns.domain_label") + ": "
 	if innerWidth < lipgloss.Width(domainLabel)+8 {
 		domainLabel = ""

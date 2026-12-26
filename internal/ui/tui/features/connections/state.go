@@ -358,6 +358,10 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 	if s.selectionCleared {
 		selected = -1
 	}
+	var filterInput string
+	if s.filterList.FilterMode() {
+		filterInput = s.filterList.FilterView()
+	}
 	return PageState{
 		Connections:          s.visibleConnections(),
 		Width:                width,
@@ -365,7 +369,7 @@ func (s State) ToPageState(chartData *model.ChartData, width, height int) PageSt
 		SelectedIndex:        selected,
 		ScrollTop:            s.filterList.ScrollTop,
 		FilterText:           s.filterList.FilterValue(),
-		FilterInput:          s.filterList.FilterView(),
+		FilterInput:          filterInput,
 		FilterMode:           s.filterList.FilterMode(),
 		DetailMode:           s.connDetailMode,
 		SelectedConnection:   s.connDetailSnapshot,

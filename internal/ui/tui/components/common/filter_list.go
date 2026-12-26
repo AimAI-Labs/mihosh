@@ -14,17 +14,17 @@ type FilterList struct {
 	ItemCount  int
 
 	filterMode  bool
-	filterInput textinput.Model
+	filterInput TextInput
 }
 
 // NewFilterList 初始化一个新的过滤列表
-func NewFilterList() FilterList {
+func NewFilterList() FilterList { return FilterList{} }
+
+func newFilterInput() textinput.Model {
 	ti := textinput.New()
 	ti.Placeholder = "filter..."
 	ti.CharLimit = 100
-	return FilterList{
-		filterInput: ti,
-	}
+	return ti
 }
 
 // Update 处理列表的按键事件
@@ -55,11 +55,17 @@ func (m *FilterList) Update(msg tea.Msg) (bool, tea.Cmd) {
 		switch {
 		case msg.String() == "/":
 			m.filterMode = true
-			m.filterInput.Focus()
+			if m.filterInput.Model == nil {
+				input := newFilterInput()
+				input.Focus()
+				m.filterInput.Model = &input
+			} else {
+				m.filterInput.Focus()
+			}
 			return true, nil
 		case key.Matches(msg, Keys.Escape):
 			if m.filterInput.Value() != "" {
-				m.filterInput.Reset()
+				m.filterInput.Edit().Reset()
 				m.Cursor = 0
 				m.ScrollTop = 0
 				return true, nil
@@ -121,7 +127,10 @@ func (m *FilterList) FilterValue() string {
 }
 
 func (m *FilterList) FilterView() string {
-	return m.filterInput.View()
+	if m.filterInput.Model == nil {
+		return newFilterInput().View()
+	}
+	return m.filterInput.Snapshot().View()
 }
 
 func (m FilterList) FilterMode() bool {
@@ -129,7 +138,9 @@ func (m FilterList) FilterMode() bool {
 }
 
 func (m *FilterList) ResetFilter() {
-	m.filterInput.Reset()
+	if m.filterInput.Model != nil {
+		m.filterInput.Edit().Reset()
+	}
 	m.Cursor = 0
 	m.ScrollTop = 0
 }

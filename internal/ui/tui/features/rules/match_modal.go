@@ -18,7 +18,7 @@ import (
 
 type ruleMatchModal struct {
 	open   bool
-	input  textinput.Model
+	input  common.TextInput
 	result *domainrules.MatchResult
 }
 
@@ -28,7 +28,7 @@ func newRuleMatchModal() ruleMatchModal {
 	ti.CharLimit = 256
 	ti.Width = 48
 	ti.Focus()
-	return ruleMatchModal{open: true, input: ti}
+	return ruleMatchModal{open: true, input: common.TextInput{Model: &ti}}
 }
 
 func (s State) handleRuleMatchModalKey(msg tea.KeyMsg) (State, tea.Cmd) {
@@ -55,7 +55,7 @@ func layoutRuleMatchDialog(m ruleMatchModal, width, height int) dialog.ModalLayo
 	warnStyle := lipgloss.NewStyle().Foreground(theme.Resolve(common.TokyoYellow()))
 
 	lines := []string{
-		dialog.FormatInputRow(i18n.T("rules.match.target_label"), m.input, innerW, true),
+		dialog.FormatInputRow(i18n.T("rules.match.target_label"), m.input.Snapshot(), innerW, true),
 		mutedStyle.Render(common.TruncateDisplay(i18n.T("rules.match.input_hint"), innerW)),
 	}
 

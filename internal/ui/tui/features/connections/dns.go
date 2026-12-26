@@ -16,7 +16,7 @@ import (
 type dnsQueryView struct {
 	open          bool
 	width, height int
-	input         textinput.Model
+	input         common.TextInput
 	typeIdx       int
 	loading       bool
 	lastDomain    string
@@ -26,17 +26,19 @@ type dnsQueryView struct {
 	scroll        int
 }
 
-func newDNSInput() textinput.Model {
+func newDNSInput() common.TextInput {
 	in := textinput.New()
 	in.Placeholder = i18n.T("conns.dns.domain_placeholder")
 	in.CharLimit = 253
 	in.Width = 44
-	return in
+	return common.TextInput{Model: &in}
 }
 
 func (s *State) openDNSQuery() tea.Cmd {
-	if s.dns.input.CharLimit == 0 {
+	if s.dns.input.Model == nil {
 		s.dns.input = newDNSInput()
+	} else {
+		s.dns.input.Edit()
 	}
 	s.dns.input.Placeholder = i18n.T("conns.dns.domain_placeholder")
 	s.dns.open = true
@@ -45,7 +47,7 @@ func (s *State) openDNSQuery() tea.Cmd {
 		s.dns.input.SetValue(conn.Metadata.Host)
 		s.dns.input.CursorEnd()
 	}
-	s.dns.input.Focus()
+	s.dns.input.Model.Focus()
 	return textinput.Blink
 }
 

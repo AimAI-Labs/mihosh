@@ -6,6 +6,7 @@ import (
 
 	"github.com/AimAI-Labs/mihosh/internal/app/service"
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -44,9 +45,9 @@ const (
 // State owns the modal state for the full-path routing X-ray diagnostic.
 type State struct {
 	Open          bool
-	input         textinput.Model
-	portInput     textinput.Model
-	processInput  textinput.Model
+	input         common.TextInput
+	portInput     common.TextInput
+	processInput  common.TextInput
 	recordTypeIdx int
 	editField     int
 	editing       bool
@@ -64,26 +65,26 @@ type State struct {
 }
 
 func (s *State) ensureInputs() {
-	if s.input.Prompt == "" {
+	if s.input.Model == nil {
 		ti := textinput.New()
 		ti.Prompt = "> "
 		ti.CharLimit = 256
 		ti.Placeholder = i18n.T("trace.placeholder")
-		s.input = ti
+		s.input = common.TextInput{Model: &ti}
 	}
-	if s.portInput.CharLimit == 0 {
+	if s.portInput.Model == nil {
 		pi := textinput.New()
 		pi.Prompt = ""
 		pi.CharLimit = 5
 		pi.Placeholder = "443"
-		s.portInput = pi
+		s.portInput = common.TextInput{Model: &pi}
 	}
-	if s.processInput.CharLimit == 0 {
+	if s.processInput.Model == nil {
 		pr := textinput.New()
 		pr.Prompt = ""
 		pr.CharLimit = 128
 		pr.Placeholder = "curl"
-		s.processInput = pr
+		s.processInput = common.TextInput{Model: &pr}
 	}
 }
 
@@ -128,13 +129,11 @@ func (s *State) blurAll() {
 
 // NewState initializes a closed trace modal state.
 func NewState(client *service.Client, proxyURL string, timeout int) State {
-	s := State{
+	return State{
 		client:   client,
 		proxyURL: proxyURL,
 		timeout:  timeout,
 	}
-	s.ensureInputs()
-	return s
 }
 
 // Configure updates controller binding and access guards.
@@ -154,7 +153,7 @@ func (s State) Show(target string) (State, tea.Cmd) {
 	s.Open = true
 	s.scroll = 0
 	s.errText = ""
-	s.input.SetValue(trimmed)
+	s.input.Edit().SetValue(trimmed)
 	s.input.Placeholder = i18n.T("trace.placeholder")
 	if trimmed == "" {
 		s.editing = true

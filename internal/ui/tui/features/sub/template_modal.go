@@ -14,7 +14,7 @@ import (
 
 type templateModal struct {
 	open       bool
-	nameInput  textinput.Model
+	nameInput  common.TextInput
 	errText    string
 	submitting bool
 }
@@ -31,7 +31,7 @@ func newTemplateModal() templateModal {
 	ti.CharLimit = 64
 	ti.Placeholder = i18n.T("sub.template.placeholder")
 	ti.Focus()
-	return templateModal{open: true, nameInput: ti}
+	return templateModal{open: true, nameInput: common.TextInput{Model: &ti}}
 }
 
 func (s State) handleTemplateKey(msg tea.KeyMsg) (State, tea.Cmd) {
@@ -68,7 +68,7 @@ func (s State) handleTemplateKey(msg tea.KeyMsg) (State, tea.Cmd) {
 func layoutTemplateModal(m templateModal, width, height int) dialog.ModalLayout {
 	panelW := dialog.PanelWidth(width, 60)
 	innerW := max(20, panelW-4)
-	input := m.nameInput
+	input := m.nameInput.Snapshot()
 	input.Width = max(12, innerW-4)
 
 	lines := []string{
