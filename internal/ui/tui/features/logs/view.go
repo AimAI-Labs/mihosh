@@ -1,9 +1,9 @@
 package logs
 
 import (
-	"fmt"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
@@ -24,7 +24,7 @@ const (
 )
 
 // 日志级别列表
-var logLevels = []string{"debug", "info", "warning", "error", "silent"}
+var logLevels = [...]string{"debug", "info", "warning", "error", "silent"}
 
 // logLevelColors 返回日志级别颜色映射（动态构建，支持主题热切换）
 func logLevelColors() map[string]lipgloss.Color {
@@ -369,9 +369,10 @@ func renderLogList(state PageState) string {
 	window := common.ResolveListWindow(len(state.FilteredLogIndices), state.SelectedLog, state.ScrollTop, logListHeight(state.Height))
 	lines := make([]string, 0, window.End-window.Start)
 
+	var parts logEntryParts
 	for i := window.Start; i < window.End; i++ {
 		log := state.Logs[state.FilteredLogIndices[i]]
-		line := RenderLogEntry(log, i == window.Selected, state.Width, state.HScrollOffset)
+		line := parts.render(log, i == window.Selected, state.Width, state.HScrollOffset)
 		lines = append(lines, line)
 	}
 
@@ -380,18 +381,38 @@ func renderLogList(state PageState) string {
 
 // RenderLogEntry 渲染单条日志
 func RenderLogEntry(log model.LogEntry, selected bool, maxWidth int, hOffset int) string {
-	color := logLevelColors()[log.Type]
+	var parts logEntryParts
+	return parts.render(log, selected, maxWidth, hOffset)
+}
+
+// 复用本次绘制中相同的时间和级别标签，下一帧自动采用最新主题。
+type logEntryParts struct {
+	levels          [len(logLevels)]string
+	clock, timePart string
+}
+
+func (p *logEntryParts) level(label string) string {
+	i := getLogLevelIndex(label)
+	known := logLevels[i] == label
+	if known && p.levels[i] != "" {
+		return p.levels[i]
+	}
+	color := logLevelColors()[label]
 	if color == "" {
 		color = common.TokyoMuted()
 	}
+	part := lipgloss.NewStyle().Foreground(color).Width(logsLevelWidth).Render(strings.ToUpper(label))
+	if known {
+		p.levels[i] = part
+	}
+	return part
+}
 
-	levelStyle := lipgloss.NewStyle().
-		Foreground(color).
-		Width(logsLevelWidth)
-
+func (p *logEntryParts) render(log model.LogEntry, selected bool, maxWidth, hOffset int) string {
 	timeStr := log.Timestamp.Format("15:04:05")
-	timePart := common.DimStyle().Render(timeStr)
-
+	if p.clock != timeStr {
+		p.clock, p.timePart = timeStr, common.DimStyle().Render(timeStr)
+	}
 	contentStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
 
 	content := log.Payload
@@ -407,40 +428,34 @@ func RenderLogEntry(log model.LogEntry, selected bool, maxWidth int, hOffset int
 	}
 
 	if hOffset > 0 {
-		var b strings.Builder
-		w := 0
-		for _, r := range content {
-			rw := runewidth.RuneWidth(r)
-			if w+rw <= hOffset {
-				w += rw
-				continue
+		start := len(content)
+		for i, r := range content {
+			hOffset -= runewidth.RuneWidth(r)
+			if hOffset < 0 {
+				start = i
+				break
 			}
-			w += rw
-			b.WriteRune(r)
 		}
-		content = b.String()
+		content = content[start:]
+		if !utf8.ValidString(content) {
+			content = string([]rune(content))
+		}
 	}
 
-	content = runewidth.Truncate(content, usableWidth, "")
-
-	line := fmt.Sprintf("%s %s %s",
-		timePart,
-		levelStyle.Render(strings.ToUpper(log.Type)),
-		contentStyle.Render(content),
-	)
-
+	if len(content) > usableWidth {
+		content = runewidth.Truncate(content, usableWidth, "")
+	}
+	line := p.timePart + " " + p.level(log.Type) + " " + contentStyle.Render(content)
 	if selected {
-		line = common.SymbolSelectActive + line
-		line = lipgloss.NewStyle().
-			Background(common.TokyoSelected()).
-			Width(maxWidth).
-			Render(line)
-	} else {
-		line = common.SymbolSelectInactive + line
-		line = lipgloss.NewStyle().
-			Width(maxWidth).
-			Render(line)
+		return lipgloss.NewStyle().Background(common.TokyoSelected()).Width(maxWidth).Render(common.SymbolSelectActive + line)
 	}
 
-	return line
+	line = common.SymbolSelectInactive + line
+	// 普通单行仅需补齐右侧空格。换行、制表符及需要折行的内容交给 Lip Gloss。
+	if utf8.ValidString(line) && !strings.ContainsAny(line, "\r\n\t") && !strings.Contains(content, "\x1b") && !strings.Contains(log.Type, "\x1b") {
+		if pad := maxWidth - ansi.StringWidth(line); pad >= 0 {
+			return line + strings.Repeat(" ", pad)
+		}
+	}
+	return lipgloss.NewStyle().Width(maxWidth).Render(line)
 }
