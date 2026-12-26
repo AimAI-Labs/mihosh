@@ -189,12 +189,21 @@ func FormatInlineHintRow(hints []InlineHelpHint) string {
 	return strings.Join(parts, sep)
 }
 
+// InlineHintsWidth 布局和点击检测只需要文字宽度，不必渲染带样式的菜单。
+func InlineHintsWidth(hints []InlineHelpHint) int {
+	w := max(0, len(hints)-1) * 3
+	for _, h := range hints {
+		w += ansi.StringWidth(h.Key + " " + h.Desc)
+	}
+	return w
+}
+
 // WrapInlineHints groups complete items by display width while keeping their order.
 func WrapInlineHints(hints []InlineHelpHint, width int) [][]InlineHelpHint {
 	var rows [][]InlineHelpHint
 	start, used := 0, 0
 	for i, hint := range hints {
-		itemWidth := lipgloss.Width(hint.Key + " " + hint.Desc)
+		itemWidth := ansi.StringWidth(hint.Key + " " + hint.Desc)
 		if i > start {
 			if used+3+itemWidth > width {
 				rows = append(rows, hints[start:i])
@@ -218,7 +227,7 @@ func InlineHintAt(hints []InlineHelpHint, x, width int) (InlineHelpHint, bool) {
 	}
 	start := 0
 	for _, hint := range hints {
-		end := start + lipgloss.Width(hint.Key+" "+hint.Desc)
+		end := start + ansi.StringWidth(hint.Key+" "+hint.Desc)
 		if x >= start && x < end && hint.Clickable() {
 			return hint, true
 		}
@@ -229,7 +238,7 @@ func InlineHintAt(hints []InlineHelpHint, x, width int) (InlineHelpHint, bool) {
 
 // FitInlineHints 将条目裁切到 maxWidth 内，优先保留可点击菜单项和末尾的帮助/取消项。
 func FitInlineHints(hints []InlineHelpHint, maxWidth int) []InlineHelpHint {
-	if len(hints) == 0 || maxWidth <= 0 || lipgloss.Width(FormatInlineHintRow(hints)) <= maxWidth {
+	if len(hints) == 0 || maxWidth <= 0 || InlineHintsWidth(hints) <= maxWidth {
 		return hints
 	}
 	fitted := make([]InlineHelpHint, 0, len(hints))
@@ -241,15 +250,15 @@ func FitInlineHints(hints []InlineHelpHint, maxWidth int) []InlineHelpHint {
 	if len(fitted) == 0 {
 		fitted = append(fitted, hints...)
 	}
-	if lipgloss.Width(FormatInlineHintRow(fitted)) <= maxWidth || len(fitted) == 1 {
-		return fitted
-	}
+	w := InlineHintsWidth(fitted)
 	last := fitted[len(fitted)-1]
-	prefix := append([]InlineHelpHint(nil), fitted[:len(fitted)-1]...)
-	for len(prefix) > 0 && lipgloss.Width(FormatInlineHintRow(append(append([]InlineHelpHint(nil), prefix...), last))) > maxWidth {
-		prefix = prefix[:len(prefix)-1]
+	for len(fitted) > 1 && w > maxWidth {
+		prev := fitted[len(fitted)-2]
+		w -= 3 + ansi.StringWidth(prev.Key+" "+prev.Desc)
+		fitted = fitted[:len(fitted)-1]
+		fitted[len(fitted)-1] = last
 	}
-	return append(prefix, last)
+	return fitted
 }
 
 // ResolveInlineHelpHit 检测 (x, y) 是否命中右下角内联菜单中的某个可点击条目。
@@ -257,7 +266,7 @@ func ResolveInlineHelpHit(hints []InlineHelpHint, x, y, width, height int) (Inli
 	if len(hints) == 0 || width <= 0 || height <= 0 || y != height-1 || x < 0 || x >= width {
 		return InlineHelpHint{}, false
 	}
-	panelW := lipgloss.Width(FormatInlineHintRow(hints))
+	panelW := InlineHintsWidth(hints)
 	startCol := width - panelW - 1
 	if startCol < 0 {
 		startCol = 0

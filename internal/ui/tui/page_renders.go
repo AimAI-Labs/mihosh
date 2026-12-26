@@ -91,7 +91,7 @@ func wrapPageHelp(hints []common.InlineHelpHint, width, firstWidth int) [][]comm
 		return common.WrapInlineHints(hints, width)
 	}
 	first := common.WrapInlineHints(hints, firstWidth)[0]
-	if lipgloss.Width(common.FormatInlineHintRow(first)) > firstWidth {
+	if common.InlineHintsWidth(first) > firstWidth {
 		first = nil
 	}
 	return append([][]common.InlineHelpHint{first}, common.WrapInlineHints(hints[len(first):], width)...)
