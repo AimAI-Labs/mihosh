@@ -67,6 +67,7 @@ type State struct {
 	runtimeDisabled  map[int]bool
 	hitCounts        map[string]int
 	seenConnIDs      []string
+	seenConnHead     int
 	seenConnSet      map[string]struct{}
 	hitSortMode      int // 0=default, 1=hits desc, 2=hits only
 	matchModal       ruleMatchModal
@@ -433,7 +434,8 @@ func (s State) RecordConnectionHits(conns []model.Connection) State {
 	}
 	const maxSeenIDs = 4096
 	changed := false
-	for _, conn := range conns {
+	for i := range conns {
+		conn := &conns[i]
 		if conn.Rule == "" {
 			continue
 		}
@@ -441,12 +443,13 @@ func (s State) RecordConnectionHits(conns []model.Connection) State {
 			if _, ok := s.seenConnSet[conn.ID]; ok {
 				continue
 			}
-			if len(s.seenConnIDs) >= maxSeenIDs {
-				evict := s.seenConnIDs[0]
-				s.seenConnIDs = s.seenConnIDs[1:]
-				delete(s.seenConnSet, evict)
+			if len(s.seenConnIDs) == maxSeenIDs {
+				delete(s.seenConnSet, s.seenConnIDs[s.seenConnHead])
+				s.seenConnIDs[s.seenConnHead] = conn.ID
+				s.seenConnHead = (s.seenConnHead + 1) % maxSeenIDs
+			} else {
+				s.seenConnIDs = append(s.seenConnIDs, conn.ID)
 			}
-			s.seenConnIDs = append(s.seenConnIDs, conn.ID)
 			s.seenConnSet[conn.ID] = struct{}{}
 		}
 		s.recordSingleRuleHit(conn.Rule, conn.RulePayload)
