@@ -850,7 +850,7 @@ func (s State) findConnectionByName(name string) *model.Connection {
 	if s.Connections != nil {
 		for i := range s.Connections.Connections {
 			conn := &s.Connections.Connections[i]
-			if s.topNKey(*conn) == name || conn.Metadata.Process == name || conn.Metadata.Host == name || conn.Metadata.DestinationIP == name {
+			if s.topNKey(conn) == name || conn.Metadata.Process == name || conn.Metadata.Host == name || conn.Metadata.DestinationIP == name {
 				return conn
 			}
 		}
@@ -860,7 +860,7 @@ func (s State) findConnectionByName(name string) *model.Connection {
 	closed := s.ClosedConnections()
 	for i := range closed {
 		conn := &closed[i]
-		if s.topNKey(*conn) == name || conn.Metadata.Process == name || conn.Metadata.Host == name || conn.Metadata.DestinationIP == name {
+		if s.topNKey(conn) == name || conn.Metadata.Process == name || conn.Metadata.Host == name || conn.Metadata.DestinationIP == name {
 			return conn
 		}
 	}

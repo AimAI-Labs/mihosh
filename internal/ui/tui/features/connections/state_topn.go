@@ -1,8 +1,9 @@
 package connections
 
 import (
+	"cmp"
 	"maps"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ type topNCache struct {
 	connGen  uint64
 	dim      components.TopNDimension
 	lastCalc time.Time
+	within   time.Duration
 }
 
 // ResolveDeviceLabel formats a LAN source IP with its configured alias when present.
@@ -62,7 +64,7 @@ func (s State) CalculateTopN(n int, within time.Duration) []components.TopNItem 
 
 	if s.topNCache != nil {
 		now := time.Now()
-		if s.topNCache.connGen == s.connGen && s.topNCache.dim == s.topNDim && s.topNCache.items != nil && now.Sub(s.topNCache.lastCalc) < time.Second {
+		if s.topNCache.connGen == s.connGen && s.topNCache.dim == s.topNDim && s.topNCache.within == within && s.topNCache.items != nil && now.Sub(s.topNCache.lastCalc) < time.Second {
 			fullItems = s.topNCache.items
 		} else {
 			fullItems = s.calculateTopNUncached(0, within)
@@ -70,6 +72,7 @@ func (s State) CalculateTopN(n int, within time.Duration) []components.TopNItem 
 			s.topNCache.connGen = s.connGen
 			s.topNCache.dim = s.topNDim
 			s.topNCache.lastCalc = now
+			s.topNCache.within = within
 		}
 	} else {
 		fullItems = s.calculateTopNUncached(0, within)
@@ -86,7 +89,7 @@ type topNAgg struct {
 	conns int
 }
 
-func (s State) topNKey(conn model.Connection) string {
+func (s *State) topNKey(conn *model.Connection) string {
 	switch s.topNDim {
 	case components.TopNByDevice:
 		if label := ResolveDeviceLabel(conn.Metadata.SourceIP, s.deviceAliases); label != "" {
@@ -118,12 +121,12 @@ func (s State) topNKey(conn model.Connection) string {
 	}
 }
 
-// calculateTopNUncached 实际计算 Top N，使用 sort.Slice 优化排序
+// calculateTopNUncached 按流量从高到低汇总，流量相同时按名称排序
 func (s State) calculateTopNUncached(n int, within time.Duration) []components.TopNItem {
 	stats := make(map[string]topNAgg)
 	now := time.Now()
 
-	accumulate := func(conn model.Connection) {
+	accumulate := func(conn *model.Connection) {
 		key := s.topNKey(conn)
 		if key == "" {
 			return
@@ -136,8 +139,8 @@ func (s State) calculateTopNUncached(n int, within time.Duration) []components.T
 
 	// 汇总活跃连接
 	if s.Connections != nil {
-		for _, conn := range s.Connections.Connections {
-			accumulate(conn)
+		for i := range s.Connections.Connections {
+			accumulate(&s.Connections.Connections[i])
 		}
 	}
 
@@ -146,23 +149,22 @@ func (s State) calculateTopNUncached(n int, within time.Duration) []components.T
 		idx := (s.closedHead - 1 - i + common.ClosedConnCap) % common.ClosedConnCap
 		closedTime := s.closedTimes[idx]
 		if now.Sub(closedTime) <= within {
-			accumulate(s.closedConns[idx])
+			accumulate(&s.closedConns[idx])
 		}
 	}
 
-	var items []components.TopNItem
+	items := make([]components.TopNItem, 0, len(stats))
 	for k, v := range stats {
 		if k != "" && v.bytes > 0 {
 			items = append(items, components.TopNItem{Name: k, TotalBytes: v.bytes, ConnCount: v.conns})
 		}
 	}
 
-	// 排序: 使用标准库 sort.Slice
-	sort.Slice(items, func(i, j int) bool {
-		if items[i].TotalBytes != items[j].TotalBytes {
-			return items[i].TotalBytes > items[j].TotalBytes
+	slices.SortFunc(items, func(a, b components.TopNItem) int {
+		if a.TotalBytes != b.TotalBytes {
+			return cmp.Compare(b.TotalBytes, a.TotalBytes)
 		}
-		return items[i].Name < items[j].Name
+		return strings.Compare(a.Name, b.Name)
 	})
 
 	if n > 0 && len(items) > n {
