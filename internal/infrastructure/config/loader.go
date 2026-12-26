@@ -469,17 +469,20 @@ func loadLocked() (*Config, error) {
 		return nil, err
 	}
 
-	cfg.DeviceAliases = readYAMLTopLevelStringMap(raw, "device_aliases")
-	cfg.GroupTestURLs = readYAMLTopLevelStringMap(raw, "group_test_urls")
+	// Viper 会规范化映射键。需要保留大小写的两个映射共用一次原始 YAML 解析。
+	var parsed map[string]yaml.Node
+	if reader.IsSet("device_aliases") || reader.IsSet("group_test_urls") {
+		if err := yaml.Unmarshal(raw, &parsed); err != nil {
+			parsed = nil
+		}
+	}
+	cfg.DeviceAliases = readYAMLTopLevelStringMap(parsed, "device_aliases")
+	cfg.GroupTestURLs = readYAMLTopLevelStringMap(parsed, "group_test_urls")
 	restoreSubscriptionUsage(reader, &cfg)
 	return &cfg, nil
 }
 
-func readYAMLTopLevelStringMap(raw []byte, key string) map[string]string {
-	var parsed map[string]yaml.Node
-	if err := yaml.Unmarshal(raw, &parsed); err != nil {
-		return nil
-	}
+func readYAMLTopLevelStringMap(parsed map[string]yaml.Node, key string) map[string]string {
 	node, ok := parsed[key]
 	if !ok {
 		return nil
