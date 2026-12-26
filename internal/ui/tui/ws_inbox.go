@@ -24,7 +24,7 @@ type wsInbox struct {
 	mu      sync.Mutex
 	wake    chan struct{}
 	pending messages.CoreWSBatchMsg
-	logs    [common.LogsCap]model.LogEntry
+	logs    []model.LogEntry
 	logHead int
 	logSize int
 	logDue  time.Time
@@ -62,6 +62,12 @@ func (b *wsInbox) publish(generation uint64, msg tea.Msg) {
 	case service.WSStatus:
 		b.pending.Status[msg.Stream] = &msg
 	case messages.LogsWSMsg:
+		if b.logSize == len(b.logs) && b.logSize < common.LogsCap {
+			// 仅在队列满且尚未覆盖旧记录时扩容，常规小批量无需常驻整个窗口。
+			buf := make([]model.LogEntry, min(common.LogsCap, max(16, 2*b.logSize)))
+			copy(buf, b.logs)
+			b.logs, b.logHead = buf, b.logSize
+		}
 		now := time.Now()
 		b.logs[b.logHead] = model.LogEntry{Type: msg.LogType, Payload: boundLogPayload(msg.Payload), Timestamp: now}
 		b.logHead = (b.logHead + 1) % len(b.logs)
@@ -93,7 +99,7 @@ func boundLogPayload(payload string) string {
 }
 
 func (b *wsInbox) clearLogs() {
-	clear(b.logs[:])
+	clear(b.logs[:b.logSize])
 	b.logHead, b.logSize = 0, 0
 	b.logDue = time.Time{}
 }
