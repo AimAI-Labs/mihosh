@@ -1,8 +1,8 @@
 package api
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"math/rand/v2"
 	"net"
@@ -339,7 +339,7 @@ func readWSStream[T any](ctx context.Context, baseURL, wsURL string, generation 
 		return false, ErrStreamDisconnected
 	}
 	// Closing the TCP connection on cancellation also interrupts a handshake
-	// blocked after dialing and an established stream blocked in ReadMessage.
+	// blocked after dialing and an established stream blocked in NextReader.
 	var stopClose func() bool
 	// Mihomo's log feed can be silent indefinitely and does not read WebSocket
 	// pings. Probe that connection at the TCP layer and use data deadlines for
@@ -372,8 +372,19 @@ func readWSStream[T any](ctx context.Context, baseURL, wsURL string, generation 
 	} else {
 		_ = conn.SetReadDeadline(time.Now().Add(idle))
 	}
+	// 只复用本流的读缓冲区。解码结果交给收件箱后仍由消费者独占。
+	var message bytes.Buffer
+	var nextSize int
 	for ctx.Err() == nil {
-		_, message, err := conn.ReadMessage()
+		_, reader, err := conn.NextReader()
+		if err == nil {
+			message.Reset()
+			if nextSize > 0 {
+				message.Grow(nextSize)
+				nextSize = 0
+			}
+			_, err = message.ReadFrom(reader)
+		}
 		if err != nil {
 			if errors.Is(err, websocket.ErrReadLimit) {
 				return healthy, ErrResponseTooLarge
@@ -385,7 +396,15 @@ func readWSStream[T any](ctx context.Context, baseURL, wsURL string, generation 
 			return healthy, ErrStreamDisconnected
 		}
 		var data T
-		if json.Unmarshal(message, &data) == nil && ctx.Err() == nil {
+		err = decodeSnapshot(message.Bytes(), &data)
+		// 大快照只保留下一次扩容的提示。空闲时释放缓冲区，连续大帧也无需反复扩容。
+		if message.Cap() > 1<<20 || message.Cap() > 64<<10 && message.Len() < message.Cap()/4 {
+			if message.Len() > 512<<10 {
+				nextSize = min(int(readLimit), message.Len()+message.Len()/16) + bytes.MinRead
+			}
+			message = bytes.Buffer{}
+		}
+		if err == nil && ctx.Err() == nil {
 			if idle > 0 {
 				_ = conn.SetReadDeadline(time.Now().Add(idle))
 			}

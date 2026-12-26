@@ -1,12 +1,15 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 )
@@ -38,6 +41,44 @@ func TestControllerBodyLimitIndependentOfContentLength(t *testing.T) {
 			} else if err != nil || string(data) != body {
 				t.Fatalf("read %q with declared length %d: %v", data, length, err)
 			}
+		}
+	}
+}
+
+func TestWSStreamTransfersIndependentSnapshots(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		payload := strings.Repeat("x", 1<<20)
+		for i, id := range []string{"first", "second", "third", "last"} {
+			if i == 2 {
+				payload = ""
+			}
+			if err := conn.WriteJSON(ConnectionsData{Connections: []model.Connection{{ID: id, RulePayload: payload}}}); err != nil {
+				return
+			}
+		}
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var snapshots []ConnectionsData
+	healthy, _ := readWSStream(ctx, server.URL, "ws"+strings.TrimPrefix(server.URL, "http"), 7, maxControllerSnapshot, time.Second*3, func() {}, func(data ConnectionsData, generation uint64) {
+		if generation != 7 {
+			t.Fatal("wrong generation")
+		}
+		snapshots = append(snapshots, data)
+	})
+	if !healthy || len(snapshots) != 4 {
+		t.Fatalf("got %d snapshots", len(snapshots))
+	}
+	for i, id := range []string{"first", "second", "third", "last"} {
+		rows := snapshots[i].Connections
+		if len(rows) != 1 || rows[0].ID != id || (len(rows[0].RulePayload) == 1<<20) != (i < 2) {
+			t.Fatalf("snapshot %d changed when the stream buffer was reused", i)
 		}
 	}
 }
