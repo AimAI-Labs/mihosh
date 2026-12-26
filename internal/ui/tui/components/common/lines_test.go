@@ -31,3 +31,13 @@ func TestLineLayoutMatchesTerminalWidths(t *testing.T) {
 		t.Fatal("hint measurements differ from rendered text")
 	}
 }
+
+func TestContainsLowerMatchesUnicodeLowercase(t *testing.T) {
+	for _, field := range []string{"", "Chrome.EXE", "大写ÄÖ", "Kelvin", "A\xff", strings.Repeat("AB", 68)} {
+		for _, word := range []string{"", "a", "exe", "äö", "kelvin", "ab", "\uFFFD"} {
+			if ContainsLower(field, word) != strings.Contains(strings.ToLower(field), word) {
+				t.Fatalf("inconsistent match for %q in %q", word, field)
+			}
+		}
+	}
+}

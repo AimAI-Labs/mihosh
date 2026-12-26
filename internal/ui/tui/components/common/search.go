@@ -68,14 +68,14 @@ func (q *SearchQuery) Edit(msg tea.KeyMsg) bool {
 		q.Text = string(runes[:len(runes)-1])
 	default:
 		if msg.Paste && len(msg.Runes) > 0 {
-			added := false
+			var pasted strings.Builder
 			for _, r := range msg.Runes {
 				if r >= 32 {
-					q.Text += string(r)
-					added = true
+					pasted.WriteRune(r)
 				}
 			}
-			return added
+			q.Text += pasted.String()
+			return pasted.Len() > 0
 		}
 		input := []rune(msg.String())
 		if len(input) != 1 || input[0] < 32 {
@@ -104,11 +104,16 @@ func (q SearchQuery) Matcher(mode SearchMatchMode) func(string) bool {
 		re, err := regexp.Compile("(?i)" + q.Text)
 		return func(text string) bool { return err == nil && re.MatchString(text) }
 	case SearchFuzzy:
-		return func(text string) bool { return FuzzyMatch(q.Text, text) }
+		pattern := strings.ToLower(q.Text)
+		return func(text string) bool { return fuzzyMatchLower(pattern, text) }
 	default:
 		keywords := []string{strings.ToLower(q.Text)}
 		if mode == MatchAllKeywords {
 			keywords = strings.Fields(keywords[0])
+		}
+		if len(keywords) == 1 {
+			word := keywords[0]
+			return func(text string) bool { return ContainsLower(text, word) }
 		}
 		return func(text string) bool {
 			text = strings.ToLower(text)
