@@ -77,12 +77,12 @@ func RenderNodesPage(state PageState) string {
 	areaHeight := cardAreaHeight(state)
 	var bodyArea string
 	if state.Layout == LayoutColumns {
-		bodyArea = clampToLines(renderColumnsArea(state, areaHeight), areaHeight)
+		bodyArea = common.ClampHeight(renderColumnsArea(state, areaHeight), areaHeight)
 	} else {
-		bodyArea = clampToLines(renderCardArea(state, areaHeight), areaHeight)
+		bodyArea = common.ClampHeight(renderCardArea(state, areaHeight), areaHeight)
 	}
 
-	mainContent := lipgloss.JoinVertical(lipgloss.Left, topBar, renderSortLabel(state), bodyArea, footerLine)
+	mainContent := common.JoinLines(topBar, renderSortLabel(state), bodyArea, footerLine)
 
 	if state.ProviderPanel.Open {
 		mainContent = state.ProviderPanel.Overlay(mainContent, state.Width, state.Height)
@@ -98,22 +98,6 @@ func RenderNodesPage(state PageState) string {
 		mainContent = dialog.New(modal, state.Width, state.Height).Clipped().Overlay(mainContent, true)
 	}
 	return mainContent
-}
-
-// clampToLines 将字符串精确约束为 h 行：不足时末尾补空行，超出时截断。
-func clampToLines(content string, h int) string {
-	if h <= 0 {
-		return content
-	}
-	lines := strings.Split(content, "\n")
-	if len(lines) < h {
-		for len(lines) < h {
-			lines = append(lines, "")
-		}
-	} else if len(lines) > h {
-		lines = lines[:h]
-	}
-	return strings.Join(lines, "\n")
 }
 
 // buildTestResultModal 构建测速结果详情弹窗字符串
@@ -177,7 +161,7 @@ func buildTestResultModal(state PageState) string {
 	}
 	subtitle := common.DimStyle().Render(i18n.T("nodes.result_modal_subtitle"))
 	separator := common.DimStyle().Render(strings.Repeat("─", max(1, innerWidth)))
-	content := lipgloss.JoinVertical(lipgloss.Left, subtitle, separator, body)
+	content := common.JoinLines(subtitle, separator, body)
 	return common.RenderBorderedPanel(title, content, modalWidth, common.TokyoBlue(), common.TokyoForeground())
 }
 

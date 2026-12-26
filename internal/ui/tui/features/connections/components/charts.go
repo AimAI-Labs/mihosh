@@ -291,7 +291,7 @@ func RenderSpeedChart(uploadData, downloadData []int64, formatFunc func(int64) s
 	}
 	upSection := lipgloss.JoinHorizontal(lipgloss.Top, upLabels.String(), upView)
 
-	return lipgloss.JoinVertical(lipgloss.Left, downSection, center.String(), upSection)
+	return common.JoinLines(downSection, center.String(), upSection)
 }
 
 func invertSparkline(view string) string {

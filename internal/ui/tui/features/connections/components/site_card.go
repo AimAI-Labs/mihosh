@@ -6,6 +6,7 @@ import (
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/styles"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -40,23 +41,19 @@ func RenderSiteTestSection(siteTests []model.SiteTest, selectedIdx int, width in
 	layoutCols, cardWidth := GetSiteTestLayout(width, len(siteTests))
 
 	// 渲染网站卡片，按行分组
-	var rowGroups [][]string
+	rows := make([]string, 1, 1+(len(siteTests)+layoutCols-1)/layoutCols)
+	cards := make([]string, 0, layoutCols)
 	for i, site := range siteTests {
-		card := RenderSiteCard(site, i == selectedIdx, cardWidth)
-		rowIdx := i / layoutCols
-		if rowIdx >= len(rowGroups) {
-			rowGroups = append(rowGroups, []string{})
+		cards = append(cards, RenderSiteCard(site, i == selectedIdx, cardWidth))
+		if len(cards) == layoutCols || i == len(siteTests)-1 {
+			rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, cards...))
+			cards = cards[:0]
 		}
-		rowGroups[rowIdx] = append(rowGroups[rowIdx], card)
 	}
-
-	var cardRows []string
-	for _, group := range rowGroups {
-		cardRows = append(cardRows, lipgloss.JoinHorizontal(lipgloss.Top, group...))
+	if len(siteTests) == 0 {
+		return "\n"
 	}
-
-	cardsContent := lipgloss.JoinVertical(lipgloss.Left, cardRows...)
-	return lipgloss.JoinVertical(lipgloss.Left, "", cardsContent)
+	return common.JoinLines(rows...)
 }
 
 // RenderSiteCard 渲染单个网站测速卡片

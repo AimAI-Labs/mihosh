@@ -38,7 +38,7 @@ func (m Model) View() string {
 	topNav := layout.RenderTopNav(m.currentPage, m.width, m.topNavStatus())
 
 	// ── 渲染当前页面内容（固定高度，确保状态栏不崩塌）──
-	pageContent := clampToHeight(m.renderPage(page.width, page.height), page.height)
+	pageContent := common.ClampHeight(m.renderPage(page.width, page.height), page.height)
 
 	statusBar := m.statusBar()
 
@@ -48,7 +48,7 @@ func (m Model) View() string {
 		bodyContent = pageContent[:footer]
 		footerContent = pageContent[footer+1:]
 	}
-	fullPage := lipgloss.JoinVertical(lipgloss.Left, topNav, bodyContent,
+	fullPage := common.JoinLines(topNav, bodyContent,
 		notice.Render(m.visibleNotice(), m.width), page.renderFooter(footerContent), statusBar.Text)
 	if m.statusMenu.kind != statusMenuClosed {
 		popup := m.statusMenuLayout().popup
@@ -116,25 +116,6 @@ func (m *Model) buildHelpContext() help.HelpContext {
 		SettingsLanguage:   m.settingsState.IsLanguageSelected(),
 		SettingsTheme:      m.settingsState.IsThemeSelected(),
 	}
-}
-
-// clampToHeight 将内容字符串精确约束为 h 行：
-// 不足时在末尾补空行，超出时截断多余行。
-// 这保证了 lipgloss.JoinVertical 后状态栏始终位于终端最底部。
-func clampToHeight(content string, h int) string {
-	if h <= 0 {
-		return content
-	}
-	lines := strings.Split(content, "\n")
-	if len(lines) < h {
-		// 补空行
-		for len(lines) < h {
-			lines = append(lines, "")
-		}
-	} else if len(lines) > h {
-		lines = lines[:h]
-	}
-	return strings.Join(lines, "\n")
 }
 
 // overlayUpdateDialog 将更新弹窗完整弹窗居中叠加在 base 页面之上

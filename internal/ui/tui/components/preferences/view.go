@@ -235,7 +235,7 @@ func renderSettingsPageBase(state PageState, width int, standalone bool) string 
 	if (standalone && state.ActiveTab == 1) || strings.TrimSpace(ansi.Strip(descRow)) != "" {
 		parts = append(parts, descRow)
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, parts...)
+	return common.JoinLines(parts...)
 }
 
 func renderSettingsPage(state PageState, width, height int, standalone bool) string {
