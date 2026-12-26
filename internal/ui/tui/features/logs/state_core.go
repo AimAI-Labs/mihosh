@@ -26,19 +26,18 @@ func (s State) applyProcessLogs(msg messages.CoreProcessLogsMsg) State {
 	skip := min(uint64(len(msg.Output)), s.coreLogCursor-min(s.coreLogCursor, msg.Start))
 	text := s.coreLogPending + msg.Output[skip:]
 	s.coreLogCursor = end
-	lines := strings.Split(text, "\n")
-	s.coreLogPending = lines[len(lines)-1]
-	lines = lines[:len(lines)-1]
-	if msg.Flush && s.coreLogPending != "" {
-		lines = append(lines, s.coreLogPending)
-		s.coreLogPending = ""
+	s.coreLogPending = ""
+	if !msg.Flush {
+		start := strings.LastIndexByte(text, '\n') + 1
+		s.coreLogPending = text[start:]
+		text = text[:start]
 	}
 	if len(s.coreLogPending) > 64<<10 {
-		s.coreLogPending = s.coreLogPending[len(s.coreLogPending)-(64<<10):]
+		s.coreLogPending = strings.Clone(s.coreLogPending[len(s.coreLogPending)-(64<<10):])
 	}
-	s.ensureLogBuf()
-	added := 0
-	for _, line := range lines {
+	var buf [64]model.LogEntry
+	batch := buf[:0]
+	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimSpace(ansi.Strip(line))
 		if line == "" {
 			continue
@@ -58,11 +57,15 @@ func (s State) applyProcessLogs(msg messages.CoreProcessLogsMsg) State {
 				line = decoded
 			}
 		}
-		s.pushLog(model.LogEntry{Type: level, Payload: line, Timestamp: time.Now()})
-		added++
+		batch = append(batch, model.LogEntry{Type: level, Payload: line, Timestamp: time.Now()})
+		if len(batch) == cap(batch) {
+			s.appendBatch(batch)
+			batch = batch[:0]
+		}
 	}
-	if added != 0 {
-		s.finishLogBatch(added)
+	if len(batch) > 0 {
+		s.appendBatch(batch)
 	}
+	s.clampLogSelection()
 	return s
 }

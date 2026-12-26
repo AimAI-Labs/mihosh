@@ -12,18 +12,11 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-const (
-	filteredLogIndexCap = 1000 // 过滤日志最多显示数量
-)
-
-// State 日志页面完整状态（使用 Ring Buffer 存储日志）
+// State 日志页保留一个有界、最新在前的连续窗口，渲染和导出共享同一份索引。
 type State struct {
-	// Ring Buffer (bounded at common.LogsCap)
 	logBuf   []model.LogEntry
-	logHead  int // 写入位置
-	logCount int // 已写入总数（上限 LogsCap）
+	logCount int
 
-	cachedLogs     []model.LogEntry // 缓存的日志列表，避免每帧分配
 	paused         bool
 	frozenLogs     []model.LogEntry // 暂停期间冻结的可见快照（独立拷贝）
 	pausedNewCount int
@@ -33,6 +26,8 @@ type State struct {
 
 	// 过滤日志索引（预分配容量避免动态增长）
 	filteredLogIndices []int
+	filterQuery        common.SearchQuery
+	filterMatch        func(string) bool
 	logLevel           int // 0=debug,1=info,2=warning,3=error,4=silent
 	logFilter          string
 	logFilterMode      bool
@@ -89,17 +84,9 @@ func (s State) SetPolicyGroups(groups []string) State {
 // NewState 初始化日志状态
 func NewState(resolver *service.IPResolver) State {
 	return State{
-		logBuf:             make([]model.LogEntry, common.LogsCap),
-		logLevel:           1, // 默认 info
-		maxHScrollOffset:   4096,
-		filteredLogIndices: make([]int, 0, filteredLogIndexCap),
-		resolver:           resolver,
-	}
-}
-
-func (s *State) ensureLogBuf() {
-	if len(s.logBuf) != common.LogsCap {
-		s.logBuf = make([]model.LogEntry, common.LogsCap)
+		logLevel:         1, // 默认 info
+		maxHScrollOffset: 4096,
+		resolver:         resolver,
 	}
 }
 
@@ -112,24 +99,18 @@ func (s State) FilterMode() bool { return s.logFilterMode }
 // Paused 返回是否处于暂停实时刷新状态
 func (s State) Paused() bool { return s.paused }
 
-// TogglePause 切换日志页实时刷新暂停状态（暂停时复制快照，后台继续写入 Ring Buffer）
+// TogglePause 切换日志页实时刷新暂停状态（暂停时复制快照，后台继续写入）
 func (s State) TogglePause() State {
 	if !s.paused {
+		s.frozenLogs = append([]model.LogEntry(nil), s.Logs()...)
 		s.paused = true
 		s.pausedNewCount = 0
-		s.frozenLogs = append([]model.LogEntry(nil), s.cachedLogs...)
 		return s
 	}
 	s.paused = false
 	s.frozenLogs = nil
 	s.pausedNewCount = 0
 	s.updateFilteredLogs()
-	if s.selectedLog >= len(s.filteredLogIndices) {
-		s.selectedLog = max(0, len(s.filteredLogIndices)-1)
-	}
-	if s.logScrollTop > s.selectedLog {
-		s.logScrollTop = s.selectedLog
-	}
 	return s
 }
 
@@ -138,24 +119,7 @@ func (s State) Logs() []model.LogEntry {
 	if s.paused {
 		return s.frozenLogs
 	}
-	return s.cachedLogs
-}
-
-// rebuildCachedLogs 重建日志列表缓存
-func (s *State) rebuildCachedLogs() {
-	if s.logCount == 0 {
-		s.cachedLogs = nil
-		return
-	}
-	if cap(s.cachedLogs) < s.logCount {
-		s.cachedLogs = make([]model.LogEntry, s.logCount)
-	} else {
-		s.cachedLogs = s.cachedLogs[:s.logCount]
-	}
-	for i := 0; i < s.logCount; i++ {
-		idx := (s.logHead - 1 - i + common.LogsCap) % common.LogsCap
-		s.cachedLogs[i] = s.logBuf[idx]
-	}
+	return s.logBuf[:s.logCount:s.logCount]
 }
 
 // AppendLog 追加一条日志并更新过滤缓存
@@ -166,44 +130,42 @@ func (s State) AppendLog(logType, payload string) State {
 // AppendLogs updates the cache and filter once for an entire batch.
 func (s State) AppendLogs(entries []model.LogEntry, dropped uint64) State {
 	s.droppedLogs += dropped
-	if len(entries) == 0 {
-		return s
+	if len(entries) > 0 {
+		s.appendBatch(entries)
+		s.clampLogSelection()
 	}
-	s.ensureLogBuf()
-	for _, entry := range entries {
-		s.pushLog(entry)
-	}
-	s.finishLogBatch(len(entries))
 	return s
 }
 
-func (s *State) pushLog(entry model.LogEntry) {
-	s.logBuf[s.logHead] = entry
-	s.logHead = (s.logHead + 1) % common.LogsCap
-	s.logCount = min(s.logCount+1, common.LogsCap)
-}
-
-func (s *State) finishLogBatch(count int) {
-	s.rebuildCachedLogs()
+func (s *State) appendBatch(entries []model.LogEntry) {
+	if s.logBuf == nil {
+		s.logBuf = make([]model.LogEntry, common.LogsCap)
+	}
+	// 每批只移动一次仍在窗口内的旧记录，超出容量的前缀无需写入。
+	count := len(entries)
+	n := min(count, common.LogsCap)
+	s.logCount = min(s.logCount+n, common.LogsCap)
+	copy(s.logBuf[n:s.logCount], s.logBuf)
+	for i := range n {
+		s.logBuf[i] = entries[count-1-i]
+	}
 	if s.paused {
 		s.pausedNewCount += count
 	} else {
-		s.updateFilteredLogs()
+		s.indexNewLogs(n)
 	}
 }
 
 func (s State) ClearLogs() State {
 	s.coreLogPending = ""
-	s.logHead = 0
 	s.logCount = 0
 	s.droppedLogs = 0
-	clear(s.logBuf)
+	s.logBuf = nil
 	s.frozenLogs = nil
 	s.pausedNewCount = 0
-	s.filteredLogIndices = s.filteredLogIndices[:0] // 保留底层数组，避免重新分配
+	s.filteredLogIndices = nil
 	s.selectedLog = 0
 	s.logScrollTop = 0
-	s.rebuildCachedLogs()
 	return s
 }
 
@@ -631,22 +593,46 @@ func (s State) handleLogFilterMode(msg tea.KeyMsg) (State, tea.Cmd) {
 
 // updateFilteredLogs 重建过滤索引缓存（索引对应 logs() 的下标）
 func (s *State) updateFilteredLogs() {
-	logList := s.Logs()
-	// 重用预分配的切片，重置长度
 	s.filteredLogIndices = s.filteredLogIndices[:0]
+	s.indexNewLogs(len(s.Logs()))
+	s.clampLogSelection()
+}
 
-	match := (common.SearchQuery{Text: s.logFilter, Engine: s.filterEngine}).Matcher(common.MatchAllKeywords)
-
-	for i, log := range logList {
-		logLevelIndex := getLogLevelIndex(log.Type)
-		if logLevelIndex < s.logLevel {
-			continue
-		}
-		if s.logFilter != "" && !match(log.Payload) {
-			continue
-		}
-		s.filteredLogIndices = append(s.filteredLogIndices, i)
+// 搜索或级别变化时全量重建。追加时只匹配新记录，已匹配的旧索引按批次平移。
+func (s *State) indexNewLogs(n int) {
+	logs := s.Logs()
+	query := common.SearchQuery{Text: s.logFilter, Engine: s.filterEngine}
+	if s.filterMatch == nil || s.filterQuery != query {
+		s.filterQuery = query
+		s.filterMatch = query.Matcher(common.MatchAllKeywords)
+		n = len(logs)
 	}
+	if n > 0 && cap(s.filteredLogIndices) < common.LogsCap {
+		s.filteredLogIndices = make([]int, 0, common.LogsCap)
+		n = len(logs)
+	}
+	old := s.filteredLogIndices
+	for len(old) > 0 && old[len(old)-1]+n >= len(logs) {
+		old = old[:len(old)-1]
+	}
+	indices := old[:len(old)+n]
+	copy(indices[n:], old)
+	matched := 0
+	for i := range n {
+		log := &logs[i]
+		if getLogLevelIndex(log.Type) >= s.logLevel && (s.logFilter == "" || s.filterMatch(log.Payload)) {
+			indices[matched] = i
+			matched++
+		}
+	}
+	for _, i := range indices[n:] {
+		indices[matched] = i + n
+		matched++
+	}
+	s.filteredLogIndices = indices[:matched]
+}
+
+func (s *State) clampLogSelection() {
 	if len(s.filteredLogIndices) == 0 {
 		s.selectedLog = 0
 		s.logScrollTop = 0
@@ -665,8 +651,7 @@ func (s *State) updateFilteredLogs() {
 
 // getLogLevelIndex 获取日志级别索引（0=debug,1=info,2=warning,3=error,4=silent）
 func getLogLevelIndex(level string) int {
-	levels := []string{"debug", "info", "warning", "error", "silent"}
-	for i, l := range levels {
+	for i, l := range logLevels {
 		if l == level {
 			return i
 		}
