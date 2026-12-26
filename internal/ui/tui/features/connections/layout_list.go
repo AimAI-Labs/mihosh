@@ -4,7 +4,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections/components"
@@ -16,7 +15,7 @@ import (
 // connectionListLayout owns the visible window and page-local row coordinates.
 type connectionListLayout struct {
 	header       string
-	connections  []model.Connection
+	connections  connRows
 	selected     int
 	scrollTop    int
 	end          int
@@ -76,7 +75,7 @@ func layoutConnectionList(state PageState) connectionListLayout {
 	parts = append(parts, components.RenderTableHeader(headerStyle, state.Width),
 		common.TableBorderStyle().Render(strings.Repeat("─", max(state.Width-2, 1))))
 	conns := state.queryCache.results(connectionsByViewMode(state), state.connGen, q, time.Now())
-	layout := resolveConnectionListLayout(state, len(conns))
+	layout := resolveConnectionListLayout(state, conns.Len())
 	layout.header = strings.Join(parts, "\n")
 	layout.connections = conns
 	return layout

@@ -22,15 +22,15 @@ func TestConnectionQueryCacheTracksGenerationAndQuery(t *testing.T) {
 	now := time.Now()
 	initial := cache.results(conns, 1, query, now)
 	again := cache.results(conns, 1, query, now)
-	if &initial[0] != &again[0] || again[0].ID != "first" {
+	if &initial.order[0] != &again.order[0] || again.at(0).ID != "first" {
 		t.Fatal("unchanged data and query should reuse the sorted rows")
 	}
 	conns[0].Start = "2026-11-28T14:00:00Z"
-	if changed := cache.results(conns, 2, query, now); changed[0].ID != "second" {
+	if changed := cache.results(conns, 2, query, now); changed.at(0).ID != "second" {
 		t.Fatal("a new data generation must invalidate the sorted rows")
 	}
 	query.SortDesc = true
-	if changed := cache.results(conns, 2, query, now); changed[0].ID != "first" {
+	if changed := cache.results(conns, 2, query, now); changed.at(0).ID != "first" {
 		t.Fatal("changing order must invalidate the sorted rows")
 	}
 }
@@ -78,7 +78,7 @@ func TestReplacingActiveConnectionsReleasesRenderCaches(t *testing.T) {
 			s = s.ApplyConnections(&model.ConnectionsResponse{Connections: []model.Connection{
 				{ID: "previous", Metadata: model.Metadata{Host: "previous.test"}, Download: 1},
 			}})
-			if len(s.filteredConnections()) != 1 || len(s.CalculateTopN(0, time.Minute)) != 1 {
+			if s.filteredConnections().Len() != 1 || len(s.CalculateTopN(0, time.Minute)) != 1 {
 				t.Fatal("expected both caches to be populated")
 			}
 			s.connViewMode = ConnViewTraffic
@@ -115,14 +115,14 @@ func TestConnectionsSortActiveAndHistory(t *testing.T) {
 		},
 	}
 
-	assertOrder := func(name string, got []model.Connection, want ...string) {
+	assertOrder := func(name string, got connRows, want ...string) {
 		t.Helper()
-		if len(got) != len(want) {
-			t.Fatalf("%s: got len %d, want %d", name, len(got), len(want))
+		if got.Len() != len(want) {
+			t.Fatalf("%s: got len %d, want %d", name, got.Len(), len(want))
 		}
 		for i := range want {
-			if got[i].ID != want[i] {
-				t.Fatalf("%s: pos %d got %s, want %s", name, i, got[i].ID, want[i])
+			if got.at(i).ID != want[i] {
+				t.Fatalf("%s: pos %d got %s, want %s", name, i, got.at(i).ID, want[i])
 			}
 		}
 	}
@@ -154,31 +154,31 @@ func TestConnectionsFilterByProcessSourceIPProtoAndChain(t *testing.T) {
 
 	// Protocol filter
 	udp := queryConnections(conns, ConnQuery{Protocol: "udp"}, now)
-	if len(udp) != 1 || udp[0].ID != "b" {
+	if udp.Len() != 1 || udp.at(0).ID != "b" {
 		t.Fatalf("protocol udp filter mismatch: %+v", udp)
 	}
 
 	// Process field filter
 	proc := queryConnections(conns, ConnQuery{Field: ConnFilterProcess, Text: "curl"}, now)
-	if len(proc) != 1 || proc[0].ID != "a" {
+	if proc.Len() != 1 || proc.at(0).ID != "a" {
 		t.Fatalf("process filter mismatch: %+v", proc)
 	}
 
 	// Source IP field filter
 	src := queryConnections(conns, ConnQuery{Field: ConnFilterSourceIP, Text: "10.0.0"}, now)
-	if len(src) != 1 || src[0].ID != "b" {
+	if src.Len() != 1 || src.at(0).ID != "b" {
 		t.Fatalf("source IP filter mismatch: %+v", src)
 	}
 
 	// Chain field filter
 	chain := queryConnections(conns, ConnQuery{Field: ConnFilterChain, Text: "hk-01"}, now)
-	if len(chain) != 1 || chain[0].ID != "a" {
+	if chain.Len() != 1 || chain.at(0).ID != "a" {
 		t.Fatalf("chain filter mismatch: %+v", chain)
 	}
 
 	// Combined structured token filter
 	combo := queryConnections(conns, ConnQuery{Text: "proc:chrome proto:tcp src:192.168 chain:direct"}, now)
-	if len(combo) != 1 || combo[0].ID != "c" {
+	if combo.Len() != 1 || combo.at(0).ID != "c" {
 		t.Fatalf("structured token filter mismatch: %+v", combo)
 	}
 }

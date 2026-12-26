@@ -749,13 +749,14 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 			if !s.readOnly && s.connViewMode == ConnViewActive {
 				if s.currentQuery().HasEffectiveFilter() {
 					matched := s.filteredConnections()
-					if len(matched) == 0 {
+					if matched.Len() == 0 {
 						return s, func() tea.Msg {
 							return messages.NoticeMsg{Text: i18n.T("conns.close_matched_empty"), Level: messages.NoticeInfo}
 						}
 					}
-					ids := make([]string, 0, len(matched))
-					for _, conn := range matched {
+					ids := make([]string, 0, matched.Len())
+					for i := range matched.Len() {
+						conn := matched.at(i)
 						if conn.ID != "" {
 							ids = append(ids, conn.ID)
 						}
@@ -832,10 +833,10 @@ func (s State) selectedConnection() *model.Connection {
 		return nil
 	}
 	conns := s.filteredConnections()
-	if s.filterList.Cursor < 0 || s.filterList.Cursor >= len(conns) {
+	if s.filterList.Cursor < 0 || s.filterList.Cursor >= conns.Len() {
 		return nil
 	}
-	selected := conns[s.filterList.Cursor]
+	selected := *conns.at(s.filterList.Cursor)
 	return &selected
 }
 

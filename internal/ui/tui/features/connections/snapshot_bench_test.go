@@ -62,3 +62,15 @@ func TestWSConnectionMetadataMatchesREST(t *testing.T) {
 	require.Equal(t, rest.Connections, s.Connections.Connections)
 	require.Equal(t, "sample.invalid", s.Connections.Connections[0].Metadata.SniffHost)
 }
+
+func BenchmarkConnectionSearch(b *testing.B) {
+	conns := make([]model.Connection, 10000)
+	for i := range conns {
+		conns[i] = model.Connection{ID: strconv.Itoa(i), Metadata: model.Metadata{Process: "TestClient", Network: "tcp", Host: "unit.invalid"}, DownloadSpeed: int64(i % 43)}
+	}
+	query := ConnQuery{Text: "proc:client net:tcp unit", SortBy: ConnSortSpeed}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = queryConnections(conns, query, time.Now())
+	}
+}

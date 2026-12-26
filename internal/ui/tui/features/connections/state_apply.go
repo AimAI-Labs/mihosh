@@ -119,9 +119,10 @@ func (s *State) EnterPage() {
 }
 
 func (s State) activeSelectionID() string {
-	if s.connViewMode == ConnViewActive {
-		if selected := s.selectedConnection(); selected != nil {
-			return selected.ID
+	if s.connViewMode == ConnViewActive && !s.selectionCleared {
+		rows := s.filteredConnections()
+		if i := s.filterList.Cursor; i >= 0 && i < rows.Len() {
+			return rows.at(i).ID
 		}
 	}
 	return ""
@@ -133,9 +134,9 @@ func (s *State) retainActiveSelection(id string) {
 		return
 	}
 	visible := s.filteredConnections()
-	s.filterList.SetItemCount(len(visible))
-	for i, conn := range visible {
-		if conn.ID == id {
+	s.filterList.SetItemCount(visible.Len())
+	for i := range visible.Len() {
+		if visible.at(i).ID == id {
 			s.filterList.SetCursor(i)
 			return
 		}

@@ -52,7 +52,7 @@ func TestActiveSelectionFollowsIDAcrossRefreshAndPause(t *testing.T) {
 	require.True(t, ok)
 	next, _ = s.HandleMouseLeft(x, y, 120, 30)
 	require.NotNil(t, next.selectedConnection())
-	require.Equal(t, s.filteredConnections()[1].ID, next.selectedConnection().ID)
+	require.Equal(t, s.filteredConnections().at(1).ID, next.selectedConnection().ID)
 }
 
 func TestConnectionsPauseFreezesActiveAndHistoryWhileContinuingWS(t *testing.T) {

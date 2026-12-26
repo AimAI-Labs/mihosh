@@ -158,7 +158,7 @@ func renderConnectionListTab(state PageState) string {
 	dimStyle := lipgloss.NewStyle().Foreground(common.TokyoMuted())
 
 	var rows []string
-	if len(layout.connections) == 0 {
+	if layout.connections.Len() == 0 {
 		rows = append(rows, dimStyle.Render(i18n.T("conns.empty_active")))
 	} else {
 		if layout.scrollTop > 0 {
@@ -169,10 +169,10 @@ func renderConnectionListTab(state PageState) string {
 			if i == layout.selected {
 				rowStyle, prefix = selectedStyle, common.SymbolSelectActive
 			}
-			rows = append(rows, components.RenderConnectionRow(layout.connections[i], rowStyle, prefix, state.Width))
+			rows = append(rows, components.RenderConnectionRow(*layout.connections.at(i), rowStyle, prefix, state.Width))
 		}
-		if layout.end < len(layout.connections) {
-			rows = append(rows, dimStyle.Render(i18n.Tf("conns.scroll_down", len(layout.connections)-layout.end)))
+		if layout.end < layout.connections.Len() {
+			rows = append(rows, dimStyle.Render(i18n.Tf("conns.scroll_down", layout.connections.Len()-layout.end)))
 		}
 	}
 	for len(rows) < layout.listHeight {
@@ -181,7 +181,7 @@ func renderConnectionListTab(state PageState) string {
 	content := layout.header + "\n" + strings.Join(rows, "\n")
 	if layout.detailHeight > 0 {
 		content += "\n" + components.RenderConnectionDetailInline(
-			&layout.connections[layout.selected], state.Width, layout.detailHeight, state.InlineFocused, state.InlineScroll,
+			layout.connections.at(layout.selected), state.Width, layout.detailHeight, state.InlineFocused, state.InlineScroll,
 		)
 	}
 	return content
@@ -190,7 +190,7 @@ func renderConnectionListTab(state PageState) string {
 // containsAnyLower 检查字符串切片中是否有包含子串的元素
 func containsAnyLower(slice []string, sub string) bool {
 	for _, s := range slice {
-		if strings.Contains(strings.ToLower(s), sub) {
+		if common.ContainsLower(s, sub) {
 			return true
 		}
 	}

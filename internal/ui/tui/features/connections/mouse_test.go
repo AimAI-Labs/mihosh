@@ -568,7 +568,7 @@ func TestConnectionMouseSelectsThirdRowBeforeKeyboardInput(t *testing.T) {
 				state.setConnViewMode(ConnViewHistory)
 			}
 			initialCount := state.filterList.ItemCount
-			want := state.filteredConnections()[2].ID
+			want := state.filteredConnections().at(2).ID
 			const width, height = 120, 30
 			x, y, ok := findConnMousePoint(state, width, height, MouseTargetConnection, 2)
 			if !ok {

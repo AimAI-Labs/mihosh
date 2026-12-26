@@ -1,11 +1,13 @@
 package connections
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 )
 
@@ -108,9 +110,27 @@ func (s State) visibleSourceConnections() []model.Connection {
 	}
 }
 
-// filteredConnections returns the visible connection list after applying the
-// active filters and sort order.
-func (s State) filteredConnections() []model.Connection {
+// 排序和筛选仅保存源快照下标。没有条件时直接访问源切片。
+type connRows struct {
+	source []model.Connection
+	order  []int
+}
+
+func (r connRows) Len() int {
+	if r.order == nil {
+		return len(r.source)
+	}
+	return len(r.order)
+}
+
+func (r connRows) at(i int) *model.Connection {
+	if r.order != nil {
+		i = r.order[i]
+	}
+	return &r.source[i]
+}
+
+func (s State) filteredConnections() connRows {
 	return s.queryCache.results(s.visibleSourceConnections(), s.connGen, s.currentQuery(), time.Now())
 }
 
@@ -120,7 +140,7 @@ type connQueryCache struct {
 	count   int
 	gen     uint64
 	expires time.Time
-	sorted  []model.Connection
+	sorted  []int
 }
 
 func (c *connQueryCache) reset() {
@@ -129,128 +149,81 @@ func (c *connQueryCache) reset() {
 	}
 }
 
-func (c *connQueryCache) results(conns []model.Connection, gen uint64, q ConnQuery, now time.Time) []model.Connection {
+func (c *connQueryCache) results(conns []model.Connection, gen uint64, q ConnQuery, now time.Time) connRows {
 	if c == nil || len(conns) == 0 || !q.HasActiveCriteria() {
 		c.reset()
 		return queryConnections(conns, q, now)
 	}
-	if c.first == &conns[0] && c.count == len(conns) && c.gen == gen && c.query == q &&
-		(c.expires.IsZero() || now.Before(c.expires)) {
-		return c.sorted
+	if c.first == &conns[0] && c.count == len(conns) && c.gen == gen && c.query == q && (c.expires.IsZero() || now.Before(c.expires)) {
+		return connRows{conns, c.sorted}
 	}
 	var expires time.Time
 	if q.SortBy == ConnSortDuration {
 		expires = now.Truncate(time.Second).Add(time.Second)
 	}
-	sorted := queryConnections(conns, q, now)
-	*c = connQueryCache{query: q, first: &conns[0], count: len(conns), gen: gen, expires: expires, sorted: sorted}
-	return sorted
+	rows := queryConnections(conns, q, now)
+	*c = connQueryCache{query: q, first: &conns[0], count: len(conns), gen: gen, expires: expires, sorted: rows.order}
+	return rows
 }
 
-// filteredConnCount 过滤后的连接数量
 func (s State) filteredConnCount() int {
-	return countConnectionsByQuery(s.visibleSourceConnections(), s.currentQuery())
+	if !s.currentQuery().HasEffectiveFilter() {
+		return len(s.visibleSourceConnections())
+	}
+	return s.filteredConnections().Len()
 }
 
-func countConnectionsByQuery(conns []model.Connection, query ConnQuery) int {
-	if !query.HasEffectiveFilter() {
-		return len(conns)
+func queryConnections(conns []model.Connection, q ConnQuery, now time.Time) connRows {
+	if len(conns) == 0 || !q.HasActiveCriteria() {
+		return connRows{source: conns}
 	}
-	count := 0
-	for _, conn := range conns {
-		if connMatchesQuery(conn, query) {
-			count++
-		}
-	}
-	return count
-}
-
-// queryConnections applies filtering and stable sorting, returning a fresh slice
-// when filtering or sorting is active.
-func queryConnections(conns []model.Connection, q ConnQuery, now time.Time) []model.Connection {
-	if len(conns) == 0 {
-		return nil
-	}
-
-	filter := q.HasActiveFilter()
-	if !filter && q.SortBy == ConnSortDefault {
-		return conns
-	}
-	// Sort indexes so comparisons and swaps never copy full metadata records.
 	order := make([]int, 0, len(conns))
+	matcher := compileConnFilter(q)
 	for i := range conns {
-		if !filter || connMatchesQuery(conns[i], q) {
+		if matcher.matches(&conns[i]) {
 			order = append(order, i)
 		}
 	}
 	if q.SortBy != ConnSortDefault && len(order) > 1 {
-		var starts map[string]time.Time
-		if q.SortBy == ConnSortStart || q.SortBy == ConnSortDuration {
-			starts = make(map[string]time.Time, len(order))
+		// 每条记录只解析一次时间，排序时无需反复哈希或读取整条连接。
+		var starts []time.Time
+		var values []int64
+		if q.SortBy == ConnSortStart {
+			starts = make([]time.Time, len(conns))
 			for _, i := range order {
-				start := conns[i].Start
-				if _, ok := starts[start]; !ok {
-					starts[start] = parseConnStart(start)
+				starts[i] = parseConnStart(conns[i].Start)
+			}
+		} else {
+			values = make([]int64, len(conns))
+			for _, i := range order {
+				c := &conns[i]
+				switch q.SortBy {
+				case ConnSortSpeed:
+					values[i] = c.DownloadSpeed + c.UploadSpeed
+				case ConnSortTraffic:
+					values[i] = c.Download + c.Upload
+				case ConnSortDuration:
+					values[i] = int64(durationFromConnStart(c, parseConnStart(c.Start), now))
 				}
 			}
 		}
 		slices.SortFunc(order, func(i, j int) int {
-			cmp := compareConnections(&conns[i], &conns[j], q.SortBy, now, starts)
-			if cmp == 0 {
+			var result int
+			if starts != nil {
+				result = starts[i].Compare(starts[j])
+			} else {
+				result = cmp.Compare(values[i], values[j])
+			}
+			if result == 0 {
 				return i - j
 			}
 			if q.SortDesc {
-				return -cmp
+				return -result
 			}
-			return cmp
+			return result
 		})
 	}
-	result := make([]model.Connection, len(order))
-	for i, idx := range order {
-		result[i] = conns[idx]
-	}
-	return result
-}
-
-func compareConnections(a, b *model.Connection, by ConnSortField, now time.Time, starts map[string]time.Time) int {
-	switch by {
-	case ConnSortSpeed:
-		sa := a.DownloadSpeed + a.UploadSpeed
-		sb := b.DownloadSpeed + b.UploadSpeed
-		return compareInt64(sa, sb)
-	case ConnSortTraffic:
-		ta := a.Download + a.Upload
-		tb := b.Download + b.Upload
-		return compareInt64(ta, tb)
-	case ConnSortDuration:
-		da := durationFromConnStart(a, starts[a.Start], now)
-		db := durationFromConnStart(b, starts[b.Start], now)
-		return compareInt64(int64(da), int64(db))
-	case ConnSortStart:
-		ta := starts[a.Start]
-		tb := starts[b.Start]
-		switch {
-		case ta.Before(tb):
-			return -1
-		case ta.After(tb):
-			return 1
-		default:
-			return 0
-		}
-	default:
-		return 0
-	}
-}
-
-func compareInt64(a, b int64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	default:
-		return 0
-	}
+	return connRows{conns, order}
 }
 
 func parseConnStart(raw string) time.Time {
@@ -281,86 +254,81 @@ func durationFromConnStart(conn *model.Connection, start, now time.Time) time.Du
 	return d
 }
 
-// connMatchesQuery checks protocol filter, field-scoped text, and optional
-// structured tokens (`proc:`, `src:`, `proto:`, `chain:`).
-func connMatchesQuery(conn model.Connection, q ConnQuery) bool {
-	if q.Protocol != "" && !strings.EqualFold(conn.Metadata.Network, q.Protocol) {
-		return false
-	}
-	text := strings.TrimSpace(q.Text)
-	if text == "" {
-		return true
-	}
+type connFilterTerm struct {
+	field    ConnFilterField
+	text     string
+	protocol bool
+}
 
-	// If structured prefixes appear, evaluate every whitespace-separated token with AND semantics.
-	tokens := strings.Fields(text)
-	hasStructured := false
-	for _, tok := range tokens {
-		if _, _, ok := splitFilterToken(tok); ok {
-			hasStructured = true
-			break
-		}
+type connFilter struct {
+	protocol string
+	terms    []connFilterTerm
+}
+
+// 没有结构化前缀时保留整句（包括中间的空格）。有前缀时各项按 AND 匹配。
+func compileConnFilter(q ConnQuery) connFilter {
+	f := connFilter{protocol: q.Protocol}
+	text := strings.ToLower(strings.TrimSpace(q.Text))
+	if text == "" {
+		return f
 	}
-	if hasStructured {
-		for _, tok := range tokens {
-			if prefix, val, ok := splitFilterToken(tok); ok {
-				if val == "" {
-					continue
-				}
-				switch prefix {
-				case "proc", "process":
-					if !matchConnField(conn, ConnFilterProcess, val) {
-						return false
-					}
-				case "src", "ip", "source":
-					if !matchConnField(conn, ConnFilterSourceIP, val) {
-						return false
-					}
-				case "proto", "protocol", "net":
-					if !strings.EqualFold(conn.Metadata.Network, val) {
-						return false
-					}
-				case "chain", "proxy":
-					if !matchConnField(conn, ConnFilterChain, val) {
-						return false
-					}
-				}
+	structured := false
+	for tok := range strings.FieldsSeq(text) {
+		term := connFilterTerm{field: q.Field, text: tok}
+		if p, v, ok := strings.Cut(tok, ":"); ok {
+			switch p {
+			case "proc", "process":
+				term.field = ConnFilterProcess
+			case "src", "ip", "source":
+				term.field = ConnFilterSourceIP
+			case "proto", "protocol", "net":
+				term.protocol = true
+			case "chain", "proxy":
+				term.field = ConnFilterChain
+			default:
+				f.terms = append(f.terms, term)
 				continue
 			}
-			if !matchConnField(conn, q.Field, strings.ToLower(tok)) {
+			structured = true
+			if v == "" {
+				continue
+			}
+			term.text = v
+		}
+		f.terms = append(f.terms, term)
+	}
+	if !structured {
+		f.terms = []connFilterTerm{{field: q.Field, text: text}}
+	}
+	return f
+}
+
+func (f connFilter) matches(conn *model.Connection) bool {
+	if f.protocol != "" && !strings.EqualFold(conn.Metadata.Network, f.protocol) {
+		return false
+	}
+	for _, term := range f.terms {
+		if term.protocol {
+			if !strings.EqualFold(conn.Metadata.Network, term.text) {
 				return false
 			}
+		} else if !matchConnField(conn, term.field, term.text) {
+			return false
 		}
-		return true
 	}
-
-	return matchConnField(conn, q.Field, strings.ToLower(text))
+	return true
 }
 
-func splitFilterToken(tok string) (prefix, val string, ok bool) {
-	p, v, found := strings.Cut(tok, ":")
-	if !found {
-		return "", "", false
-	}
-	p = strings.ToLower(strings.TrimSpace(p))
-	switch p {
-	case "proc", "process", "src", "ip", "source", "proto", "protocol", "net", "chain", "proxy":
-		return p, strings.ToLower(strings.TrimSpace(v)), true
-	default:
-		return "", "", false
-	}
-}
-
-func matchConnField(conn model.Connection, field ConnFilterField, filter string) bool {
+func matchConnField(conn *model.Connection, field ConnFilterField, filter string) bool {
 	if filter == "" {
 		return true
 	}
 	switch field {
 	case ConnFilterProcess:
-		return strings.Contains(strings.ToLower(conn.Metadata.Process), filter) ||
-			strings.Contains(strings.ToLower(conn.Metadata.ProcessPath), filter)
+		return common.ContainsLower(conn.Metadata.Process, filter) ||
+			common.ContainsLower(conn.Metadata.ProcessPath, filter)
 	case ConnFilterSourceIP:
-		return strings.Contains(strings.ToLower(conn.Metadata.SourceIP), filter)
+		return common.ContainsLower(conn.Metadata.SourceIP, filter)
 	case ConnFilterChain:
 		if len(conn.Chains) == 0 {
 			return strings.Contains("direct", filter)
@@ -372,18 +340,18 @@ func matchConnField(conn model.Connection, field ConnFilterField, filter string)
 }
 
 // connMatchesFilter 检查连接是否匹配通用过滤词（涵盖主机、目标/来源 IP、进程、协议、规则和代理链）
-func connMatchesFilter(conn model.Connection, filter string) bool {
+func connMatchesFilter(conn *model.Connection, filter string) bool {
 	if filter == "" {
 		return true
 	}
-	if strings.Contains(strings.ToLower(conn.Metadata.Host), filter) ||
-		strings.Contains(strings.ToLower(conn.Rule), filter) ||
-		strings.Contains(strings.ToLower(conn.RulePayload), filter) ||
-		strings.Contains(strings.ToLower(conn.Metadata.DestinationIP), filter) ||
-		strings.Contains(strings.ToLower(conn.Metadata.SourceIP), filter) ||
-		strings.Contains(strings.ToLower(conn.Metadata.Process), filter) ||
-		strings.Contains(strings.ToLower(conn.Metadata.ProcessPath), filter) ||
-		strings.Contains(strings.ToLower(conn.Metadata.Network), filter) {
+	if common.ContainsLower(conn.Metadata.Host, filter) ||
+		common.ContainsLower(conn.Rule, filter) ||
+		common.ContainsLower(conn.RulePayload, filter) ||
+		common.ContainsLower(conn.Metadata.DestinationIP, filter) ||
+		common.ContainsLower(conn.Metadata.SourceIP, filter) ||
+		common.ContainsLower(conn.Metadata.Process, filter) ||
+		common.ContainsLower(conn.Metadata.ProcessPath, filter) ||
+		common.ContainsLower(conn.Metadata.Network, filter) {
 		return true
 	}
 	if len(conn.Chains) == 0 && strings.Contains("direct", filter) {

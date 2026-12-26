@@ -2,6 +2,7 @@ package connections
 
 import (
 	"strings"
+	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
 	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
@@ -146,7 +147,11 @@ func ResolveMouseHit(state PageState, pageX, pageY int) MouseHit {
 	if state.ViewMode == ConnViewActive && state.Connections == nil {
 		return MouseHit{Target: ConnectionsMouseTargetNone, Index: -1}
 	}
-	count := countConnectionsByQuery(connectionsByViewMode(state), resolvePageQuery(state))
+	conns, q := connectionsByViewMode(state), resolvePageQuery(state)
+	count := len(conns)
+	if q.HasEffectiveFilter() {
+		count = state.queryCache.results(conns, state.connGen, q, time.Now()).Len()
+	}
 	return resolveConnectionListLayout(state, count).hit(pageX, pageY, state.Width)
 }
 
