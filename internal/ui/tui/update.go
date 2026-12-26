@@ -122,13 +122,24 @@ func (m Model) onAppQuit() {
 func (m Model) ExitNotice() string { return m.exitNotice }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// 除连续的后台日志外，任何输入、计时器或数据消息都让上一帧失效。
+	if batch, ok := msg.(messages.CoreWSBatchMsg); ok && m.canReuseLogFrame(batch) {
+		if m.logFrame == nil {
+			m.logFrame = &backgroundLogFrame{}
+		}
+	} else {
+		m.logFrame = nil
+	}
 	next, cmd := m.update(msg)
 	if updated, ok := next.(Model); ok {
-		if updated.nodesState.Testing && (!m.nodesState.Testing || updated.nodesState.TestingTarget != m.nodesState.TestingTarget) {
+		started := updated.nodesState.Testing && (!m.nodesState.Testing || updated.nodesState.TestingTarget != m.nodesState.TestingTarget)
+		if started {
 			updated.notice.Record(updated.nodeTestingNotice())
 		}
 		tick := updated.ensureUITick()
-		return updated, tea.Batch(cmd, tick)
+		if tick != nil || started {
+			return updated, tea.Batch(cmd, tick)
+		}
 	}
 	return next, cmd
 }

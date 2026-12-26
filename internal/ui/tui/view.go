@@ -2,14 +2,18 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
+	"github.com/AimAI-Labs/mihosh/internal/ui/theme"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/dialog"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/layout"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/notice"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/help"
+	"github.com/AimAI-Labs/mihosh/internal/ui/tui/messages"
 	"github.com/AimAI-Labs/mihosh/pkg/i18n"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -25,10 +29,67 @@ func (m *Model) topNavStatus() layout.TopNavRefreshStatus {
 	}
 }
 
+// 只保留连续后台日志期间的一帧，不缓存带实时计时、弹窗或进程内存指标的画面。
+type backgroundLogFrame struct {
+	key  logFrameKey
+	text string
+}
+
+type logFrameKey struct {
+	page            layout.PageType
+	width, height   int
+	language        uint64
+	palette, corner string
+	profile         int
+}
+
+func (m *Model) canReuseLogFrame(batch messages.CoreWSBatchMsg) bool {
+	if len(batch.Logs) == 0 || batch.Memory != nil || batch.Traffic != nil || batch.Connections != nil {
+		return false
+	}
+	for _, status := range batch.Status {
+		if status != nil {
+			return false
+		}
+	}
+	if m.statusMenu.kind != statusMenuClosed || m.controllers.Open || m.trace.Open || m.notice.DetailsOpen || m.showUpdateDialog || m.guideState.Active || m.showHelp ||
+		m.pageInputCapture().Modal || m.config != nil && slices.Contains(m.config.StatusBarMetrics, "app_memory") {
+		return false
+	}
+	switch m.currentPage {
+	case layout.PageNodes, layout.PageRules, layout.PageSettings:
+		return true
+	case layout.PageConnections:
+		// 列表显示连接时长，历史记录还会随时间移出 Top N 的统计窗口。
+		return m.connsState.ViewMode() == connections.ConnViewTraffic && !m.connsState.DetailMode() && len(m.connsState.ClosedConnections()) == 0
+	}
+	return false
+}
+
 // View 渲染视图
 func (m Model) View() string {
+	if m.logFrame == nil {
+		return m.renderFrame()
+	}
+	frame := m.logFrame
+	key := logFrameKey{
+		page: m.currentPage, width: m.width, height: m.height,
+		language: i18n.Revision(), palette: theme.CurrentName(),
+		corner: theme.Frame().TopLeft, profile: int(lipgloss.ColorProfile()),
+	}
+	if frame.text == "" || frame.key != key {
+		*frame = backgroundLogFrame{key: key, text: m.renderFrame()}
+	}
+	return frame.text
+}
+
+func (m *Model) renderFrame() string {
 	if m.width == 0 {
 		return i18n.T("status.initializing")
+	}
+
+	if m.guideState.Active && !m.controllers.Open && !m.trace.Open {
+		return m.guideState.Render(m.width, m.height)
 	}
 
 	// ── 布局参数 ──
@@ -71,11 +132,6 @@ func (m Model) View() string {
 	// ── 更新弹窗叠加 ──
 	if m.showUpdateDialog && m.updateInfo != nil {
 		fullPage = overlayUpdateDialog(fullPage, m.width, m.height, m.updateInfo, m.isUpdating, m.updateError)
-	}
-
-	// ── 引导弹窗叠加 ──
-	if m.guideState.Active {
-		return m.guideState.Render(m.width, m.height)
 	}
 
 	// ── 帮助弹窗叠加（lazygit 风格，叠加在完整页面之上）──
