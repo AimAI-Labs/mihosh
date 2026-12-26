@@ -10,6 +10,25 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+// filteredRule 带原始索引的规则
+type filteredRule struct {
+	Index int        // 原始索引
+	Rule  model.Rule // 规则数据
+}
+
+// renderRuleList 渲染规则列表（含整体垂直滚动条）
+func renderRuleList(rules []filteredRule, selectedIdx, scrollTop, maxLines, width int, colorAdjustLight, colorAdjustDark float64) string {
+	state := PageState{SelectedRule: selectedIdx, ScrollTop: scrollTop, Width: width, ColorAdjustLight: colorAdjustLight, ColorAdjustDark: colorAdjustDark}
+	for _, r := range rules {
+		for len(state.Rules) <= r.Index {
+			state.Rules = append(state.Rules, model.Rule{})
+		}
+		state.Rules[r.Index] = r.Rule
+		state.FilteredRuleIndices = append(state.FilteredRuleIndices, r.Index)
+	}
+	return renderRuleListWithStats(state, maxLines)
+}
+
 // stripANSI 移除 ANSI 转义序列，便于对纯文本断言。
 func stripANSI(s string) string {
 	var b strings.Builder

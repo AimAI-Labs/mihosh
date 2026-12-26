@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
@@ -16,12 +17,6 @@ const (
 	colorAnimationMs  = 250
 	rulesHeaderHeight = 3 // 头部组件边框高度（搜索+统计行 + 上下边框）
 )
-
-// filteredRule 带原始索引的规则
-type filteredRule struct {
-	Index int        // 原始索引
-	Rule  model.Rule // 规则数据
-}
 
 // PageState 规则页面状态
 type PageState struct {
@@ -68,16 +63,14 @@ type PageState struct {
 func RenderRulesPage(state PageState) string {
 	var sections []string
 
-	// 过滤规则 (使用缓存的索引)
-	var filteredRules []filteredRule
-	for _, idx := range state.FilteredRuleIndices {
-		if idx >= 0 && idx < len(state.Rules) {
-			filteredRules = append(filteredRules, filteredRule{Index: idx, Rule: state.Rules[idx]})
-		}
+	// 正常路径直接读取索引。兼容外部传入的过期索引，不能原地改写页面状态。
+	invalid := func(i int) bool { return i < 0 || i >= len(state.Rules) }
+	if slices.ContainsFunc(state.FilteredRuleIndices, invalid) {
+		state.FilteredRuleIndices = slices.DeleteFunc(slices.Clone(state.FilteredRuleIndices), invalid)
 	}
 
 	// 渲染统计信息
-	stats := i18n.Tf("rules.stats", len(filteredRules))
+	stats := i18n.Tf("rules.stats", len(state.FilteredRuleIndices))
 	if state.FilterText != "" || len(state.SelectedTypes) > 0 || state.HitSortMode == 2 {
 		stats += i18n.Tf("rules.stats_filtered", len(state.Rules))
 	}
@@ -99,10 +92,10 @@ func RenderRulesPage(state PageState) string {
 	sections = append(sections, typeRows...)
 
 	// 计算可显示的规则行数
-	availableHeight := ruleListHeight(state)
+	availableHeight := max(rulesMinHeight, state.Height-rulesFixedLines-len(typeRows))
 
 	// 渲染规则列表（传入颜色调整参数）
-	ruleList := renderRuleListWithStats(filteredRules, state.SelectedRule, state.ScrollTop, availableHeight, state.Width, state.ColorAdjustLight, state.ColorAdjustDark, state.RuntimeDisabled, state.HitCounts)
+	ruleList := renderRuleListWithStats(state, availableHeight)
 	sections = append(sections, ruleList)
 
 	mainContent := strings.Join(sections, "\n")

@@ -31,74 +31,42 @@ func renderRuleSearchBox(filterText string, filterMode bool, engine FilterEngine
 	})
 }
 
-// renderRuleList 渲染规则列表（含整体垂直滚动条）
-func renderRuleList(rules []filteredRule, selectedIdx, scrollTop, maxLines, width int, colorAdjustLight, colorAdjustDark float64) string {
-	return renderRuleListWithStats(rules, selectedIdx, scrollTop, maxLines, width, colorAdjustLight, colorAdjustDark, nil, nil)
-}
-
-func renderRuleListWithStats(rules []filteredRule, selectedIdx, scrollTop, maxLines, width int, colorAdjustLight, colorAdjustDark float64, runtimeDisabled map[int]bool, hitCounts map[string]int) string {
-	if len(rules) == 0 {
+func renderRuleListWithStats(state PageState, maxLines int) string {
+	total := len(state.FilteredRuleIndices)
+	if total == 0 {
 		return common.MutedStyle().Render(i18n.T("rules.empty"))
 	}
 
-	// 检测 Domain 和 DomainSuffix 是否共享相同颜色，如果是则应用颜色区分
-	adjustedColors := detectAndAdjustDomainColors(colorAdjustLight, colorAdjustDark)
-
-	window := common.ResolveListWindow(len(rules), selectedIdx, scrollTop, maxLines)
-	selectedIdx, scrollTop = window.Selected, window.Start
-
-	// 渲染规则行（预留滚动条宽度）
-	listWidth := max(1, width-rulesScrollWidth)
-	var lines []string
-	for i := scrollTop; i < window.End; i++ {
-		fr := rules[i]
-		disabled := fr.Rule.IsDisabled() || runtimeDisabled[fr.Index]
-		hits := hitCounts[ruleHitKey(fr.Rule.Type, fr.Rule.Payload)]
-		line := renderRuleEntryWithStats(fr.Rule, fr.Index, i == selectedIdx, listWidth, adjustedColors, disabled, hits)
-		lines = append(lines, line)
+	adjustedColors := detectAndAdjustDomainColors(state.ColorAdjustLight, state.ColorAdjustDark)
+	window := common.ResolveListWindow(total, state.SelectedRule, state.ScrollTop, maxLines)
+	listWidth := max(1, state.Width-rulesScrollWidth)
+	lines := make([]string, 0, window.End-window.Start)
+	for i := window.Start; i < window.End; i++ {
+		index := state.FilteredRuleIndices[i]
+		rule := state.Rules[index]
+		disabled := rule.IsDisabled() || state.RuntimeDisabled[index]
+		hits := ruleHits(state.HitCounts, rule)
+		lines = append(lines, renderRuleEntryWithStats(rule, index, i == window.Selected, listWidth, adjustedColors, disabled, hits))
 	}
 	listStr := strings.Join(lines, "\n")
-
-	// 构建整体垂直滚动条
-	scrollbarStr := buildScrollbar(maxLines, len(rules), scrollTop)
-
-	// 计算滚动块的起止行
-	thumbStart, thumbEnd := common.CalcThumbRange(maxLines, len(rules), scrollTop)
-
-	var barLines []string
-	for i, ch := range strings.Split(scrollbarStr, "\n") {
-		if i >= thumbStart && i < thumbEnd {
-			barLines = append(barLines, common.MutedStyle().Foreground(common.Gray()).Render(ch))
-		} else {
-			barLines = append(barLines, common.DimStyle().Render(ch))
-		}
-	}
-	barStr := strings.Join(barLines, "\n")
-
-	// 仅在内容超出可视区域时显示滚动条
-	if len(rules) <= maxLines {
+	if total <= maxLines {
 		return listStr
 	}
 
+	thumbStart, thumbEnd := common.CalcThumbRange(maxLines, total, window.Start)
+	track := common.DimStyle().Render(common.SymbolScrollbarTrack)
+	thumb := common.MutedStyle().Foreground(common.Gray()).Render(common.SymbolScrollbarThumb)
+	barLines := make([]string, maxLines)
+	for i := range barLines {
+		barLines[i] = track
+		if i >= thumbStart && i < thumbEnd {
+			barLines[i] = thumb
+		}
+	}
+	barStr := strings.Join(barLines, "\n")
 	// 将列表整体设置为固定宽度，确保每行等宽，避免滚动条因行宽不一致而坍缩
 	fixedList := lipgloss.NewStyle().Width(listWidth).Render(listStr)
 	return lipgloss.JoinHorizontal(lipgloss.Top, fixedList, barStr)
-}
-
-// buildScrollbar 构建高度为 viewHeight 的滚动条字符串（每行一个字符，换行连接）
-func buildScrollbar(viewHeight, total, scrollTop int) string {
-	lines := make([]string, viewHeight)
-	for i := range lines {
-		lines[i] = common.SymbolScrollbarTrack
-	}
-	// 用实心块覆盖滑块区域
-	start, end := common.CalcThumbRange(viewHeight, total, scrollTop)
-	for i := start; i < end; i++ {
-		if i < viewHeight {
-			lines[i] = common.SymbolScrollbarThumb
-		}
-	}
-	return strings.Join(lines, "\n")
 }
 
 // renderRuleEntry 渲染单条规则

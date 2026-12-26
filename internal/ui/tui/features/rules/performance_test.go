@@ -22,6 +22,12 @@ func BenchmarkLargeRuleList(b *testing.B) {
 	}
 	s = s.ApplyRules(rows)
 	s.selectedRule = 18000
+	b.Run("view", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = RenderRulesPage(s.ToPageState(120, 32))
+		}
+	})
 	b.Run("filter", func(b *testing.B) {
 		s.ruleFilter = "domain-1 direct"
 		b.ReportAllocs()
@@ -64,7 +70,16 @@ func TestRuleSearchAndHitOrderKeepOriginalIndices(t *testing.T) {
 			t.Fatalf("filter %q mode %d got %v, want %v", tc.text, tc.mode, s.filteredRuleIndices, tc.want)
 		}
 	}
-
+	page := s.ToPageState(80, 20)
+	page.FilteredRuleIndices = []int{-1, 1, 99}
+	got := RenderRulesPage(page)
+	if !slices.Equal(page.FilteredRuleIndices, []int{-1, 1, 99}) {
+		t.Fatal("render modified the input index")
+	}
+	page.FilteredRuleIndices = []int{1}
+	if got != RenderRulesPage(page) {
+		t.Fatal("stale indices changed the visible rule")
+	}
 }
 
 func TestRuleHitDeduplicationEvictsOldestID(t *testing.T) {
