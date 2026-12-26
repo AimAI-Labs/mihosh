@@ -52,12 +52,17 @@ func controllerResponseLimit(path string) int64 {
 	return maxControllerResponse
 }
 
-func readControllerBody(body io.Reader, limit int64) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(body, limit+1))
-	if int64(len(data)) > limit {
+func readControllerBody(resp *http.Response, limit int64) ([]byte, error) {
+	var buf bytes.Buffer
+	// Content-Length 仅用于预分配，实际读取仍由 limit 限制（包括分块传输）。
+	if n := resp.ContentLength; n > 0 && n <= limit {
+		buf.Grow(int(n) + bytes.MinRead)
+	}
+	n, err := buf.ReadFrom(io.LimitReader(resp.Body, limit+1))
+	if n > limit {
 		return nil, ErrResponseTooLarge
 	}
-	return data, err
+	return buf.Bytes(), err
 }
 
 // ControllerAccess controls which Mihomo REST API operations a client may invoke.
@@ -221,7 +226,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	return readControllerBody(resp.Body, controllerResponseLimit(path))
+	return readControllerBody(resp, controllerResponseLimit(path))
 }
 
 func (c *Client) doRawRequest(ctx context.Context, method, path string, body interface{}) (*http.Response, error) {
@@ -273,7 +278,7 @@ func (c *Client) doRawRequest(ctx context.Context, method, path string, body int
 	}
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
-		bodyBytes, bodyErr := readControllerBody(resp.Body, maxControllerError)
+		bodyBytes, bodyErr := readControllerBody(resp, maxControllerError)
 		_ = resp.Body.Close()
 		return nil, &APIError{
 			StatusCode: resp.StatusCode,
