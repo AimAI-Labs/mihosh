@@ -38,10 +38,11 @@ Thumbs.db
 .spec-workflow/
 .kiro/
 
-# Docs (Fumadocs / Next.js)
-docs/superpowers/
-docs/*.md
+# Docs (ignore everything under docs/ except fumadocs)
+/docs/*
+!/docs/fumadocs/
 
+# Docs (Fumadocs / Next.js)
 docs/fumadocs/.next/
 docs/fumadocs/.source/
 docs/fumadocs/.agents/
@@ -50,10 +51,6 @@ docs/fumadocs/agent/
 docs/fumadocs/node_modules/
 docs/fumadocs/skills/
 docs/fumadocs/out/
-
-docs/proposals/*
-docs/refactoring/*
-
 docs/fumadocs/*.tsbuildinfo
 
 .agents/
