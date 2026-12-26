@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -126,6 +128,39 @@ func (c *Client) GetGroups() (map[string]model.Group, []string, error) {
 	return groups, orderedNames, nil
 }
 
+// 大快照中反复扩容会复制整条元数据。字段出现次数仅作容量提示，
+// 解析和校验仍由 encoding/json 完成，缺失、null 和空数组保持各自语义。
+func decodeSnapshot(data []byte, dest any) error {
+	switch v := dest.(type) {
+	case *model.ConnectionsResponse:
+		return decodeList(data, v, &v.Connections, `"id":`, 128, maxControllerSnapshot/512)
+	case *ConnectionsData:
+		return decodeList(data, v, &v.Connections, `"id":`, 128, maxControllerSnapshot/512)
+	case *model.RulesResponse:
+		return decodeList(data, v, &v.Rules, `"payload":`, 32, maxControllerSnapshot/64)
+	default:
+		return json.Unmarshal(data, dest)
+	}
+}
+
+func decodeList[T any](data []byte, dest any, rows *[]T, key string, minBytes, maxRows int) error {
+	// 不信任重复或嵌套字段，预分配同时受消息长度与总行数约束。
+	if len(data) >= 4096 {
+		if n := min(bytes.Count(data, []byte(key)), len(data)/minBytes, maxRows); n > 0 {
+			*rows = make([]T, 0, n)
+		}
+	}
+	err := json.Unmarshal(data, dest)
+	// 显式 [] 会由 json.Unmarshal 替换为容量为零的非 nil 切片。
+	if len(*rows) == 0 && cap(*rows) > 0 {
+		*rows = nil
+	} else if cap(*rows) > max(64, 4*len(*rows)) {
+		// 丢弃嵌套同名字段造成的过大估计，防止小快照长期持有大数组。
+		*rows = slices.Clone(*rows)
+	}
+	return err
+}
+
 // GetConnections 获取连接信息
 func (c *Client) GetConnections() (*model.ConnectionsResponse, error) {
 	return c.GetConnectionsContext(context.Background())
@@ -138,7 +173,7 @@ func (c *Client) GetConnectionsContext(ctx context.Context) (*model.ConnectionsR
 	}
 
 	var resp model.ConnectionsResponse
-	if err := json.Unmarshal(data, &resp); err != nil {
+	if err := decodeSnapshot(data, &resp); err != nil {
 		return nil, err
 	}
 
@@ -190,7 +225,7 @@ func (c *Client) GetRules() (*model.RulesResponse, error) {
 	}
 
 	var resp model.RulesResponse
-	if err := json.Unmarshal(data, &resp); err != nil {
+	if err := decodeSnapshot(data, &resp); err != nil {
 		return nil, err
 	}
 
