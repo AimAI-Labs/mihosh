@@ -1,7 +1,8 @@
 package i18n
 
 import (
-	"embed"
+	"bytes"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -11,40 +12,38 @@ import (
 	"github.com/jeandeaual/go-locale"
 )
 
-//go:embed locales/*.json
-var localesFS embed.FS
+//go:embed locales/en-US.json
+var enJSON []byte
+
+//go:embed locales/zh-CN.json
+var zhJSON []byte
 
 var (
-	isChinese bool
-	dict      map[string]string
-	fallback  map[string]string
-	mutex     sync.RWMutex
-	revision  atomic.Uint64
+	isChinese   bool
+	initialized bool
+	english     = sync.OnceValue(func() map[string]string { return loadCatalog(enJSON) })
+	chinese     = sync.OnceValue(func() map[string]string { return loadCatalog(zhJSON) })
+	mutex       sync.RWMutex
+	revision    atomic.Uint64
 )
+
+// 内嵌词典不可变，首次使用该语言时才解析。中文缺少键时仍回退到英文。
+func loadCatalog(data []byte) map[string]string {
+	table := make(map[string]string, bytes.Count(data, []byte{'\n'}))
+	_ = json.Unmarshal(data, &table)
+	return table
+}
 
 // Revision identifies the active translation catalog for UI caches.
 func Revision() uint64 { return revision.Load() }
 
-// Init initializes the i18n system by detecting system locale and loading the correct JSON.
+// Init initializes the i18n system by detecting the system locale.
 func Init() {
 	mutex.Lock()
 	defer mutex.Unlock()
 	defer revision.Add(1)
 
-	dict = make(map[string]string)
-	fallback = make(map[string]string)
-
-	// Load fallback (en-US)
-	enBytes, err := localesFS.ReadFile("locales/en-US.json")
-	if err == nil {
-		_ = json.Unmarshal(enBytes, &fallback)
-	}
-
-	// Load Chinese (zh-CN)
-	zhBytes, err := localesFS.ReadFile("locales/zh-CN.json")
-	if err == nil {
-		_ = json.Unmarshal(zhBytes, &dict)
-	}
+	initialized = true
 
 	// Detect system language
 	isChinese = false
@@ -87,21 +86,17 @@ func T(key string) string {
 	mutex.RLock()
 	defer mutex.RUnlock()
 
+	if !initialized {
+		return key
+	}
 	if isChinese {
-		if val, ok := dict[key]; ok {
-			return val
-		}
-		// If key not in Chinese dict, try fallback
-		if val, ok := fallback[key]; ok {
-			return val
-		}
-	} else {
-		if val, ok := fallback[key]; ok {
+		if val, ok := chinese()[key]; ok {
 			return val
 		}
 	}
-
-	// If missing, return key
+	if val, ok := english()[key]; ok {
+		return val
+	}
 	return key
 }
 
