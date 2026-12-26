@@ -118,7 +118,23 @@ func (s State) clickRuleMatchModal(x, y, width, height int) (State, tea.Cmd) {
 }
 
 func ruleHitKey(ruleType, payload string) string {
-	return normalizeRuleType(ruleType) + "|" + strings.TrimSpace(payload)
+	var buf [128]byte
+	return string(appendRuleHitKey(buf[:0], ruleType, payload))
+}
+
+func appendRuleHitKey(dst []byte, ruleType, payload string) []byte {
+	dst = append(dst, normalizeRuleType(ruleType)...)
+	dst = append(dst, '|')
+	return append(dst, strings.TrimSpace(payload)...)
+}
+
+// 查询时临时拼接键，避免为每条未命中的规则分配字符串。
+func ruleHits(counts map[string]int, rule model.Rule) int {
+	if len(counts) == 0 {
+		return 0
+	}
+	var buf [128]byte
+	return counts[string(appendRuleHitKey(buf[:0], rule.Type, rule.Payload))]
 }
 
 func formatRuleHitBadge(hits int, disabled bool) string {

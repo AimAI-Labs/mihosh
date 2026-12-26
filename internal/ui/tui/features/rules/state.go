@@ -365,15 +365,15 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 func (s State) ApplyRules(rules []model.Rule) State {
 	s.rules = rules
 	s.runtimeDisabled = make(map[int]bool)
-	for i, r := range rules {
-		if r.Extra != nil && r.Extra.Disabled {
+	for i := range rules {
+		if rules[i].Extra != nil && rules[i].Extra.Disabled {
 			s.runtimeDisabled[i] = true
 		}
 	}
 	s.extractAvailableTypes()
 	s.typeFilterCursor = min(s.typeFilterCursor, len(ruleFilterTypes(s.availableTypes))-1)
 	// 预分配容量与规则数相同，避免动态扩容
-	if cap(s.filteredRuleIndices) < len(rules) {
+	if cap(s.filteredRuleIndices) < len(rules) || cap(s.filteredRuleIndices) > max(1024, 4*len(rules)) {
 		s.filteredRuleIndices = make([]int, 0, len(rules))
 	}
 	s.updateFilteredRules()

@@ -1,9 +1,10 @@
 package rules
 
 import (
+	"cmp"
 	"slices"
-	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 
@@ -50,78 +51,79 @@ func (s *State) updateFilteredRules() {
 	// 重置长度，保留底层数组
 	s.filteredRuleIndices = s.filteredRuleIndices[:0]
 
-	hasTextFilter := s.ruleFilter != ""
-	hasTypeFilter := len(s.selectedTypes) > 0
-	hitsOnly := s.hitSortMode == 2
-
-	// 无过滤条件时显示全部
-	if !hasTextFilter && !hasTypeFilter && !hitsOnly {
+	if s.ruleFilter == "" && len(s.selectedTypes) == 0 && s.hitSortMode == 0 {
 		for i := range s.rules {
 			s.filteredRuleIndices = append(s.filteredRuleIndices, i)
-		}
-		if s.hitSortMode == 1 {
-			s.sortFilteredRulesByHits()
 		}
 		return
 	}
 
-	match := (common.SearchQuery{Text: s.ruleFilter, Engine: s.FilterEngine}).Matcher(common.MatchAllKeywords)
-
-	for i, rule := range s.rules {
-		if hitsOnly && s.hitCounts[ruleHitKey(rule.Type, rule.Payload)] <= 0 {
+	var hits []int
+	if s.hitSortMode > 0 {
+		hits = make([]int, len(s.rules))
+	}
+	var match func(string) bool
+	var keywords []string
+	if s.ruleFilter != "" {
+		if s.FilterEngine == FilterEngineSubstring {
+			keywords = strings.Fields(strings.ToLower(s.ruleFilter))
+		} else {
+			match = (common.SearchQuery{Text: s.ruleFilter, Engine: s.FilterEngine}).Matcher(common.MatchAllKeywords)
+		}
+	}
+	var digits [20]byte
+rules:
+	for i := range s.rules {
+		r := &s.rules[i]
+		if len(s.selectedTypes) > 0 && !slices.Contains(s.selectedTypes, filterTypeName(r.Type)) {
 			continue
 		}
-		// 类型过滤检查
-		if hasTypeFilter {
-			matched := false
-			ruleType := filterTypeName(rule.Type)
-			for _, selectedType := range s.selectedTypes {
-				if ruleType == selectedType {
-					matched = true
-					break
-				}
+		if match != nil {
+			suffix := ""
+			if r.NoResolve {
+				suffix = " no-resolve"
 			}
-			if !matched {
+			if !match(r.Type + " " + r.Payload + " " + r.Proxy + suffix + " " + strconv.Itoa(i+1)) {
 				continue
 			}
 		}
-
-		// 文本过滤检查（按引擎分派）
-		if hasTextFilter {
-			searchText := rule.Type + " " + rule.Payload + " " + rule.Proxy
-			// no-resolve 作为可搜索标签加入文本（输入 no-resolve / resolve / nr-... 即可筛选）
-			if rule.NoResolve {
-				searchText += " no-resolve"
+		// 子串关键词不跨空格，可分字段匹配，省去每条规则拼接和转小写的开销。
+		for _, word := range keywords {
+			if !common.ContainsLower(r.Type, word) && !common.ContainsLower(r.Payload, word) && !common.ContainsLower(r.Proxy, word) &&
+				!(r.NoResolve && strings.Contains("no-resolve", word)) && !strings.Contains(string(strconv.AppendInt(digits[:0], int64(i+1), 10)), word) {
+				continue rules
 			}
-			// 序号也加入搜索文本（1-based）
-			searchText += " " + strconv.Itoa(i+1)
-			if !match(searchText) {
+		}
+		if hits != nil {
+			hits[i] = ruleHits(s.hitCounts, *r)
+			if s.hitSortMode == 2 && hits[i] <= 0 {
 				continue
 			}
 		}
-
 		s.filteredRuleIndices = append(s.filteredRuleIndices, i)
 	}
-	if s.hitSortMode >= 1 {
-		s.sortFilteredRulesByHits()
+	if hits != nil {
+		// 以原始行号作为次序，命中数相同的规则仍按配置顺序展示。
+		slices.SortFunc(s.filteredRuleIndices, func(i, j int) int {
+			if hits[i] == hits[j] {
+				return i - j
+			}
+			return cmp.Compare(hits[j], hits[i])
+		})
 	}
-}
-
-func (s *State) sortFilteredRulesByHits() {
-	sort.SliceStable(s.filteredRuleIndices, func(i, j int) bool {
-		ri := s.rules[s.filteredRuleIndices[i]]
-		rj := s.rules[s.filteredRuleIndices[j]]
-		return s.hitCounts[ruleHitKey(ri.Type, ri.Payload)] > s.hitCounts[ruleHitKey(rj.Type, rj.Payload)]
-	})
 }
 
 // extractAvailableTypes 从规则中提取所有可用的规则类型
 func (s *State) extractAvailableTypes() {
-	typeSet := make(map[string]struct{})
-	for _, rule := range s.rules {
-		if rule.Type != "" {
-			typeSet[filterTypeName(rule.Type)] = struct{}{}
+	rawTypes := make(map[string]struct{})
+	for i := range s.rules {
+		if name := s.rules[i].Type; name != "" {
+			rawTypes[name] = struct{}{}
 		}
+	}
+	typeSet := make(map[string]struct{}, len(rawTypes))
+	for name := range rawTypes {
+		typeSet[filterTypeName(name)] = struct{}{}
 	}
 	s.availableTypes = make([]string, 0, len(typeSet))
 	for t := range typeSet {
