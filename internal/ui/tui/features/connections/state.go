@@ -44,14 +44,10 @@ type State struct {
 	prevConnIDs  map[string]int
 	prevWS       []model.Connection
 	lastWSAt     time.Time
-	// Ring Buffer for closed connections (bounded at common.ClosedConnCap)
-	closedConns       []model.Connection
-	closedTimes       []time.Time        // 新增：记录关闭时间
-	closedHead        int                // 写入位置（下一条写入的索引）
-	closedCount       int                // 已写入的总条数（上限 ClosedConnCap）
-	cachedClosedConns []model.Connection // 缓存的已关闭连接列表
+	// 已关闭连接按时间倒序排列，最多保留 common.ClosedConnCap 条。
+	closedConns []model.Connection
 
-	// 暂停实时刷新：冻结可见快照（独立拷贝），后台 WS 继续更新实时状态
+	// 暂停实时刷新：冻结可见快照，后台 WS 继续更新实时状态
 	paused            bool
 	frozenConnections *model.ConnectionsResponse
 	frozenClosedConns []model.Connection
@@ -131,8 +127,6 @@ type State struct {
 func NewState(proxyAddr string, siteTests []model.SiteTest, client *service.Client, timeout int, chartData *model.ChartData) State {
 	fl := common.NewFilterList()
 	return State{
-		closedConns:    make([]model.Connection, common.ClosedConnCap),
-		closedTimes:    make([]time.Time, common.ClosedConnCap),
 		sortDesc:       true,
 		proxyAddr:      proxyAddr,
 		siteTests:      siteTests,
@@ -169,15 +163,6 @@ func (s State) ChartHideUp() bool { return s.chartHideUp }
 // ChartHideDown 返回是否隐藏下载曲线
 func (s State) ChartHideDown() bool { return s.chartHideDown }
 
-func (s *State) ensureClosedRing() {
-	if len(s.closedConns) != common.ClosedConnCap {
-		s.closedConns = make([]model.Connection, common.ClosedConnCap)
-	}
-	if len(s.closedTimes) != common.ClosedConnCap {
-		s.closedTimes = make([]time.Time, common.ClosedConnCap)
-	}
-}
-
 // SetServices attaches ConfigService and CoreService references used by quick-rule edits.
 func (s State) SetServices(configSvc *service.ConfigService, coreSvc *service.CoreService) State {
 	s.configSvc = configSvc
@@ -210,20 +195,11 @@ func (s State) SetCustomProbes(sites []model.SiteTestConfig, probes []model.Cust
 
 // ClosedConnections 返回历史连接（最新在前）
 func (s State) ClosedConnections() []model.Connection {
-	return s.cachedClosedConns
+	return s.closedConns
 }
 
 // Paused 返回是否处于暂停实时刷新状态
 func (s State) Paused() bool { return s.paused }
-
-func cloneConnectionsResponse(resp *model.ConnectionsResponse) *model.ConnectionsResponse {
-	if resp == nil {
-		return nil
-	}
-	cp := *resp
-	cp.Connections = append([]model.Connection(nil), resp.Connections...)
-	return &cp
-}
 
 func (s State) visibleConnections() *model.ConnectionsResponse {
 	if s.paused {
@@ -236,20 +212,26 @@ func (s State) visibleClosedConnections() []model.Connection {
 	if s.paused {
 		return s.frozenClosedConns
 	}
-	return s.cachedClosedConns
+	return s.closedConns
 }
 
-// TogglePause 切换连接列表实时刷新暂停状态（冻结时复制快照，后台继续接收 WS）
+// TogglePause 切换连接列表实时刷新暂停状态（快照整体替换，只有历史列表原地更新）
 func (s State) TogglePause() State {
 	if !s.paused {
-		s.queryCache.reset()
+		if s.connViewMode == ConnViewHistory {
+			s.queryCache.reset()
+		}
 		s.paused = true
 		s.pausedUpdates = 0
-		s.frozenConnections = cloneConnectionsResponse(s.Connections)
-		s.frozenClosedConns = append([]model.Connection(nil), s.cachedClosedConns...)
+		if s.Connections != nil {
+			frozen := *s.Connections
+			s.frozenConnections = &frozen
+		}
+		s.frozenClosedConns = append([]model.Connection(nil), s.closedConns...)
 		return s
 	}
 	selected := s.activeSelectionID()
+	s.connGen++
 	s.queryCache.reset()
 	s.paused = false
 	s.frozenConnections = nil
@@ -274,44 +256,18 @@ func (s *State) removeFrozenConnections(ids []string) {
 	for _, id := range ids {
 		drop[id] = struct{}{}
 	}
-	kept := s.frozenConnections.Connections[:0]
-	for _, c := range s.frozenConnections.Connections {
-		if _, remove := drop[c.ID]; !remove {
-			kept = append(kept, c)
+	// 暂停时与活跃快照共享只读数据，删除时才为剩余行分配空间。
+	rows := s.frozenConnections.Connections
+	kept := make([]model.Connection, 0, max(0, len(rows)-len(drop)))
+	for i := range rows {
+		if _, remove := drop[rows[i].ID]; !remove {
+			kept = append(kept, rows[i])
 		}
 	}
-	s.frozenConnections.Connections = kept
-}
-
-// rebuildCachedClosedConns 重建历史连接列表缓存
-func (s *State) rebuildCachedClosedConns() {
-	if s.closedCount == 0 {
-		s.cachedClosedConns = nil
-		return
-	}
-	if cap(s.cachedClosedConns) < s.closedCount {
-		s.cachedClosedConns = make([]model.Connection, s.closedCount)
-	} else {
-		s.cachedClosedConns = s.cachedClosedConns[:s.closedCount]
-	}
-	for i := 0; i < s.closedCount; i++ {
-		idx := (s.closedHead - 1 - i + common.ClosedConnCap) % common.ClosedConnCap
-		s.cachedClosedConns[i] = s.closedConns[idx]
-	}
-}
-
-// appendClosed 向 Ring Buffer 追加一条历史连接
-func (s *State) appendClosed(conn model.Connection) {
-	s.ensureClosedRing()
-	now := time.Now()
-	conn.ClosedAt = now
-	s.connGen++
-	s.closedConns[s.closedHead] = conn
-	s.closedTimes[s.closedHead] = now
-	s.closedHead = (s.closedHead + 1) % common.ClosedConnCap
-	if s.closedCount < common.ClosedConnCap {
-		s.closedCount++
-	}
+	frozen := *s.frozenConnections
+	frozen.Connections = kept
+	s.frozenConnections = &frozen
+	s.queryCache.reset()
 }
 
 // CancelTest 取消当前正在进行的测试
@@ -771,6 +727,7 @@ func (s State) Update(msg tea.Msg) (State, tea.Cmd) {
 				}
 				if s.paused && s.frozenConnections != nil {
 					s.frozenConnections.Connections = nil
+					s.queryCache.reset()
 					s.filterList.SetItemCount(0)
 				}
 				s.selectionCleared = true

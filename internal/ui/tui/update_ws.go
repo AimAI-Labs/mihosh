@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -187,6 +188,8 @@ func (m Model) applyWSMessage(msg tea.Msg) (Model, tea.Cmd) {
 		m.applyStreamBatch(messages.CoreWSBatchMsg{Traffic: &msg})
 
 	case messages.ConnectionsWSMsg:
+		// 直接派发的消息可能仍被调用方持有，只有收件箱批次转移所有权。
+		msg.Data.Connections = slices.Clone(msg.Data.Connections)
 		m.applyStreamBatch(messages.CoreWSBatchMsg{Connections: &msg})
 
 	case messages.LogsWSMsg:
@@ -356,7 +359,7 @@ func (m *Model) applyStreamBatch(msg messages.CoreWSBatchMsg) {
 		m.chartData.AddSpeedData(msg.Traffic.Up, msg.Traffic.Down)
 	}
 	if msg.Connections != nil {
-		m.connsState = m.connsState.ApplyWSConnections(msg.Connections.Data)
+		m.connsState = m.connsState.ConsumeWSConnections(msg.Connections.Data)
 		if m.chartData != nil {
 			m.chartData.AddConnCountData(len(msg.Connections.Data.Connections))
 		}

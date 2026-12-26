@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/AimAI-Labs/mihosh/internal/domain/model"
-	"github.com/AimAI-Labs/mihosh/internal/ui/tui/components/common"
 	"github.com/AimAI-Labs/mihosh/internal/ui/tui/features/connections/components"
 )
 
@@ -145,11 +144,9 @@ func (s State) calculateTopNUncached(n int, within time.Duration) []components.T
 	}
 
 	// 汇总历史连接
-	for i := 0; i < s.closedCount; i++ {
-		idx := (s.closedHead - 1 - i + common.ClosedConnCap) % common.ClosedConnCap
-		closedTime := s.closedTimes[idx]
-		if now.Sub(closedTime) <= within {
-			accumulate(&s.closedConns[idx])
+	for i := range s.closedConns {
+		if now.Sub(s.closedConns[i].ClosedAt) <= within {
+			accumulate(&s.closedConns[i])
 		}
 	}
 

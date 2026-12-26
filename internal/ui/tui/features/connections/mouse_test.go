@@ -87,8 +87,7 @@ func TestConnsHandleMouseLeft_ClickActiveTabSwitchesView(t *testing.T) {
 		Connections:  &model.ConnectionsResponse{},
 		connViewMode: ConnViewHistory,
 	}
-	state.appendClosed(model.Connection{ID: "closed-1", Metadata: model.Metadata{Host: "closed.example"}})
-	state.rebuildCachedClosedConns()
+	state.closedConns = []model.Connection{{ID: "closed-1", Metadata: model.Metadata{Host: "closed.example"}}}
 
 	const width, height = 120, 30
 	x, y, ok := findConnMousePoint(state, width, height, MouseTargetViewActive, -1)
@@ -110,14 +109,13 @@ func TestConnsHandleMouseLeft_DoubleClickHistoryConnectionEntersDetail(t *testin
 		Connections:  &model.ConnectionsResponse{},
 		connViewMode: ConnViewHistory,
 	}
-	state.appendClosed(model.Connection{
+	state.closedConns = []model.Connection{{
 		ID: "closed-1",
 		Metadata: model.Metadata{
 			Host:          "closed.example.com",
 			DestinationIP: "8.8.8.8",
 		},
-	})
-	state.rebuildCachedClosedConns()
+	}}
 
 	const width, height = 120, 30
 	x, y, ok := findConnMousePoint(state, width, height, MouseTargetConnection, 0)
@@ -561,10 +559,7 @@ func TestConnectionMouseSelectsThirdRowBeforeKeyboardInput(t *testing.T) {
 			case "WebSocket":
 				state = state.ApplyWSConnections(api.ConnectionsData{Connections: []api.ConnectionData{{ID: "one"}, {ID: "two"}, {ID: "three"}}})
 			case "history":
-				for _, conn := range conns {
-					state.appendClosed(conn)
-				}
-				state.rebuildCachedClosedConns()
+				state.closedConns = []model.Connection{conns[2], conns[1], conns[0]}
 				state.setConnViewMode(ConnViewHistory)
 			}
 			initialCount := state.filterList.ItemCount

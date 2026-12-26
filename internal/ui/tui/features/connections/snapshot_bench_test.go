@@ -74,3 +74,17 @@ func BenchmarkConnectionSearch(b *testing.B) {
 		_ = queryConnections(conns, query, time.Now())
 	}
 }
+
+func BenchmarkConnectionHistory(b *testing.B) {
+	data := api.ConnectionsData{Connections: make([]api.ConnectionData, 1000)}
+	for i := range data.Connections {
+		data.Connections[i].ID = strconv.Itoa(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		s := NewState("", nil, nil, 0, nil)
+		for i := 0; i < 1000; i += 10 {
+			s = s.ApplyWSConnections(api.ConnectionsData{Connections: data.Connections[i : i+10]})
+		}
+	}
+}
