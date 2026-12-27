@@ -94,11 +94,11 @@ mihosh core stop --output plain
 
 # Query, install, select, and delete stable versions
 mihosh core releases --output table
-mihosh core install --version v1.19.33 --output json
-mihosh core activate --version v1.19.33 --output json
+mihosh core install --version v1.19.36 --output json
+mihosh core activate --version v1.19.36 --output json
 mihosh core upgrade --output json
 mihosh core rollback --output json
-mihosh core delete --version v1.19.32 --output json
+mihosh core delete --version v1.19.35 --output json
 
 # Switch to an external core or restore the basic DIRECT configuration
 mihosh core external
@@ -145,7 +145,7 @@ Without `--version`, `core install` uses the application's verified release reco
 Local import expects an **extracted executable** and its independently verified SHA-256. An archive's digest cannot verify the extracted file.
 
 ```bash
-mihosh core import --file /path/to/mihomo --version v1.19.33 --sha256 "YOUR_VERIFIED_SHA256" --output json
+mihosh core import --file /path/to/mihomo --version v1.19.36 --sha256 "YOUR_VERIFIED_SHA256" --output json
 mihosh core configure --output json
 ```
 

@@ -94,11 +94,11 @@ mihosh core stop --output plain
 
 # 查询、安装、切换与删除稳定版本
 mihosh core releases --output table
-mihosh core install --version v1.19.33 --output json
-mihosh core activate --version v1.19.33 --output json
+mihosh core install --version v1.19.36 --output json
+mihosh core activate --version v1.19.36 --output json
 mihosh core upgrade --output json
 mihosh core rollback --output json
-mihosh core delete --version v1.19.32 --output json
+mihosh core delete --version v1.19.35 --output json
 
 # 切换到外部内核或恢复基础 DIRECT 配置
 mihosh core external
@@ -145,7 +145,7 @@ mihosh core api-upgrade --channel release
 本地导入要求**解压后的可执行文件**和已独立核对的该文件 SHA-256；压缩包摘要不能用于校验解压后的文件。
 
 ```bash
-mihosh core import --file /path/to/mihomo --version v1.19.33 --sha256 "YOUR_VERIFIED_SHA256" --output json
+mihosh core import --file /path/to/mihomo --version v1.19.36 --sha256 "YOUR_VERIFIED_SHA256" --output json
 mihosh core configure --output json
 ```
 

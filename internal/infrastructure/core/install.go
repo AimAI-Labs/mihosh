@@ -16,7 +16,7 @@ import (
 	"strings"
 )
 
-// Retrieved over direct TLS from the official GitHub API on 2026-11-08.
+// Retrieved over direct TLS from the official GitHub API on 2026-12-27.
 // Update only from an independently authenticated official source, never a gateway.
 //
 //go:embed pinned-release.json
