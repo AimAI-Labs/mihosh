@@ -554,7 +554,7 @@ func TestSubscriptionCardQuickRefreshOverridesProxyForOneDownload(t *testing.T) 
 	server := func(total int) *httptest.Server {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Subscription-Userinfo", fmt.Sprintf("total=%d", total))
-			fmt.Fprintln(w, "proxies: []")
+			_, _ = fmt.Fprintln(w, "proxies: []")
 		}))
 		t.Cleanup(srv.Close)
 		return srv

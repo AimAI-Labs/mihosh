@@ -183,7 +183,8 @@ func resolveViewModeHit(state PageState, pageX, pageY int) (MouseHit, bool) {
 				}
 			}
 
-			if state.ViewMode == ConnViewTraffic {
+			switch state.ViewMode {
+			case ConnViewTraffic:
 				leftWidth := x - 1
 				innerWidth := max(1, state.Width-2)
 				_, spans := layoutTrafficModeControls(innerWidth, leftWidth, components.ChartRenderOptions{
@@ -197,7 +198,7 @@ func resolveViewModeHit(state PageState, pageX, pageY int) (MouseHit, bool) {
 						return MouseHit{Target: sp.target, Index: sp.index}, true
 					}
 				}
-			} else if state.ViewMode == ConnViewActive || state.ViewMode == ConnViewHistory {
+			case ConnViewActive, ConnViewHistory:
 				toggleLabel := " Inline ◫ "
 				toggleWidth := lipgloss.Width(toggleLabel)
 				innerWidth := state.Width - 2

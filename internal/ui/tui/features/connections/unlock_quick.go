@@ -213,9 +213,10 @@ func (s State) handleQuickKey(msg tea.KeyMsg) (State, tea.Cmd) {
 			q.selectPane(unlockQuickSites)
 		}
 	case "tab":
-		if q.pane == unlockQuickNodes {
+		switch q.pane {
+		case unlockQuickNodes:
 			q.selectPane(unlockQuickSites)
-		} else if q.pane == unlockQuickSites {
+		case unlockQuickSites:
 			q.selectPane(unlockQuickNodes)
 		}
 	case " ":

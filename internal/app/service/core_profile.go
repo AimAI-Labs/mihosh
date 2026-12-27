@@ -276,7 +276,7 @@ func withValidationCandidate(path string, data []byte, validate func(string) err
 	if err != nil {
 		return err
 	}
-	defer os.Remove(candidate.Name())
+	defer func() { _ = os.Remove(candidate.Name()) }()
 	if _, err = candidate.Write(data); err != nil {
 		_ = candidate.Close()
 		return err

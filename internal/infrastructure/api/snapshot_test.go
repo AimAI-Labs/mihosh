@@ -51,7 +51,7 @@ func TestWSStreamTransfersIndependentSnapshots(t *testing.T) {
 		if err != nil {
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		payload := strings.Repeat("x", 1<<20)
 		for i, id := range []string{"first", "second", "third", "last"} {
 			if i == 2 {

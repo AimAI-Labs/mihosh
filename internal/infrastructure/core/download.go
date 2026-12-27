@@ -232,7 +232,7 @@ func (f *Fetcher) ProbeAccelerator(ctx context.Context, address string) (time.Du
 	if err != nil {
 		return 0, errors.New("accelerator probe request failed")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
 		return 0, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
@@ -424,7 +424,7 @@ func (f *Fetcher) requestRoute(ctx context.Context, raw string, metadata bool, r
 		}
 	}
 	if resp != nil {
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		err = ctxErr

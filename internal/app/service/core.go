@@ -243,7 +243,7 @@ func (s *CoreService) operationContext(parent context.Context) (context.Context,
 func (s *CoreService) Close() {
 	s.shutdown()
 	s.geoMu.Lock()
-	s.geoMu.Unlock()
+	s.geoMu.Unlock() //nolint:staticcheck // SA2001: wait for any in-flight GEO update to release geoMu after shutdown
 	s.mu.Lock()
 	if err := s.stopLocked(); err != nil {
 		s.failure = errors.Join(s.failure, err)

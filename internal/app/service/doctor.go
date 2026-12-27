@@ -189,7 +189,7 @@ func checkDoctorEgress(ctx context.Context, proxyURL, target string) DoctorCheck
 	if err != nil {
 		return check
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	check.Message = i18n.Tf("doctor.http_status", resp.StatusCode)
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		check.Status, check.Hint = DoctorStatusOK, ""

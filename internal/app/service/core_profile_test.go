@@ -136,9 +136,10 @@ func TestManagedProfileRecoveryFollowsSubscriptionCommit(t *testing.T) {
 			metadata := filepath.Join(root, "config.yaml")
 			original, err := os.ReadFile(metadata)
 			require.NoError(t, err)
-			if phase == "after commit" {
+			switch phase {
+			case "after commit":
 				require.NoError(t, commitProfileActivation(p, activationSnapshot{candidate: []byte(candidate)}, true, id))
-			} else if phase == "invalid metadata" {
+			case "invalid metadata":
 				require.NoError(t, os.WriteFile(metadata, []byte("invalid: [\n"), 0600))
 			}
 
@@ -256,7 +257,7 @@ func TestStartReportsOccupiedProxyPortAndControllerAddress(t *testing.T) {
 	svc, _, _ := prepareManagedProfile(t)
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	require.NoError(t, err)
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	addr := listener.Addr().(*net.TCPAddr)
 	path, err := config.ManagedMihomoConfigPath()
 	require.NoError(t, err)

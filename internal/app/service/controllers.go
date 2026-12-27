@@ -68,7 +68,7 @@ func ResolveSavedController(name string) (SavedController, error) {
 	return SavedController{}, errors.New(i18n.Tf("controllers.not_found", target))
 }
 
-var ErrControllerAuth = errors.New("Mihomo controller rejected authentication")
+var ErrControllerAuth = errors.New("mihomo controller rejected authentication")
 
 func ListSavedControllers() ([]SavedController, error) {
 	root, err := config.GetConfigDir()

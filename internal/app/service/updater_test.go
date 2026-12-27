@@ -483,7 +483,11 @@ func TestUpdateRequestFallsBackToConfiguredProxyAndHonorsCancellation(t *testing
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err = client.Do(req.WithContext(ctx)); !errors.Is(err, context.Canceled) || proxyCalls.Load() != 1 {
+	resp, err = client.Do(req.WithContext(ctx))
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	if !errors.Is(err, context.Canceled) || proxyCalls.Load() != 1 {
 		t.Fatalf("canceled request reached the fallback: calls=%d, err=%v", proxyCalls.Load(), err)
 	}
 }

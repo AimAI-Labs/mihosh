@@ -160,7 +160,7 @@ func (s State) footerRender(width, height int, showHelp bool) (string, int) {
 	color := t.Primary
 	showTask := s.task != ""
 	if s.Busy && s.geoTask.Busy {
-		body = ansi.Truncate(s.coreTask.progressText(width, true), width, "…") + "\n" + ansi.Truncate(s.geoTask.progressText(width, true), width, "…")
+		body = ansi.Truncate(s.progressText(width, true), width, "…") + "\n" + ansi.Truncate(s.geoTask.progressText(width, true), width, "…")
 	} else if task := s.activeDownload(); task.Busy {
 		body = i18n.T("core.task") + " · " + task.progressText(width, false)
 	} else if showHelp && (showTask || s.Err != nil) {

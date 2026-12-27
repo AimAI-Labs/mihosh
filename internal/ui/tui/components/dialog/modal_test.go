@@ -162,7 +162,7 @@ func TestModalFooterTextAndWrappedHintsRightAligned(t *testing.T) {
 		Height:        20,
 		ReserveBottom: 1,
 	})
-	left, top, right, bottom := layText.Dialog.Bounds()
+	left, _, right, bottom := layText.Dialog.Bounds()
 	textLines := strings.Split(ansi.Strip(layText.Dialog.View()), "\n")
 	footerInner := ansi.Cut(textLines[bottom-2], left+2, right-2)
 	require.Equal(t, layText.InnerWidth, lipgloss.Width(footerInner))
@@ -186,7 +186,7 @@ func TestModalFooterTextAndWrappedHintsRightAligned(t *testing.T) {
 	})
 	require.GreaterOrEqual(t, len(layHints.Hints), 2)
 
-	left, top, right, _ = layHints.Dialog.Bounds()
+	left, top, right, _ := layHints.Dialog.Bounds()
 	hintLines := strings.Split(ansi.Strip(layHints.Dialog.View()), "\n")
 	for i, rowHints := range layHints.Hints {
 		rowStart := layHints.InnerWidth - lipgloss.Width(common.FormatInlineHintRow(rowHints))

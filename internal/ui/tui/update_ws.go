@@ -391,8 +391,9 @@ func (m *Model) showsExternalSystemStatus() bool {
 }
 
 func (m *Model) ensureUITick() tea.Cmd {
-	if m.uiTickPending || !(m.autoRefreshInterval() > 0 || m.autoRefreshSyncedTTL > 0 ||
-		m.usesProcessLogs() || m.showsExternalSystemStatus()) {
+	needTick := m.autoRefreshInterval() > 0 || m.autoRefreshSyncedTTL > 0 ||
+		m.usesProcessLogs() || m.showsExternalSystemStatus()
+	if m.uiTickPending || !needTick {
 		return nil
 	}
 	m.uiTickPending = true

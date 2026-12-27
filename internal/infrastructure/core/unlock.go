@@ -90,7 +90,7 @@ func StartUnlockProxies(ctx context.Context, binary, sourceDir string, active ma
 		defer close(done)
 		defer stop()
 		defer release()
-		defer os.RemoveAll(dir)
+		defer func() { _ = os.RemoveAll(dir) }()
 		addresses := make([]string, len(targets))
 		count := 0
 		scanner := bufio.NewScanner(stdout)
@@ -138,7 +138,7 @@ func unlockProxyReady(ctx context.Context, proxy string) bool {
 		}),
 	}
 	go func() { _ = server.Serve(listener) }()
-	defer server.Close()
+	defer func() { _ = server.Close() }()
 	proxyURL, _ := url.Parse(proxy)
 	transport := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
 	defer transport.CloseIdleConnections()

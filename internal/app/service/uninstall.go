@@ -455,7 +455,7 @@ func ownedStateFile(root fs.FS, entry fs.DirEntry) bool {
 	if err != nil {
 		return false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	decoder := json.NewDecoder(io.LimitReader(f, 4<<20))
 	decoder.DisallowUnknownFields()
 	switch entry.Name() {
@@ -547,7 +547,7 @@ func removeUninstallConfig(path string) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	entries, _, err := uninstallConfigEntries(root.FS())
 	if err != nil {
 		return nil, false, err

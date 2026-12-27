@@ -198,11 +198,6 @@ func stableUpdateRelease(release githubRelease) bool {
 	return !release.Draft && !release.Prerelease && semver.IsValid(latest) && semver.Prerelease(latest) == ""
 }
 
-func cachedUpdateInfo(release githubRelease, currentVersion string) *model.UpdateInfo {
-	executable, _ := os.Executable()
-	return cachedUpdateInfoFor(release, currentVersion, runtime.GOOS, runtime.GOARCH, executable)
-}
-
 func cachedUpdateInfoFor(release githubRelease, currentVersion, goos, goarch, executable string) *model.UpdateInfo {
 	if !stableUpdateRelease(release) {
 		return nil

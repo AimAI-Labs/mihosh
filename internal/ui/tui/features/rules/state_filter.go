@@ -90,7 +90,7 @@ rules:
 		// 子串关键词不跨空格，可分字段匹配，省去每条规则拼接和转小写的开销。
 		for _, word := range keywords {
 			if !common.ContainsLower(r.Type, word) && !common.ContainsLower(r.Payload, word) && !common.ContainsLower(r.Proxy, word) &&
-				!(r.NoResolve && strings.Contains("no-resolve", word)) && !strings.Contains(string(strconv.AppendInt(digits[:0], int64(i+1), 10)), word) {
+				(!r.NoResolve || !strings.Contains("no-resolve", word)) && !strings.Contains(string(strconv.AppendInt(digits[:0], int64(i+1), 10)), word) {
 				continue rules
 			}
 		}

@@ -472,7 +472,7 @@ func (s State) toggleSelectedRuleDisable() (State, tea.Cmd) {
 	if origIdx < 0 || origIdx >= len(s.rules) {
 		return s, nil
 	}
-	nextDisabled := !(s.rules[origIdx].IsDisabled() || s.runtimeDisabled[origIdx])
+	nextDisabled := !s.rules[origIdx].IsDisabled() && !s.runtimeDisabled[origIdx]
 	return s, toggleRuleDisableCmd(s.client, origIdx, nextDisabled)
 }
 

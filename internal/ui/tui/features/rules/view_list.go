@@ -69,11 +69,6 @@ func renderRuleListWithStats(state PageState, maxLines int) string {
 	return lipgloss.JoinHorizontal(lipgloss.Top, fixedList, barStr)
 }
 
-// renderRuleEntry 渲染单条规则
-func renderRuleEntry(rule model.Rule, index int, selected bool, width int, adjustedColors map[string]lipgloss.Color) string {
-	return renderRuleEntryWithStats(rule, index, selected, width, adjustedColors, rule.IsDisabled(), 0)
-}
-
 func renderRuleEntryWithStats(rule model.Rule, index int, selected bool, width int, adjustedColors map[string]lipgloss.Color, disabled bool, hits int) string {
 	// 获取规则类型颜色（可能已被调整）
 	color := getAdjustedRuleTypeColor(rule.Type, adjustedColors)

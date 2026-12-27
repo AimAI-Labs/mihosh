@@ -563,9 +563,7 @@ func TestLocalExternalOverrideWaitsForActivationRollbackAcrossProcesses(t *testi
 	require.Equal(t, int32(2), reloads.Load())
 	info, err := os.Stat(actual)
 	require.NoError(t, err)
-	if runtime.GOOS != "windows" {
-		require.Equal(t, os.FileMode(0640), info.Mode().Perm())
-	}
+	require.Equal(t, os.FileMode(0640), info.Mode().Perm())
 	resolved, err := os.Readlink(link)
 	require.NoError(t, err)
 	require.Equal(t, actual, resolved)

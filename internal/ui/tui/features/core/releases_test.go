@@ -112,7 +112,7 @@ func TestVersionListInstalledAndChecksumGuards(t *testing.T) {
 	if err := s.catalog.store.put(1, r); err != nil {
 		t.Fatal(err)
 	}
-	next, cmd := s.Update(coreKey("enter"))
+	next, _ := s.Update(coreKey("enter"))
 	next, cmd = next.Update(coreKey("enter"))
 	defer next.Close()
 	if !next.Busy || next.task != "install" || cmd == nil {

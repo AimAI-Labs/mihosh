@@ -156,11 +156,3 @@ func (s *State) recordSingleRuleHit(ruleType, payload string) {
 	}
 	s.hitCounts[ruleHitKey(ruleType, payload)]++
 }
-
-func (s State) ruleMatchesByID(conn model.Connection) bool {
-	if conn.ID == "" {
-		return true
-	}
-	_, seen := s.seenConnSet[conn.ID]
-	return !seen
-}

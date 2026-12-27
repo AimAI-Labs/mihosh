@@ -28,7 +28,7 @@ func TestWSStreamReportsOversizeAndStallAndRecoversWhileLogsCanIdle(t *testing.T
 		if err != nil {
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		switch r.URL.Path {
 		case "/traffic":
 			switch trafficAttempts.Add(1) {
