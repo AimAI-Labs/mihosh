@@ -4,7 +4,7 @@ Thank you for your interest in Mihosh! Here's how to get involved.
 
 ## Development Environment
 
-- **Go**: 1.25+
+- **Go**: 1.26+
 - **OS**: Linux / macOS (Windows managed core experimental)
 - **Mihomo**: A running Mihomo proxy service is required for external-controller debugging
 
