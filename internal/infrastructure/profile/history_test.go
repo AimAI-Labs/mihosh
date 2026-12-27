@@ -2,6 +2,7 @@ package profile
 
 import (
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -70,5 +71,47 @@ func TestSnapshotsAutoSaveRetentionDedupAndCleanup(t *testing.T) {
 	mergeData, err := ReadSnapshot(SnapshotMerge, "", mergeSnaps[0].ID)
 	if err != nil || string(mergeData) != "mixed-port: 7890\n" {
 		t.Fatalf("unexpected merge snapshot: %q err=%v", string(mergeData), err)
+	}
+}
+
+func TestReadSnapshotRejectsUnsafeIDs(t *testing.T) {
+	t.Setenv("MIHOSH_CONFIG_DIR", t.TempDir())
+	rawDir, err := snapshotDir(SnapshotRaw, "sub1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mergeDir, err := snapshotDir(SnapshotMerge, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	targets := []struct {
+		name string
+		kind SnapshotKind
+		uid  string
+		dir  string
+	}{
+		{"raw", SnapshotRaw, "sub1", rawDir},
+		{"merge", SnapshotMerge, "", mergeDir},
+	}
+	for _, target := range targets {
+		cases := []struct{ name, id string }{
+			{"empty", ""},
+			{"dot", "."},
+			{"dotdot", ".."},
+			{"parent", "../escape.yaml"},
+			{"nested parent", "a/../../escape.yaml"},
+			{"separator", "a/b.yaml"},
+			{"backslash", `a\b.yaml`},
+			{"absolute", filepath.Join(target.dir, "escape.yaml")},
+			{"no yaml ext", "no-yaml-ext"},
+		}
+		for _, tc := range cases {
+			t.Run(target.name+"/"+tc.name, func(t *testing.T) {
+				if _, err := ReadSnapshot(target.kind, target.uid, tc.id); err == nil {
+					t.Fatalf("expected ReadSnapshot(%s, %q) to fail", target.name, tc.id)
+				}
+			})
+		}
 	}
 }

@@ -56,11 +56,20 @@ func snapshotDir(kind SnapshotKind, uid string) (string, error) {
 	}
 }
 
-func validateSnapshotID(id string) error {
-	if id == "" || id == "." || id == ".." || filepath.Base(id) != id || !strings.HasSuffix(id, ".yaml") {
-		return errors.New("invalid snapshot ID")
+func snapshotPath(kind SnapshotKind, uid, id string) (string, error) {
+	// filepath.IsLocal also anchors the snapshot ID for CodeQL's path-injection query,
+	// which does not model the equivalent filepath.Base check.
+	if !filepath.IsLocal(id) {
+		return "", errors.New("invalid snapshot ID")
 	}
-	return nil
+	if id == "." || strings.ContainsAny(id, `/\`) || !strings.HasSuffix(id, ".yaml") {
+		return "", errors.New("invalid snapshot ID")
+	}
+	dir, err := snapshotDir(kind, uid)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, id), nil
 }
 
 // SaveRawSnapshot archives a pre-update snapshot of a subscription's raw.yaml, keeping at most maxKeep entries.
@@ -212,14 +221,11 @@ func parseSnapshotFilename(name string, fallback time.Time) (time.Time, string) 
 
 // ReadSnapshot loads the raw bytes of a historical snapshot.
 func ReadSnapshot(kind SnapshotKind, uid, id string) ([]byte, error) {
-	if err := validateSnapshotID(id); err != nil {
-		return nil, err
-	}
-	dir, err := snapshotDir(kind, uid)
+	path, err := snapshotPath(kind, uid, id)
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(filepath.Join(dir, id))
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read snapshot %s: %w", id, err)
 	}

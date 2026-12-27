@@ -27,6 +27,8 @@ func rawOrigin(source SubSource) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(identity)))
 }
 
+// rawBinding records a deterministic SHA-256 content-integrity digest of the
+// subscription YAML snapshot for .source.json origin binding (not password hashing).
 func rawBinding(origin string, raw []byte) rawSourceBinding {
 	return rawSourceBinding{Origin: origin, Digest: fmt.Sprintf("%x", sha256.Sum256(raw))}
 }
@@ -156,11 +158,11 @@ func RestoreRawSnapshot(p Profile, id string) (func() error, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir, err := snapshotDir(SnapshotRaw, p.UID)
+	snapPath, err := snapshotPath(SnapshotRaw, p.UID, id)
 	if err != nil {
 		return nil, err
 	}
-	if err := verifyRawOrigin(filepath.Join(dir, id), data, p.Source); err != nil {
+	if err := verifyRawOrigin(snapPath, data, p.Source); err != nil {
 		return nil, err
 	}
 	path, err := rawStoragePath(p.UID)
