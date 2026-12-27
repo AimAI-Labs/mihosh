@@ -27,7 +27,7 @@ See the [online documentation](https://aimai-labs.github.io/mihosh/) for setup, 
 | Channel | Branch | Tag Format | Distribution & Audience |
 | --- | --- | --- | --- |
 | **Stable** | `main` | `vX.Y.Z` | General users. Updates Homebrew (`Formula/mihosh.rb`) and supports in-app self-updates (non-Homebrew installs). |
-| **Development** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | Contributors & testers. Holds daily development, PRs, and prerelease builds (ignored by stable self-updates). |
+| **Development** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | Contributors & testers. RC tags also deploy GitHub Pages and update the Homebrew formula on `dev`. Stable self-updates ignore prereleases. |
 
 Both branches run CI, `golangci-lint`, and CodeQL checks.
 
@@ -36,6 +36,8 @@ Both branches run CI, `golangci-lint`, and CodeQL checks.
 Supports Linux and macOS on amd64 and arm64. GitHub **Latest** and `install.sh` follow the most recent release, including alpha, beta, and RC builds. For a stable version, choose a plain `vX.Y.Z` tag from [Releases](https://github.com/AimAI-Labs/mihosh/releases).
 
 ### Homebrew
+
+The tap follows `dev`, so `brew install` and `brew upgrade` can install an RC. For a stable build, download a `vX.Y.Z` release directly.
 
 ```bash
 brew tap AimAI-Labs/mihosh https://github.com/AimAI-Labs/mihosh

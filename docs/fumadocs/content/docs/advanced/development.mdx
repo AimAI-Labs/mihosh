@@ -18,16 +18,16 @@ Welcome to contribute to Mihosh! Below is a guide for setting up your developmen
 | **PR & Dependabot Target** | Verified promotions from `dev` only | Feature/fix PRs and Dependabot PRs |
 | **Tag Format** | `vX.Y.Z` (must point to commits on `main`) | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` |
 | **GitHub Release Type** | Published as Latest | Published as Latest with the alpha, beta, or RC suffix intact |
-| **Homebrew Formula (`Formula/mihosh.rb`)** | Updated on stable tags and pushed to `main` | Not modified |
+| **Homebrew Formula (`Formula/mihosh.rb`)** | Stable releases update `main` | RC releases update `dev`, the default tap branch. Alpha and beta releases skip this step |
 | **Install Script (`install.sh`)** | Reads GitHub Latest | May install a development build when it is Latest |
-| **Docs Site Deploy (`deploy-docs.yml`)** | Triggered on stable tags (`v*`, excluding `v*-*`) | Not triggered by prerelease tags |
+| **Docs Site Deploy (`deploy-docs.yml`)** | Triggered by stable tags | Triggered by `vX.Y.Z-rc.N` tags only |
 | **In-App Self-Update** | Prompts stable users for newer `vX.Y.Z` releases | Ignored for stable users |
 | **CI / Lint / CodeQL** | Runs on push & PR | Runs on push & PR |
 
 ### Release Workflow
 
 1. Land all day-to-day features, bug fixes, and dependency updates on `dev`.
-2. Tag prereleases (`vX.Y.Z-rc.N`) on `dev` when needed for wider testing.
+2. Push a `vX.Y.Z-rc.N` tag on `dev` for wider testing. Pages deploys from the tag independently of the release build. The release workflow updates the Homebrew formula on `dev` after publishing the binaries.
 3. Promote verified commits from `dev` to `main`, confirm CI/Lint/CodeQL pass on `main`, and push the stable `vX.Y.Z` tag on `main` to publish binaries, update `Formula/mihosh.rb`, and deploy the docs site.
 
 ## Fetch & Build

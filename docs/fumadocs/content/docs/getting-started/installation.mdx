@@ -13,7 +13,7 @@ Mihosh supports Linux and macOS systems (amd64 and arm64 architectures).
 | Channel | Branch | Tag Format | Install Methods | Auto-Update Behavior | Audience |
 | --- | --- | --- | --- | --- | --- |
 | **Stable** | `main` | `vX.Y.Z` | Homebrew, a `vX.Y.Z` release, source on `main` | Checks and applies stable releases (`vX.Y.Z`); ignores prereleases. Homebrew installations notify only and cannot auto-update | General users |
-| **Development** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | GitHub release binaries with a version suffix, source on `dev` | Prereleases do not overwrite Homebrew or trigger stable auto-updates | Contributors & testers |
+| **Development** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | GitHub release binaries, source on `dev`, Homebrew for RC builds | RC releases update the tap. Stable in-app updates skip all prereleases | Contributors & testers |
 
 ## Installation
 
@@ -27,7 +27,7 @@ GitHub **Latest** and the install script follow the most recent release, includi
     ```
   </Tab>
   <Tab value="Homebrew (macOS / Linux)">
-    If you use Homebrew on macOS or Linux, install Mihosh with:
+    The tap follows `dev`, so `brew install` and `brew upgrade` can install an RC. For a stable build, download a `vX.Y.Z` release directly.
     ```bash
     brew tap AimAI-Labs/mihosh https://github.com/AimAI-Labs/mihosh
     brew trust AimAI-Labs/mihosh # Required on Homebrew 6+

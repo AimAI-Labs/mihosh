@@ -102,14 +102,14 @@ jobs:
         shell: bash
         run: |
           version="${GITHUB_REF_NAME%%+*}"
-          if [[ "$version" == *-* ]]; then
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          else
+          if [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            echo "formula_branch=dev" >> "$GITHUB_OUTPUT"
+          elif [[ "$version" != *-* ]]; then
             if ! git merge-base --is-ancestor "$GITHUB_SHA" HEAD; then
               echo "::error::Stable release tags must point to commits on main."
               exit 1
             fi
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "formula_branch=main" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Generate release notes
@@ -143,13 +143,15 @@ jobs:
           make_latest: "true"
 
       - name: Update Homebrew formula
-        if: steps.channel.outputs.prerelease == 'false'
+        if: steps.channel.outputs.formula_branch
         env:
+          FORMULA_BRANCH: ${{ steps.channel.outputs.formula_branch }}
           VERSION: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
 
+          git switch --detach "origin/$FORMULA_BRANCH"
           mkdir -p Formula
 
           asset_version="${VERSION//+/_}"
@@ -201,7 +203,9 @@ jobs:
           EOF
 
       - name: Push Homebrew formula
-        if: steps.channel.outputs.prerelease == 'false'
+        if: steps.channel.outputs.formula_branch
+        env:
+          FORMULA_BRANCH: ${{ steps.channel.outputs.formula_branch }}
         run: |
           set -euo pipefail
 
@@ -215,4 +219,4 @@ jobs:
           fi
 
           git commit -m "Update mihosh to ${GITHUB_REF_NAME}"
-          git push origin HEAD:main
+          git push origin "HEAD:refs/heads/$FORMULA_BRANCH"

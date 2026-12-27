@@ -18,16 +18,16 @@ description: 如何参与 Mihosh 的开发
 | **PR 与 Dependabot 目标** | 仅接收来自 `dev` 的已验收同步 | 功能/修复 PR 与 Dependabot 自动依赖更新 |
 | **标签格式** | `vX.Y.Z`（发布流水线强制校验提交必须属于 `main`） | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` |
 | **GitHub Release 类型** | 发布为 Latest | 发布为 Latest，保留 alpha、beta 或 RC 版本后缀 |
-| **Homebrew Formula（`Formula/mihosh.rb`）** | 仅在正式标签发布时更新并回推 `main` | 不修改 Formula |
+| **Homebrew Formula（`Formula/mihosh.rb`）** | 正式版发布后更新 `main` | RC 发布后更新 tap 默认分支 `dev`，alpha 和 beta 跳过此步骤 |
 | **一键安装脚本（`install.sh`）** | 读取 GitHub Latest | 开发版为 Latest 时，脚本会尝试安装该版本 |
-| **文档站点部署（`deploy-docs.yml`）** | 仅在正式标签（`v*` 且不含 `-`）触发部署 | 预发布标签不触发生产文档部署 |
+| **文档站点部署（`deploy-docs.yml`）** | 正式标签触发部署 | 仅 `vX.Y.Z-rc.N` 标签触发部署 |
 | **应用内自更新** | 仅向稳定版用户提示更新到更新的 `vX.Y.Z` | 稳定版用户自动忽略预发布版 |
 | **CI / Lint / CodeQL** | 推送与 PR 均触发检查 | 推送与 PR 均触发检查 |
 
 ### 标准发版流程
 
 1. 日常功能开发、缺陷修复和依赖升级均合入 `dev` 分支。
-2. 需要公开测试时，在 `dev` 分支打预发布标签（如 `vX.Y.Z-rc.N`）生成 Prerelease 构件。
+2. 需要公开测试时，在 `dev` 上推送 `vX.Y.Z-rc.N` 标签。Pages 独立构建并部署该标签的文档。Release 工作流发布二进制文件后更新 `dev` 上的 Homebrew Formula。
 3. 验收全部通过后，将 `dev` 同步至 `main` 并确认 checks 通过，再于 `main` 上打 `vX.Y.Z` 正式标签，触发正式版发布、Homebrew Formula 更新与文档站部署。
 
 ## 获取与构建

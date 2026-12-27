@@ -13,7 +13,7 @@ Mihosh 支持 Linux 和 macOS 系统 (amd64 和 arm64 架构)。
 | 通道 | 分支 | 标签格式 | 安装方式 | 自动更新行为 | 适用对象 |
 | --- | --- | --- | --- | --- | --- |
 | **稳定版** | `main` | `vX.Y.Z` | Homebrew、`vX.Y.Z` 正式版、`main` 源码编译 | 仅检查并升级到正式版（`vX.Y.Z`），自动忽略预发布版；Homebrew 安装仅提示新版本，不支持应用内自动更新 | 绝大多数日常用户 |
-| **开发版** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | GitHub 上带版本后缀的二进制 / 压缩包、`dev` 源码编译 | 预发布版不会覆盖 Homebrew Formula，也不会推送给稳定版用户 | 贡献者与尝鲜测试用户 |
+| **开发版** | `dev` | `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N` | GitHub 发布文件、`dev` 源码编译、Homebrew（RC 版） | RC 发布后更新 tap，稳定版的应用内自更新仍忽略所有预发布版 | 贡献者与尝鲜测试用户 |
 
 ## 安装方式
 
@@ -27,7 +27,7 @@ GitHub **Latest** 和安装脚本跟随最近一次发布，可能包含 alpha�
     ```
   </Tab>
   <Tab value="Homebrew (macOS / Linux)">
-    如果你在 macOS 或 Linux 上使用 Homebrew 包管理器，可以通过以下命令安装：
+    tap 默认跟随 `dev`，因此 `brew install` 和 `brew upgrade` 可能安装 RC 版。如需稳定版，请直接下载 `vX.Y.Z` 正式版。
     ```bash
     brew tap AimAI-Labs/mihosh https://github.com/AimAI-Labs/mihosh
     brew trust AimAI-Labs/mihosh # Homebrew 6+ 需要先信任第三方 tap
